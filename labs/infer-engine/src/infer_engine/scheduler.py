@@ -74,6 +74,8 @@ class ContinuousBatchingEngine:
     ) -> None:
         if preemption_mode not in ("recompute", "swap"):
             raise ValueError(f"Unsupported preemption_mode: {preemption_mode}")
+        if max_num_batched_tokens < 1 or max_running_seqs < 1:
+            raise ValueError("Token and sequence budgets must be positive")
         self.model = model
         self.paged_kv = paged_kv
         self.manager = paged_kv.manager
@@ -95,6 +97,14 @@ class ContinuousBatchingEngine:
         self.step_latencies_ms: list[float] = []
 
     def add_request(self, req: SequenceRequest) -> None:
+        if not req.prompt_ids or req.max_new_tokens < 1:
+            raise ValueError("Requests require a nonempty prompt and a positive output budget")
+        # The last output token is returned to the caller without being cached.
+        max_cached_tokens = len(req.prompt_ids) + req.max_new_tokens - 1
+        if max_cached_tokens > self.model.cfg.max_seq_len:
+            raise ValueError(f"Sequence {req.seq_id} exceeds the model context length")
+        if max_cached_tokens > self.manager.num_blocks * self.manager.block_size:
+            raise MemoryError(f"Sequence {req.seq_id} exceeds the entire KV block pool")
         req.arrival_time_s = time.perf_counter()
         self.waiting.append(req)
 
@@ -115,7 +125,7 @@ class ContinuousBatchingEngine:
             t0 = time.perf_counter()
             rec = self.paged_kv.swap_out_sequence(victim.seq_id)
             if self.paged_kv.device.type == "cuda":
-                torch.cuda.synchronize()
+                torch.cuda.synchronize(self.paged_kv.device)
             self.total_swap_out_ms += (time.perf_counter() - t0) * 1000.0
             self.swapped.appendleft((victim, rec))
         else:
@@ -193,7 +203,7 @@ class ContinuousBatchingEngine:
             t0 = time.perf_counter()
             self.paged_kv.swap_in_sequence(req.seq_id, rec)
             if self.paged_kv.device.type == "cuda":
-                torch.cuda.synchronize()
+                torch.cuda.synchronize(self.paged_kv.device)
             self.total_swap_in_ms += (time.perf_counter() - t0) * 1000.0
             self.running.append(req)
             past_len = req.num_computed_tokens
@@ -215,12 +225,16 @@ class ContinuousBatchingEngine:
             remaining = len(all_toks) - matched_len
             chunk_len = min(remaining, token_budget)
             needed_blocks = (chunk_len + self.manager.block_size - 1) // self.manager.block_size
+            # Reserve matched pages before eviction can reclaim them.
+            if matched_blocks:
+                self.manager.attach_prefix_blocks(req.seq_id, matched_blocks, matched_len)
             if not self._ensure_free_blocks(reserved_blocks + needed_blocks):
+                if matched_blocks:
+                    self.manager.free_sequence(req.seq_id)
                 break
 
             self.waiting.popleft()
             if matched_blocks:
-                self.manager.attach_prefix_blocks(req.seq_id, matched_blocks, matched_len)
                 req.num_computed_tokens = matched_len
                 req.prefix_hit_tokens = matched_len
 
@@ -276,7 +290,7 @@ class ContinuousBatchingEngine:
         )
         next_tokens = next_tokens_gpu.tolist()
         if device.type == "cuda":
-            torch.cuda.synchronize()
+            torch.cuda.synchronize(device)
         now_s = time.perf_counter()
         self.step_latencies_ms.append((now_s - t_step0) * 1000.0)
 
@@ -285,8 +299,8 @@ class ContinuousBatchingEngine:
         scheduled_ids = {req.seq_id for req, _, _ in scheduled}
         for (req, new_tokens, _), next_tok in zip(scheduled, next_tokens):
             req.num_computed_tokens += len(new_tokens)
-            # Only emit a generated token once the full prompt has been prefilled!
-            if req.num_computed_tokens >= len(req.prompt_ids):
+            # Recompute can replay already-emitted tokens as well as the prompt.
+            if req.num_computed_tokens == req.total_len:
                 req.generated_ids.append(int(next_tok))
                 if len(req.generated_ids) == 1:
                     req.first_token_time_s = now_s
@@ -318,5 +332,6 @@ class ContinuousBatchingEngine:
     def run_until_complete(self) -> list[SequenceRequest]:
         """Drain all waiting, running, and swapped requests until finished."""
         while self.waiting or self.running or self.swapped:
-            self.step()
+            if not self.step():
+                raise RuntimeError("Scheduler has pending requests but cannot make progress")
         return self.finished

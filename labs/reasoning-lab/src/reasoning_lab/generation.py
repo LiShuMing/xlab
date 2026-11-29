@@ -92,11 +92,11 @@ def generate(
         responses, log_probs, times = [], [], []
         started = time.perf_counter()
         reason = "max_tokens"
-        for step in range(max_new_tokens):
+        for _ in range(max_new_tokens):
             # 有 cache 时：第 0 步送 prompt 全部，第 1 步起只送 1 个 token
-            inputs = ids if use_cache and step else history
+            inputs = ids if use_cache else history
             logits, cache = model(
-                inputs, past_key_values=cache if use_cache else None, use_cache=use_cache
+                inputs, past_key_values=cache, use_cache=use_cache, logits_to_keep=1
             )
             scores = logits[0, -1].float()  # 只看最后一个位置：它预测下一个 token
             # 温度缩放后再 log_softmax。temperature=0 时走下面的 argmax，这里的 1.0 只是防除零
@@ -113,7 +113,8 @@ def generate(
                 reason = "eos"
                 break
             ids = token.reshape(1, 1)
-            history = torch.cat((history, ids), -1)
+            if not use_cache:
+                history = torch.cat((history, ids), -1)
         return Sample(responses, torch.stack(log_probs).detach(), reason, times)
     finally:
         # 恢复调用前的 train/eval 状态，避免采样把训练循环的状态改掉
@@ -139,8 +140,8 @@ def response_log_probs(
         raise ValueError("Policy scoring requires response tokens and positive temperature")
     device = next(model.parameters()).device
     ids = torch.tensor([prompt + response], device=device, dtype=torch.long)
-    logits, _ = model(ids[:, :-1])
-    scores = logits[0, len(prompt) - 1 :].float() / temperature
+    logits, _ = model(ids[:, :-1], logits_to_keep=len(response))
+    scores = logits[0].float() / temperature
     targets = ids[0, len(prompt) :]
     return scores.log_softmax(-1).gather(-1, targets[:, None]).squeeze(-1)
 
@@ -157,9 +158,9 @@ def sft_loss_sum(model, prompt: list[int], response: list[int]) -> tuple[torch.T
     """
     device = next(model.parameters()).device
     ids = torch.tensor([prompt + response], device=device, dtype=torch.long)
-    logits, _ = model(ids[:, :-1])
+    logits, _ = model(ids[:, :-1], logits_to_keep=len(response))
     # 与 response_log_probs 相同的偏移：第 len(prompt)-1 个位置预测 answer 的第一个 token
-    answer_logits = logits[0, len(prompt) - 1 :]
+    answer_logits = logits[0]
     targets = ids[0, len(prompt) :]
     # FP32 计交叉熵：低精度下 log_softmax 的 exp/sum 容易累积误差
     return torch.nn.functional.cross_entropy(answer_logits.float(), targets, reduction="sum"), len(

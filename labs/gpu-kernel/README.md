@@ -47,6 +47,14 @@ make test
 make sanitize
 ```
 
+可用 `ARCH=sm_120` 显式针对 RTX 5070 Ti 构建，例如
+`make test ARCH=sm_120`、`make kernels ARCH=sm_120`。先用
+`nvcc --list-gpu-code` 确认本地编译器支持目标。默认值为 `native`。
+不同目标生成各自的 `fused_ops/bin/cuda_fused_ops-<ARCH>`；
+基准与数值检查使用对应的二进制，不复用其它架构的产物。
+构建默认使用 `CUDA_HOME/bin/nvcc`（未设置时从 PATH 查找），也可通过
+`NVCC=/path/to/cuda/bin/nvcc` 显式覆盖，无需修改全局 PATH。
+
 ## 验证纪律与证据边界
 
 1. **防 L2 缓存假带宽**：显存受限基准在相邻迭代之间执行 64 MB L2 flush，避免把 L2 命中带宽误报成 steady-state VRAM 带宽（`roofline` 中 ≤ 32 MB 刻意不 flush 以显式展示 L2→VRAM 的阶梯）。

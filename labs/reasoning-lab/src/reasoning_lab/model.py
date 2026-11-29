@@ -306,8 +306,18 @@ class Qwen3(nn.Module):
         for name, param in self.named_parameters():
             param.requires_grad_(name.endswith((".A", ".B")))
 
-    def forward(self, input_ids, attention_mask=None, past_key_values=None, use_cache=False):
+    def forward(
+        self,
+        input_ids,
+        attention_mask=None,
+        past_key_values=None,
+        use_cache=False,
+        *,
+        logits_to_keep: int | None = None,
+    ):
         batch, length = input_ids.shape
+        if logits_to_keep is not None and not 1 <= logits_to_keep <= length:
+            raise ValueError("logits_to_keep must be within the input length")
         past_length = 0 if past_key_values is None else past_key_values[0][0].shape[2]
         if attention_mask is None:
             attention_mask = torch.ones(batch, past_length + length, device=input_ids.device)
@@ -333,6 +343,9 @@ class Qwen3(nn.Module):
                 x, cache = layer(x, positions, attention_mask, past, self.attention_impl)
                 if use_cache:
                     caches.append(cache)
+        if logits_to_keep is not None:
+            # Slice after attention so the prefix still contributes to every retained position.
+            x = x[:, -logits_to_keep:]
         return self.lm_head(self.model.norm(x)), caches if use_cache else None
 
     def adapter_state(self) -> dict[str, torch.Tensor]:

@@ -34,3 +34,7 @@ P3 本机性能实验（未开始）：
 文档完成不代表代码、测试或后端已经可用。暂不启动完整预训练、后训练或服务平台建设。
 v0.1 本机验收（CPU 与 MPS 训练、检查点重载、生成通过，9 项 CPU 测试通过）见
 `experiments/2026-09-19-local-acceptance.md`；单次训练耗时不作为性能基准结论。
+
+CUDA 扩展已完成显式设备选择、FP32 训练/恢复/生成，以及 BF16 显式 Attention 与
+FlashAttention SDPA 对照。测量口径、复现步骤和结果见
+`experiments/2026-11-28-cuda-training.md`。

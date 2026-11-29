@@ -12,6 +12,7 @@ Verifies:
 
 from __future__ import annotations
 
+import os
 import unittest
 import torch
 
@@ -73,7 +74,12 @@ def greedy_generate_dense_kv(
 class InferEngineTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        requested = os.environ.get("INFER_ENGINE_TEST_DEVICE", "auto")
+        if requested == "auto":
+            requested = "cuda" if torch.cuda.is_available() else "cpu"
+        cls.device = torch.device(requested)
+        if cls.device.type == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError("CUDA tests requested but CUDA is unavailable")
         # Use FP32 for exact deterministic parity tests without BF16 rounding ambiguity.
         cls.model = MiniLLM(TINY_TEST_CONFIG, seed=7).to(device=cls.device, dtype=torch.float32).eval()
         cls.prompts = [
@@ -217,6 +223,70 @@ class InferEngineTests(unittest.TestCase):
         # LFU retains the hot prefix; pure LRU gets polluted by the scan burst.
         self.assertEqual(hit_counts["lru"], 0)
         self.assertEqual(hit_counts["lfu"], 2)
+
+    def test_chunked_recompute_replays_before_emitting(self) -> None:
+        cfg = self.model.cfg
+        kv = PagedKVCache(
+            cfg.num_layers, 8, cfg.num_kv_heads, 8, cfg.head_dim,
+            device=self.device, dtype=torch.float32,
+        )
+        engine = ContinuousBatchingEngine(
+            self.model, kv, max_num_batched_tokens=13, max_running_seqs=3
+        )
+        for sid, prompt in enumerate(self.prompts):
+            engine.add_request(SequenceRequest(sid, prompt, self.max_new))
+        responses = engine.run_until_complete()
+        self.assertGreater(engine.total_preemptions, 0)
+        self.assertEqual({r.seq_id: r.generated_ids for r in responses}, dict(enumerate(self.refs)))
+        kv.manager.check_invariants()
+        self.assertEqual(kv.manager.num_free_blocks, kv.num_blocks)
+
+    def test_prefix_match_is_pinned_during_eviction(self) -> None:
+        cfg = self.model.cfg
+        kv = PagedKVCache(
+            cfg.num_layers, 3, cfg.num_kv_heads, 4, cfg.head_dim,
+            device=self.device, dtype=torch.float32,
+        )
+        prefix_cache = RadixPrefixCache(kv.manager, eviction_policy="lfu")
+        engine = ContinuousBatchingEngine(self.model, kv, prefix_cache=prefix_cache)
+        hot = list(range(10, 18))
+        cold = [1, 2, 3, 4]
+        for sid, prompt in enumerate((hot, cold)):
+            engine.add_request(SequenceRequest(sid, prompt, 1))
+            engine.run_until_complete()
+        for _ in range(3):
+            prefix_cache.match_prefix(hot + [99])
+        self.assertEqual(kv.manager.num_free_blocks, 0)
+
+        prompt = cold + [51]
+        engine.add_request(SequenceRequest(2, prompt, 1))
+        response = engine.run_until_complete()[-1]
+        self.assertEqual(response.prefix_hit_tokens, len(cold))
+        self.assertEqual(response.generated_ids,
+                         greedy_generate_no_cache(self.model, prompt, 1, self.device))
+        self.assertGreater(prefix_cache.total_evictions, 0)
+        prefix_cache.clear()
+        kv.manager.check_invariants()
+        self.assertEqual(kv.manager.num_free_blocks, kv.num_blocks)
+
+    def test_request_budget_fails_before_allocation(self) -> None:
+        cfg = self.model.cfg
+        kv = PagedKVCache(
+            cfg.num_layers,
+            1,
+            cfg.num_kv_heads,
+            4,
+            cfg.head_dim,
+            device=self.device,
+            dtype=torch.float32,
+        )
+        engine = ContinuousBatchingEngine(self.model, kv)
+        with self.assertRaisesRegex(ValueError, "nonempty prompt"):
+            engine.add_request(SequenceRequest(0, [], 1))
+        with self.assertRaisesRegex(MemoryError, "entire KV block pool"):
+            engine.add_request(SequenceRequest(1, [1, 2, 3, 4], 2))
+        self.assertEqual(kv.manager.num_free_blocks, kv.num_blocks)
+        self.assertFalse(engine.waiting)
 
     def test_m24_speculative_decoding_greedy_parity_and_lossless_sampling(self) -> None:
         # 1. Greedy parity with identical draft (100% accept) AND mismatched draft (low accept).

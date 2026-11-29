@@ -107,8 +107,11 @@ def rng_state(device: str) -> dict:
         "torch": torch.get_rng_state(),
         "numpy": [numpy[0], numpy[1].tolist(), numpy[2], numpy[3], numpy[4]],
     }
-    if device == "mps":
+    target = torch.device(device)
+    if target.type == "mps":
         result["mps"] = torch.mps.get_rng_state()
+    elif target.type == "cuda":
+        result["cuda"] = torch.cuda.get_rng_state(target)
     return result
 
 
@@ -120,10 +123,15 @@ def restore_rng(value: dict, device: str) -> None:
     torch.set_rng_state(value["torch"])
     state = value["numpy"]
     np.random.set_state((state[0], np.array(state[1], dtype=np.uint32), *state[2:]))
-    if device == "mps":
+    target = torch.device(device)
+    if target.type == "mps":
         if "mps" not in value:
             raise ValueError("Cannot resume MPS exactly without saved MPS RNG")
         torch.mps.set_rng_state(value["mps"])
+    elif target.type == "cuda":
+        if "cuda" not in value:
+            raise ValueError("Checkpoint lacks CUDA RNG state")
+        torch.cuda.set_rng_state(value["cuda"], target)
 
 
 def save_checkpoint(

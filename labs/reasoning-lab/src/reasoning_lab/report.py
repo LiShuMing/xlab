@@ -64,6 +64,8 @@ def render(run: Path) -> Path:
         for field, title in [
             ("rss_bytes", "RSS bytes"),
             ("mps_driver_bytes", "MPS driver bytes (sampled)"),
+            ("cuda_allocated_bytes", "CUDA allocated bytes (sampled)"),
+            ("cuda_reserved_bytes", "CUDA reserved bytes (sampled)"),
             ("swap_growth_bytes", "System swap growth bytes"),
         ]
     )
@@ -88,7 +90,7 @@ section,details{{border:1px solid #d5e0e4;border-radius:12px;padding:16px;margin
 svg{{width:100%}}pre{{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}}
 summary{{cursor:pointer}}h2{{font-size:18px}}
 </style><h1>Reasoning Lab · {html.escape(cfg.get("stage", "run"))}</h1>
-<p>Sampled memory and synchronized wall time. These charts do not show Metal kernel utilization.</p>
+<p>Sampled memory and synchronized stage wall time.</p>
 <details open><summary>Status and results</summary>
 <pre>{html.escape(json.dumps({"status": status, "summary": summary}, indent=2))}</pre></details>
 <div class="charts">{body}</div><details><summary>Effective configuration</summary>

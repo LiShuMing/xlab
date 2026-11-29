@@ -18,17 +18,17 @@ import torch
 
 
 def choose_device(value: str = "auto") -> str:
-    """auto 优先 MPS，其余必须显式指定。
-
-    指定 mps 但环境不支持时直接报错，而不是悄悄退回 cpu：
-    换了设备，同一条 seed 的数值也会不同，静默回退会让复现失败无法解释。
-    """
+    """Select a device without silently falling back from an explicit request."""
     if value == "auto":
+        if torch.cuda.is_available():
+            return "cuda"
         return "mps" if torch.backends.mps.is_available() else "cpu"
+    if value == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA is not available in this Python/PyTorch environment")
     if value == "mps" and not torch.backends.mps.is_available():
         raise RuntimeError("MPS is not available in this Python/PyTorch environment")
-    if value not in {"cpu", "mps"}:
-        raise ValueError("Supported devices: auto, cpu, mps")
+    if value not in {"cpu", "mps", "cuda"}:
+        raise ValueError("Supported devices: auto, cpu, mps, cuda")
     return value
 
 
@@ -44,11 +44,12 @@ def seed_all(seed: int) -> None:
 
 
 def synchronize(device: str) -> None:
-    """MPS 的 kernel 是异步提交的，不同步就拿不到真实耗时（会漏掉排队时间）。
-    CPU 同步执行，不需要额外动作。
-    """
-    if device == "mps":
+    """Wait for queued accelerator work at a measurement boundary."""
+    target = torch.device(device)
+    if target.type == "mps":
         torch.mps.synchronize()
+    elif target.type == "cuda":
+        torch.cuda.synchronize(target)
 
 
 def environment(device: str) -> dict:
@@ -70,13 +71,16 @@ def environment(device: str) -> dict:
             for name in ["torch", "transformers", "safetensors", "huggingface-hub"]
         },
         "mps_available": torch.backends.mps.is_available(),
+        "cuda_available": torch.cuda.is_available(),
+        "torch_cuda": torch.version.cuda,
+        "cuda_device": torch.cuda.get_device_name() if device == "cuda" else None,
         "cpu_fallback": os.environ.get("PYTORCH_ENABLE_MPS_FALLBACK", "0"),
         "physical_memory_bytes": psutil.virtual_memory().total,
     }
 
 
 def memory_snapshot(device: str) -> dict:
-    """一次内存读数：RSS、可用内存、swap 换入换出，MPS 再加三项分配量。
+    """一次内存读数：RSS、可用内存、swap 换入换出，以及设备侧分配量。
 
     swap 在这里很关键：一旦开始换页，训练会从“慢”变成“抖动”，
     所以调用方要能区分“占了很多内存”和“已经在换页”。
@@ -94,6 +98,14 @@ def memory_snapshot(device: str) -> dict:
             mps_current_bytes=torch.mps.current_allocated_memory(),
             mps_driver_bytes=torch.mps.driver_allocated_memory(),
             mps_recommended_bytes=torch.mps.recommended_max_memory(),
+        )
+    elif device == "cuda":
+        snapshot.update(
+            cuda_allocated_bytes=torch.cuda.memory_allocated(),
+            cuda_reserved_bytes=torch.cuda.memory_reserved(),
+            cuda_peak_allocated_bytes=torch.cuda.max_memory_allocated(),
+            cuda_peak_reserved_bytes=torch.cuda.max_memory_reserved(),
+            cuda_total_bytes=torch.cuda.get_device_properties("cuda").total_memory,
         )
     return snapshot
 
@@ -135,7 +147,13 @@ class Monitor:
             pageout_growth_bytes=record["swap_out_bytes"] - self.initial["swap_out_bytes"],
         )
         with self.lock:
-            for key in ["rss_bytes", "mps_current_bytes", "mps_driver_bytes"]:
+            for key in (
+                "rss_bytes",
+                "mps_current_bytes",
+                "mps_driver_bytes",
+                "cuda_peak_allocated_bytes",
+                "cuda_peak_reserved_bytes",
+            ):
                 if key in record:
                     self.high_water[key] = max(self.high_water.get(key, 0), record[key])
             with self.path.open("a") as file:
@@ -152,6 +170,8 @@ class Monitor:
 
     def __enter__(self):
         """先同步采一次基线，再启动采样线程。"""
+        if self.device == "cuda":
+            torch.cuda.reset_peak_memory_stats()
         self.snapshot()
         self.thread.start()
         return self

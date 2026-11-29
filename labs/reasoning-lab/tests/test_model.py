@@ -30,6 +30,28 @@ def test_cache_padding_sdpa_and_hf_config():
     assert model.lm_head.weight is model.model.embed_tokens.weight
 
 
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cpu",
+        pytest.param(
+            "cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+        ),
+    ],
+)
+def test_partial_logits_preserve_cache_and_adapter_gradients(device):
+    model = tiny_model(device)
+    ids = torch.tensor([[8, 9, 10, 11, 12]], device=device)
+    full, cache = model(ids, use_cache=True)
+    suffix, suffix_cache = model(ids, use_cache=True, logits_to_keep=2)
+    torch.testing.assert_close(suffix, full[:, -2:], atol=1e-5, rtol=1e-5)
+    torch.testing.assert_close(suffix_cache, cache, rtol=0, atol=0)
+    params = tuple(p for p in model.parameters() if p.requires_grad)
+    actual = torch.autograd.grad(suffix.square().mean(), params)
+    expected = torch.autograd.grad(full[:, -2:].square().mean(), params)
+    torch.testing.assert_close(actual, expected, atol=1e-6, rtol=1e-5)
+
+
 def test_sft_only_answer_supervised_and_frozen():
     model = tiny_model()
     prompt, answer = [8, 9], [10, 11, 2]
@@ -81,6 +103,10 @@ def test_rollout_logprobs_match_full_scoring_and_eos_action():
     sample = generate(model, [9, 10], 5, 0.7, None)
     recomputed = response_log_probs(model, [9, 10], sample.token_ids, 0.7)
     torch.testing.assert_close(sample.log_probs, recomputed, atol=2e-5, rtol=2e-5)
+    greedy_cache = generate(model, [9, 10], 5, 0, None)
+    greedy_full = generate(model, [9, 10], 5, 0, None, use_cache=False)
+    assert greedy_cache.token_ids == greedy_full.token_ids
+    torch.testing.assert_close(greedy_cache.log_probs, greedy_full.log_probs)
     first = generate(model, [9, 10], 1, 0, None).token_ids[0]
     eos = generate(model, [9, 10], 5, 0, first)
     assert eos.token_ids == [first] and eos.finish_reason == "eos"

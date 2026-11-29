@@ -38,6 +38,17 @@ def test_causality_and_gradient():
         model(torch.ones(1, 65, dtype=torch.long))
 
 
+def test_sdpa_matches_explicit_logits_and_gradients():
+    model = LanguageModel(ModelConfig(hidden_size=16, num_heads=2, ffn_size=32))
+    ids = torch.arange(14).reshape(2, 7)
+    explicit = model(ids)
+    sdpa = model(ids, use_sdpa=True)
+    torch.testing.assert_close(sdpa, explicit, rtol=1e-5, atol=1e-6)
+    explicit_grads = torch.autograd.grad(explicit.square().mean(), tuple(model.parameters()))
+    sdpa_grads = torch.autograd.grad(sdpa.square().mean(), tuple(model.parameters()))
+    torch.testing.assert_close(sdpa_grads, explicit_grads, rtol=1e-5, atol=1e-6)
+
+
 def test_document_split_is_repeatable(tmp_path: Path):
     a, b, metadata = prepare(None, 16, 42)
     c, d, other = prepare(None, 16, 42)
@@ -90,6 +101,31 @@ def test_training_reload_resume_and_generation(tmp_path: Path):
         generate(full / "last.pt", "x" * 33, 1, "cpu")
     with pytest.raises(ValueError):
         train(config(6), resumed, "cpu", resume=part / "last.pt")
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA is required")
+def test_cuda_training_resume_and_metrics(tmp_path: Path):
+    full, part, resumed = (tmp_path / name for name in ("full", "part", "resumed"))
+    settings = config(8)
+    settings["training"]["warmup_steps"] = 2
+    report = train(settings, full, "cuda")
+    train(config(4), part, "cuda")
+    resumed_report = train(settings, resumed, "cuda", resume=part / "last.pt")
+    device = torch.device("cuda")
+    model, payload = checkpoint.load(full / "last.pt", device)
+    restored, restored_payload = checkpoint.load(resumed / "last.pt", device)
+    assert payload["step"] == restored_payload["step"] == 8
+    assert "cuda_rng" in payload
+    assert resumed_report["start_step"] == 4
+    assert report["measured_steps"] == 6 and resumed_report["measured_steps"] == 2
+    assert 0 < report["measured_tokens"] < report["training_tokens"]
+    assert report["tokens_per_second"] > 0
+    assert 0 < report["peak_cuda_allocated_bytes"] <= report["peak_cuda_reserved_bytes"]
+    torch.testing.assert_close(model.state_dict(), restored.state_dict(), rtol=0, atol=0)
+    ids = torch.tensor([[BOS, 65, 100, 97]])
+    cpu, _ = checkpoint.load(full / "last.pt", torch.device("cpu"))
+    torch.testing.assert_close(model(ids.cuda()).cpu(), cpu(ids), rtol=1e-4, atol=1e-5)
+    assert generate(resumed / "last.pt", "Ada", 4, "cuda")["token_ids"]
 
 
 def test_tiny_can_overfit():

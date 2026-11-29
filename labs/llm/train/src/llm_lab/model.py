@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 
 import torch
 from torch import nn
+from torch.nn.functional import scaled_dot_product_attention
 
 
 @dataclass(frozen=True)
@@ -42,17 +43,21 @@ class Attention(nn.Module):
         self.v_proj = nn.Linear(c.hidden_size, c.hidden_size, bias=False)
         self.out_proj = nn.Linear(c.hidden_size, c.hidden_size, bias=False)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, *, use_sdpa: bool = False) -> torch.Tensor:
         batch, length, width = x.shape
 
         def split(layer: nn.Linear) -> torch.Tensor:
             return layer(x).view(batch, length, self.heads, width // self.heads).transpose(1, 2)
 
         q, k, v = split(self.q_proj), split(self.k_proj), split(self.v_proj)
-        scores = q @ k.transpose(-2, -1) / math.sqrt(width // self.heads)
-        mask = torch.ones(length, length, device=x.device, dtype=torch.bool).triu(1)
-        weights = scores.masked_fill(mask, float("-inf")).softmax(dim=-1)
-        result = (weights @ v).transpose(1, 2).contiguous().view(batch, length, width)
+        if use_sdpa:
+            result = scaled_dot_product_attention(q, k, v, is_causal=True)
+        else:
+            scores = q @ k.transpose(-2, -1) / math.sqrt(width // self.heads)
+            mask = torch.ones(length, length, device=x.device, dtype=torch.bool).triu(1)
+            weights = scores.masked_fill(mask, float("-inf")).softmax(dim=-1)
+            result = weights @ v
+        result = result.transpose(1, 2).contiguous().view(batch, length, width)
         return self.out_proj(result)
 
 
@@ -74,8 +79,8 @@ class Block(nn.Module):
         self.attn = Attention(c)
         self.ffn = FFN(c)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = x + self.attn(self.ln1(x))
+    def forward(self, x: torch.Tensor, *, use_sdpa: bool = False) -> torch.Tensor:
+        x = x + self.attn(self.ln1(x), use_sdpa=use_sdpa)
         return x + self.ffn(self.ln2(x))
 
 
@@ -92,7 +97,7 @@ class LanguageModel(nn.Module):
             self.final_norm = nn.LayerNorm(config.hidden_size, eps=config.layer_norm_eps)
             self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
 
-    def forward(self, ids: torch.Tensor) -> torch.Tensor:
+    def forward(self, ids: torch.Tensor, *, use_sdpa: bool = False) -> torch.Tensor:
         if ids.ndim != 2 or not 0 < ids.shape[1] <= self.config.context_length:
             raise ValueError("Expected [batch, time] with time inside context capacity")
         if self.config.kind == "bigram":
@@ -100,5 +105,5 @@ class LanguageModel(nn.Module):
         positions = torch.arange(ids.shape[1], device=ids.device)
         x = self.token_embedding(ids) + self.position_embedding(positions)
         for block in self.blocks:
-            x = block(x)
+            x = block(x, use_sdpa=use_sdpa)
         return self.lm_head(self.final_norm(x))

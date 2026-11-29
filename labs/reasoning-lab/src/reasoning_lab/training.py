@@ -396,18 +396,25 @@ def train(
             if step % cfg.eval_every == 0:
                 dev_eval()
             memory = monitor.snapshot()
-            # 硬限额取“配置上限”与“系统建议值的 90%”中更小的那个，
+            # 软限额取“配置上限”与“设备预算的 90%”中更小的那个，
             # 提前停比被系统强杀好，至少能把 latest/final 写下来
+            memory_field, capacity_field = (
+                ("cuda_reserved_bytes", "cuda_total_bytes")
+                if run.device == "cuda"
+                else ("mps_driver_bytes", "mps_recommended_bytes")
+            )
             limit = min(
                 cfg.memory_soft_limit_gib * 2**30,
-                memory.get("mps_recommended_bytes", float("inf")) * 0.9,
+                memory.get(capacity_field, float("inf")) * 0.9,
             )
-            if memory.get("mps_driver_bytes", 0) > limit:
+            used = memory.get(memory_field, 0)
+            if used > limit:
                 reason = "memory_budget"
                 log.warning(
-                    "stopping after step %d: MPS driver %.2f GiB exceeds the %.2f GiB limit",
+                    "stopping after step %d: %s %.2f GiB exceeds the %.2f GiB limit",
                     step,
-                    memory["mps_driver_bytes"] / 2**30,
+                    memory_field,
+                    used / 2**30,
                     limit / 2**30,
                 )
                 monitor.event("stop", reason=reason, step=step)

@@ -1,0 +1,15 @@
+[model]
+kind = "tiny"
+context_length = 512
+num_layers = 6
+hidden_size = 384
+num_heads = 6
+ffn_size = 1536
+
+[training]
+steps = 120
+warmup_steps = 20
+batch_size = 16
+learning_rate = 0.001
+seed = 42
+threads = 4

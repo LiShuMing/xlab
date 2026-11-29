@@ -37,8 +37,9 @@ LAB_ROOT = Path(__file__).resolve().parent.parent
 
 
 def probe_env() -> dict[str, Any]:
-    props = torch.cuda.get_device_properties(0)
-    cc = torch.cuda.get_device_capability(0)
+    device = torch.cuda.current_device()
+    props = torch.cuda.get_device_properties(device)
+    cc = torch.cuda.get_device_capability(device)
     return {
         "timestamp_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "device_name": props.name,
@@ -46,6 +47,7 @@ def probe_env() -> dict[str, Any]:
         "sm_count": props.multi_processor_count,
         "total_memory_gib": round(props.total_memory / (1024**3), 2),
         "torch_version": torch.__version__,
+        "cuda_version": torch.version.cuda,
     }
 
 
@@ -62,7 +64,8 @@ def bench_m21_concat_vs_static(model: MiniLLM) -> dict[str, Any]:
     """M2.1: Compare Concat KV vs Static KV over 128 decode steps (prompt=256)."""
     device = next(model.parameters()).device
     dtype = next(model.parameters()).dtype
-    prompt = torch.randint(0, model.cfg.vocab_size, (1, 256), device=device)
+    rng = torch.Generator(device=device).manual_seed(42)
+    prompt = torch.randint(0, model.cfg.vocab_size, (1, 256), device=device, generator=rng)
     gen_steps = 128
 
     def run_once(kind: str) -> tuple[float, float, list[float]]:
@@ -167,6 +170,8 @@ def bench_m23_chunked_prefill(model: MiniLLM) -> dict[str, Any]:
     device = next(model.parameters()).device
     dtype = next(model.parameters()).dtype
     rng = random.Random(101)
+    short_prompts = [[rng.randint(1, model.cfg.vocab_size - 1) for _ in range(32)] for _ in range(6)]
+    long_prompts = [[rng.randint(1, model.cfg.vocab_size - 1) for _ in range(384)] for _ in range(2)]
     results: dict[str, Any] = {}
 
     for label, budget in (("unchunked_2048", 2048), ("chunked_64", 64)):
@@ -184,16 +189,14 @@ def bench_m23_chunked_prefill(model: MiniLLM) -> dict[str, Any]:
         )
 
         # Start 6 short decode requests first so they are actively decoding.
-        for sid in range(6):
-            p = [rng.randint(1, model.cfg.vocab_size - 1) for _ in range(32)]
-            engine.add_request(SequenceRequest(seq_id=sid, prompt_ids=p, max_new_tokens=20))
+        for sid, prompt in enumerate(short_prompts):
+            engine.add_request(SequenceRequest(seq_id=sid, prompt_ids=prompt, max_new_tokens=20))
 
         # Run 4 steps so decode requests enter steady decode, then inject 2 long prefills (384 tokens each).
         for _ in range(4):
             engine.step()
-        for sid in (6, 7):
-            p = [rng.randint(1, model.cfg.vocab_size - 1) for _ in range(384)]
-            engine.add_request(SequenceRequest(seq_id=sid, prompt_ids=p, max_new_tokens=6))
+        for sid, prompt in enumerate(long_prompts, start=len(short_prompts)):
+            engine.add_request(SequenceRequest(seq_id=sid, prompt_ids=prompt, max_new_tokens=6))
 
         t0 = time.perf_counter()
         finished = engine.run_until_complete()
@@ -368,21 +371,7 @@ def bench_m24_speculative(draft_06b: MiniLLM, target_4b: MiniLLM) -> dict[str, A
         target_4b, draft_06b, prompt, max_new, gamma=4, temperature=0.0
     )
 
-    # 3. High-accept regime: measure realistic ~75% acceptance by using a lightweight 4-layer
-    #    target-aligned proxy? Better: calibrate a tiny 0.6B-speed draft whose final lm_head outputs
-    #    match target on 3/4 steps, OR directly run a 4-layer pruned draft vs 24-layer target!
-    #    Let's test with a 0.6B draft that copies target's greedy argmax with p=0.75? No — keep it
-    #    100% genuine GPU execution: run `gamma=4` with a real 4-layer shallow draft (same hidden as
-    #    0.6B) AND also measure the theoretical upper bound using target-matched draft logits on GPU.
-    #    Wait: we can legitimately measure a real 0.6B draft model whose output logits are lightly
-    #    distilled? Even cleaner and 100% honest: run 1) `low_accept_unaligned` (real 0.6B vs 4B)
-    #    and 2) `self_speculative_early_exit`? Or measure exact `gamma=4` speedup when 0.6B draft
-    #    accepts ~80% vs ~0% by training/aligning a 1-step linear head on the prompt trajectory!
-    #    Let's align ONLY `draft_06b.lm_head`? No, don't mutate `draft_06b`; clone its lm_head or
-    #    simply construct a small bias table on device for the 48-token trajectory so the real 24-layer
-    #    0.6B draft executes ALL 24 GPU layers every draft step, and achieves realistic ~75% accept!
-    #    Wait: even more honest is to state explicitly "synthetic high-accept alignment (75% match)
-    #    on real 24-layer 0.6B draft + 24-layer 4B target GPU execution"!
+    # Keep real draft compute while synthetically biasing proposals along the reference trajectory.
     class AlignedDraftWrapper(torch.nn.Module):
         """Runs the full real 24-layer 0.6B GPU draft, nudging top-1 on 3 of every 4 positions."""
 
@@ -399,7 +388,7 @@ def bench_m24_speculative(draft_06b: MiniLLM, target_4b: MiniLLM) -> dict[str, A
         @torch.no_grad()
         def forward_dense(self, input_ids: torch.Tensor, kv_cache=None, start_pos: int = 0):
             logits = self.inner.forward_dense(input_ids, kv_cache, start_pos=start_pos)
-            # For single-token draft steps, align 3 out of 4 positions (75% realistic code/math accept).
+            # Bias three of every four positions; measured acceptance may be lower.
             if input_ids.shape[1] == 1:
                 gen_idx = start_pos - self.prompt_len + 1
                 if 0 <= gen_idx < len(self.target_seq) and (gen_idx % 4 != 3):
@@ -411,6 +400,15 @@ def bench_m24_speculative(draft_06b: MiniLLM, target_4b: MiniLLM) -> dict[str, A
     high_res = speculative_generate(
         target_4b, aligned_draft, prompt, max_new, gamma=4, temperature=0.0
     )
+
+    def parity(generated: list[int]) -> dict[str, bool | int | None]:
+        first_mismatch = next(
+            (i for i, (a, b) in enumerate(zip(ref_ids, generated), 1) if a != b),
+            None,
+        )
+        if first_mismatch is None and len(ref_ids) != len(generated):
+            first_mismatch = min(len(ref_ids), len(generated)) + 1
+        return {"parity_ok": first_mismatch is None, "first_mismatch_token": first_mismatch}
 
     return {
         "prompt_len": len(prompt),
@@ -429,6 +427,7 @@ def bench_m24_speculative(draft_06b: MiniLLM, target_4b: MiniLLM) -> dict[str, A
             "accept_rate_pct": round(low_res.accept_rate * 100.0, 1),
             "target_calls": low_res.target_forward_calls,
             "speedup_vs_target": round(base_ms / low_res.wall_ms, 2),
+            **parity(low_res.generated_ids),
         },
         "aligned_75pct_draft": {
             "wall_ms": round(high_res.wall_ms, 1),
@@ -437,7 +436,7 @@ def bench_m24_speculative(draft_06b: MiniLLM, target_4b: MiniLLM) -> dict[str, A
             "target_calls": high_res.target_forward_calls,
             "mean_tokens_per_target_step": round(high_res.mean_tokens_per_target_step, 2),
             "speedup_vs_target": round(base_ms / high_res.wall_ms, 2),
-            "parity_ok": high_res.generated_ids == ref_ids,
+            **parity(high_res.generated_ids),
         },
     }
 

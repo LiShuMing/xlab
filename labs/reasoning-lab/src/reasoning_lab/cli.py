@@ -23,8 +23,9 @@ def parser() -> argparse.ArgumentParser:
     """命令行骨架。`run` 只负责把显式参数整理成 Config 的 overrides。"""
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
+    devices = ("auto", "cpu", "mps", "cuda")
     doctor = commands.add_parser("doctor", help="Probe device, dtype, backward and optimizer")
-    doctor.add_argument("--device", choices=["auto", "cpu", "mps"], default="auto")
+    doctor.add_argument("--device", choices=devices, default="auto")
     doctor.add_argument("--output", type=Path, default=Path(".local/doctor.json"))
     data = commands.add_parser("data", help="Generate an immutable solver-verified dataset")
     data.add_argument("--task", choices=["countdown", "maze", "sql"], default="countdown")
@@ -45,23 +46,23 @@ def parser() -> argparse.ArgumentParser:
         "model",
         "data",
         "output",
-        "device",
         "dtype",
         "split",
         "adapter",
         "resume",
     ]:
         run.add_argument(f"--{name}")
+    run.add_argument("--device", choices=devices)
     for name in ["steps", "limit", "seed", "samples", "max-new-tokens"]:
         run.add_argument(f"--{name}", type=int)
     run.add_argument("--max-seconds", type=float)
     run.add_argument("--temperature", type=float)
     smoke = commands.add_parser("smoke", help="Offline tiny-model SFT + GRPO + checkpoint smoke")
-    smoke.add_argument("--device", choices=["auto", "cpu", "mps"], default="auto")
+    smoke.add_argument("--device", choices=devices, default="auto")
     smoke.add_argument("--output", type=Path)
     parity = commands.add_parser("parity", help="Sequential HF FP32 and hand-written-model checks")
     parity.add_argument("--model", type=Path, default=Path(".local/models/qwen3-0.6b"))
-    parity.add_argument("--device", choices=["auto", "cpu", "mps"], default="auto")
+    parity.add_argument("--device", choices=devices, default="auto")
     parity.add_argument("--output", type=Path, default=Path(".local/parity"))
     # 内部子命令：parity 用子进程跑 HF 参考前向，把官方实现与自写实现隔在不同进程，
     # 避免两套模型同时驻留。help=SUPPRESS 表示它不是给人手工敲的。

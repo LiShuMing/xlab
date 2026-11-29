@@ -8,7 +8,7 @@ from pathlib import Path
 from .checkpoint import load
 from .data import prepare
 from .generate import generate
-from .runtime import device_for, environment
+from .runtime import DEVICES, device_for, environment
 from .train import evaluate, train
 
 
@@ -19,14 +19,17 @@ def main() -> None:
     trainer = commands.add_parser("train")
     trainer.add_argument("--config", type=Path, default=Path("configs/tiny.toml"))
     trainer.add_argument("--out", type=Path, default=Path("runs/tiny"))
-    trainer.add_argument("--device", choices=["cpu", "mps", "auto"], default="cpu")
+    trainer.add_argument("--device", choices=DEVICES, default="cpu")
     trainer.add_argument("--data", type=Path)
     trainer.add_argument("--resume", type=Path)
     trainer.add_argument("--steps", type=int)
+    trainer.add_argument("--precision", choices=("fp32", "bf16"))
+    trainer.add_argument("--attention", choices=("explicit", "sdpa"))
+    trainer.add_argument("--warmup-steps", type=int)
     for name in ("generate", "evaluate"):
         sub = commands.add_parser(name)
         sub.add_argument("--checkpoint", type=Path, required=True)
-        sub.add_argument("--device", choices=["cpu", "mps", "auto"], default="cpu")
+        sub.add_argument("--device", choices=DEVICES, default="cpu")
         if name == "generate":
             sub.add_argument("--prompt", default="Ada likes ")
             sub.add_argument("--max-new-tokens", type=int, default=40)
@@ -40,8 +43,10 @@ def main() -> None:
             result = environment()
         elif args.command == "train":
             config = tomllib.loads(args.config.read_text())
-            if args.steps is not None:
-                config["training"]["steps"] = args.steps
+            for key in ("steps", "precision", "attention", "warmup_steps"):
+                value = getattr(args, key)
+                if value is not None:
+                    config["training"][key] = value
             result = train(config, args.out, args.device, args.data, args.resume)
             (args.out / "report.json").write_text(json.dumps(result, indent=2) + "\n")
         elif args.command == "generate":

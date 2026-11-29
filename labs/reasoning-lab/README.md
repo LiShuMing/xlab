@@ -1,7 +1,7 @@
 # Reasoning Lab
 
-面向 Apple Silicon / 24GB 统一内存的独立推理学习实验室。
-Python 3.11+，PyTorch MPS（CPU 也可运行），无需 CUDA 或外部奖励 API。
+面向本机单卡的独立推理学习实验室，支持 NVIDIA CUDA、Apple Silicon MPS 和 CPU。
+Python 3.11+，程序化奖励可离线运行。
 
 本项目独立安装、独立运行，不读取其他 checkout，也不依赖同仓库的其他 lab。
 目标是理解并反复验证「数据 → Base → LoRA SFT → GRPO → 评测 → 下一轮假设」，
@@ -17,9 +17,12 @@ bash lab.sh doctor
 bash lab.sh test
 bash lab.sh smoke --device cpu
 bash lab.sh smoke --device mps
+bash lab.sh doctor --device cuda
+bash lab.sh smoke --device cuda
 ```
 
 `setup` 使用 Python 3.11 与 `uv.lock` 建立项目 `.venv`，不修改全局环境。
+`--device auto` 按 CUDA、MPS、CPU 顺序选择。显式指定的设备不可用时直接报错。
 `doctor` 实测 FP32/BF16 的 matmul、RMS、SDPA、cross entropy、反向传播与 AdamW。
 `smoke` 不联网，用随机初始化的两层小模型完成数值检查、SFT、GRPO、保存和评测。
 随机模型不应解对题；GRPO 全零奖励与零任务梯度是预期现象，不能当作能力结论。
@@ -58,7 +61,7 @@ uv run --locked python scripts/validate_real.py
 先用几个真实模型更新核对成本，再执行正式预算：
 
 ```bash
-bash lab.sh run --config configs/sft.yaml --steps 3 --max-seconds 300
+bash lab.sh run --config configs/sft.yaml --device cuda --steps 3 --max-seconds 300
 bash lab.sh run --config configs/sft.yaml
 ```
 
@@ -87,7 +90,7 @@ rollout 与评分的最大 logprob 差超过 `max_logprob_gap=0.05` 时拒绝更
 BF16 SFT 可用不等于 BF16 GRPO 已通过分布一致性检查。
 
 每轮最多保留 best/latest/final 三个训练状态，不复制基础模型。
-checkpoint 保存 adapter、AdamW、step、数据游标、Python/NumPy/CPU/MPS RNG、
+checkpoint 保存 adapter、AdamW、step、数据游标、Python/NumPy/CPU 和当前加速设备的 RNG、
 原始参考 adapter、已消耗时间，以及模型/数据/训练协议/代码/依赖身份。
 超参数消融用 `--adapter` 从同一权重分叉；原实验中断则用完整恢复：
 
@@ -140,6 +143,8 @@ bash lab.sh report "$BENCH_RUN"
 
 固定同一 prompt 和输出 token 数，分别测 eager 全量重算、eager KV cache、SDPA KV cache，
 各预热后重复三次。该实验忽略 EOS，属于固定计算量基准，不用于质量评分。
+生成仅投影最后一个位置的词表 logits，SFT 和 GRPO 评分仅投影回答目标对应的位置。
+Transformer 主体仍读取完整上下文，默认模型前向仍可返回所有 logits 供数值对拍。
 记录整段输出吞吐、引擎内 TTFT/ITL、同步阶段墙钟耗时；这些不是客户端延迟或纯 GPU 时间。
 当前 KV 是 concat，后续可在这个稳定基线上增加预分配实验。
 
@@ -155,9 +160,10 @@ index.html                         # report 命令生成，离线可打开
 ```
 
 `trace.json` 是可导入 Chrome Trace 兼容查看器的阶段时间线。
-每秒及阶段边界采样 RSS、MPS current/driver、全机 swap/pageout 增量。
-采样高水位可能漏瞬时峰值；RSS 与 MPS 指标重叠，不能相加。
-MPS driver 初始软阈值 10GiB，同时受 recommended memory 的 90% 限制；
+每秒及阶段边界采样 RSS、设备侧显存、全机 swap/pageout 增量。CUDA 额外记录
+PyTorch allocator 的 allocated/reserved 峰值。RSS 与 MPS 指标可能重叠。
+设备内存软阈值默认 10 GiB，同时受设备容量（CUDA）或系统建议值（MPS）的 90% 限制。
+CUDA 用 reserved bytes 检查，MPS 用 driver bytes 检查。超过阈值后，
 完成当前更新后保存并停止。换页且步骤耗时显著上升时同样停止，OOM 以失败记录并退出进程。
 时间预算在完整请求/更新边界检查，可能超出一个操作；没有后台无限重试。
 正式实验不要启用自动 CPU fallback；诊断时启用则环境报告会标记。

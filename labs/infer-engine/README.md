@@ -18,8 +18,9 @@
 ```bash
 cd labs/infer-engine
 
-# 1. 全量正确性与不变量单测（7 条路径 100% token-level parity + 块守恒 + LFU/LRU + 拒绝采样无损性）
-make test
+# 1. 强制指定设备，CUDA 不可用时报错，不回退到 CPU
+make test-cpu
+make test-cuda
 
 # 2. 在 RTX 5070 Ti 上运行 M2.1–M2.4 全量基准测试
 make bench
@@ -27,3 +28,7 @@ make bench
 # 3. 生成离线 HTML 观测报告（.local/report.html）
 make report
 ```
+
+`make test` 自动选择设备；也可用 `make test TEST_DEVICE=cuda:0` 显式选卡。测试覆盖逐
+token 对拍、显存块守恒、分块重算不重复生成、淘汰期间保留命中页，以及投机解码。
+基准使用 Qwen3 形状的合成权重，不下载模型，也不测预训练模型的回答质量。

@@ -4,7 +4,7 @@ Compares:
   - PyTorch Eager (unfused multi-pass ops)
   - PyTorch Built-in (`F.rms_norm`, `torch.softmax`)
   - Hand-written Triton fused kernels (`triton_ops.py`)
-  - Hand-written CUDA C++ kernels (`bin/cuda_fused_ops`, when built)
+  - Hand-written CUDA C++ kernels (`--cuda-binary`, when built)
 """
 
 from __future__ import annotations
@@ -109,9 +109,10 @@ def run_parity_tests() -> None:
     print("PASS: All Triton RMSNorm & Softmax numerical parity tests passed (FP32 & BF16).")
 
 
-def run_cuda_binary_bench(op: str, rows: int, cols: int) -> tuple[float, float] | None:
+def run_cuda_binary_bench(
+    bin_path: Path, op: str, rows: int, cols: int
+) -> tuple[float, float] | None:
     """Invoke compiled CUDA C++ binary if present and parse its JSON timing result."""
-    bin_path = LAB_ROOT / "fused_ops" / "bin" / "cuda_fused_ops"
     if not bin_path.is_file():
         return None
     out = subprocess.check_output(
@@ -132,10 +133,10 @@ def run_cuda_binary_bench(op: str, rows: int, cols: int) -> tuple[float, float] 
         if line.startswith("{"):
             data = json.loads(line)
             return float(data["median_ms"]), float(data["bw_gb_s"])
-    return None
+    raise RuntimeError(f"CUDA binary did not report timings for {op} {rows}x{cols}: {bin_path}")
 
 
-def run_benchmarks() -> list[KernelBenchRow]:
+def run_benchmarks(cuda_binary: Path) -> list[KernelBenchRow]:
     """Benchmark BF16 RMSNorm and Softmax across LLM-relevant hidden sizes."""
     shapes = [
         (4096, 2048),  # Qwen3-1.7B hidden size, 4K tokens
@@ -177,7 +178,7 @@ def run_benchmarks() -> list[KernelBenchRow]:
                 )
             )
 
-        cuda_rms = run_cuda_binary_bench("rmsnorm", rows, cols)
+        cuda_rms = run_cuda_binary_bench(cuda_binary, "rmsnorm", rows, cols)
         if cuda_rms is not None:
             med_ms, bw = cuda_rms
             rows_out.append(
@@ -219,7 +220,7 @@ def run_benchmarks() -> list[KernelBenchRow]:
                 )
             )
 
-        cuda_sm = run_cuda_binary_bench("softmax", rows, cols)
+        cuda_sm = run_cuda_binary_bench(cuda_binary, "softmax", rows, cols)
         if cuda_sm is not None:
             med_ms, bw = cuda_sm
             rows_out.append(
@@ -242,14 +243,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Fused RMSNorm & Softmax parity and benchmark.")
     parser.add_argument("--test-only", action="store_true", help="Run parity tests only.")
     parser.add_argument("--no-report", action="store_true", help="Skip saving JSON artifacts.")
+    parser.add_argument("--cuda-binary", type=Path, help="Use this native CUDA kernel executable.")
     args = parser.parse_args()
+    if args.cuda_binary is not None and not args.cuda_binary.is_file():
+        parser.error(f"CUDA kernel executable does not exist: {args.cuda_binary}")
+    cuda_binary = args.cuda_binary or LAB_ROOT / "fused_ops" / "bin" / "cuda_fused_ops-native"
 
     env = probe_gpu_env()
     run_parity_tests()
     if args.test_only:
         return
 
-    results = run_benchmarks()
+    results = run_benchmarks(cuda_binary.resolve())
     print(f"\nDevice: {env['device_name']} (sm_{env['compute_capability'].replace('.', '')})")
     print(
         f"{'Op':<9} {'Shape':>11} {'Impl':<16} {'Median(ms)':>11} {'EffBW(GB/s)':>12} {'vs Eager':>9}"
@@ -263,6 +268,7 @@ def main() -> None:
     if not args.no_report:
         run_dir = create_run_dir(LAB_ROOT, "fused-ops")
         out_path = run_dir / "fused_ops.json"
+        env["native_cuda_binary"] = cuda_binary.name if cuda_binary.is_file() else None
         write_json(
             out_path,
             {"environment": env, "results": [asdict(r) for r in results]},

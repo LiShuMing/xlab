@@ -1,6 +1,7 @@
 # LLM Lab Architecture
 
-状态：v0.1 已实现 CPU/MPS 训练、恢复和无缓存生成。KV Cache、跨语言导出仍为设计。当前运行配置为 2 层、64 维、context 64，4 层/128 维作为后续配置建议。
+状态：已实现 CPU/MPS/CUDA 训练、恢复和无缓存生成。KV Cache、跨语言导出仍为设计。
+功能配置为 2 层、64 维、context 64，CUDA 对照配置为 6 层、384 维、context 512。
 
 ## 目标与边界
 
@@ -39,7 +40,8 @@ prompt → tokenizer → prefill → decode → sampling → output tokens
 - 初始建议：4 层，hidden size 128，4 个 attention heads，FFN size 512，context 128。
 - Pre-LayerNorm；学习式绝对位置编码；GELU FFN；最终 LayerNorm。
 - Q/K/V 和输出投影使用显式权重；第一版关闭 dropout，不共享 embedding 与 LM head 权重。
-- FP32 CPU 是数值参考，MPS 是可选执行设备；不可用时显式报告，不静默改变性能实验设备。
+- FP32 CPU 是数值参考。CUDA 默认保留显式 Attention，可选择 BF16 autocast 与 FlashAttention SDPA。
+- 三种 CUDA 训练方式共用 FP32 显式 Attention 验证与生成路径，检查点模型结构和权重名一致。
 - 初始 batch size 8，按内存与耗时实测调整。这些数值是起步配置，不是性能承诺。
 
 ## 训练与推理状态
@@ -67,4 +69,9 @@ Prefill 建立每层缓存并输出预测下一个 token 的 logits。Decode 消
 
 ## v0.1 实现细节
 
-内置 synthetic-v1 含 64 个不同英文合成文档；固定种子分配训练/验证文档，窗口不跨文档。PAD 忽略损失；无 dropout，AdamW 与梯度裁剪。CPU batch generator、CPU Torch RNG、优化器和训练步写入检查点，恢复要求模型、数据、batch size 和学习率一致。没有 CUDA 或分布式后端。训练计时包含 Python 调度和定期 loss 读取，且同步 MPS；当前是单次链路验收，不是严谨的跨设备性能基准。
+内置 synthetic-v1 含 64 个不同英文合成文档。固定种子分配训练/验证文档，窗口不跨文档。
+PAD 忽略损失。模型无 dropout，训练使用 AdamW 与梯度裁剪。
+CPU batch generator、CPU/CUDA Torch RNG、优化器和训练步写入本地检查点。
+恢复要求模型、数据、batch size、学习率、精度和 Attention 配置一致。
+训练计时包含 Python 调度、传输和 loss 读取，计时边界同步当前设备。
+CUDA 吞吐与显存按预热后的训练窗口统计，独立于验证和检查点写入。

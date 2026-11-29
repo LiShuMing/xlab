@@ -11,6 +11,15 @@ import sys
 LAB_ROOT = Path(__file__).resolve().parent.parent
 
 
+def parity_label(case: dict) -> str:
+    if case.get("parity_ok") is None:
+        return "未记录"
+    if case["parity_ok"]:
+        return "一致"
+    position = case.get("first_mismatch_token")
+    return f"第 {int(position)} 个 token 不一致" if position is not None else "不一致"
+
+
 def main() -> None:
     runs_dir = LAB_ROOT / ".local" / "runs"
     matches = sorted(runs_dir.glob("*/infer_engine.json")) if runs_dir.is_dir() else []
@@ -27,6 +36,8 @@ def main() -> None:
     m23b = data["m23b_preemption"]
     m24a = data["m24a_prefix_cache"]
     m24b = data["m24b_speculative"]
+    unaligned = m24b["unaligned_0pct_draft"]
+    aligned = m24b["aligned_75pct_draft"]
 
     built_utc = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     doc = f"""<!DOCTYPE html>
@@ -69,7 +80,7 @@ th:first-child,td:first-child {{ text-align:left; }}
       <div class="card"><div class="k">M2.2 Paged KV 并发提升</div><strong>{m22['concurrency_gain']}×</strong><small>碎片率 {m22['static_waste_pct']}% → {m22['paged_waste_pct']}%</small></div>
       <div class="card"><div class="k">M2.3a Chunked Prefill P99 ITL</div><strong>{m23a['chunked_64']['decode_p99_itl_ms']} ms</strong><small>未分块 {m23a['unchunked_2048']['decode_p99_itl_ms']} ms</small></div>
       <div class="card"><div class="k">M2.4a Prefix Cache (LFU)</div><strong>{m24a['lfu']['block_hit_rate_pct']}%</strong><small>扫描后热点 TTFT: {m24a['lfu']['phase3_hot_ttft_ms']} ms vs LRU {m24a['lru']['phase3_hot_ttft_ms']} ms</small></div>
-      <div class="card"><div class="k">M2.4b 投机解码 (75% Accept)</div><strong>{m24b['aligned_75pct_draft']['speedup_vs_target']}×</strong><small>Target 调用 {m24b['target_only']['target_calls']} → {m24b['aligned_75pct_draft']['target_calls']} 次</small></div>
+      <div class="card"><div class="k">M2.4b 投机解码 · 逐 token 对拍</div><strong>{parity_label(aligned)}</strong><small>合成对齐 Draft · 实测接受率 {aligned['accept_rate_pct']}%</small></div>
     </div>
   </section>
 
@@ -124,15 +135,15 @@ th:first-child,td:first-child {{ text-align:left; }}
       </tbody>
     </table>
     <table style="margin-top:14px">
-      <thead><tr><th>解码方式（Target={m24b['target_weight_mb']}MB, Draft={m24b['draft_weight_mb']}MB, γ={m24b['gamma']}）</th><th>Accept Rate</th><th>Target Forward 次数</th><th>总耗时 (ms)</th><th>吞吐 (tok/s)</th><th>相对 Target 加速</th></tr></thead>
+      <thead><tr><th>解码方式（Target={m24b['target_weight_mb']}MB, Draft={m24b['draft_weight_mb']}MB, γ={m24b['gamma']}）</th><th>Accept Rate</th><th>Target Forward 次数</th><th>总耗时 (ms)</th><th>吞吐 (tok/s)</th><th>Target 耗时 / 当前耗时</th><th>逐 token 对拍</th></tr></thead>
       <tbody>
-        <tr><td>Target-Only 自回归</td><td>—</td><td>{m24b['target_only']['target_calls']}</td><td>{m24b['target_only']['wall_ms']}</td><td>{m24b['target_only']['tok_per_s']}</td><td>1.00×</td></tr>
-        <tr><td>Speculative (未对齐随机 Draft — 退化反例)</td><td>{m24b['unaligned_0pct_draft']['accept_rate_pct']}%</td><td>{m24b['unaligned_0pct_draft']['target_calls']}</td><td>{m24b['unaligned_0pct_draft']['wall_ms']}</td><td>{m24b['unaligned_0pct_draft']['tok_per_s']}</td><td>{m24b['unaligned_0pct_draft']['speedup_vs_target']}×</td></tr>
-        <tr><td>Speculative (75% 接受率对齐 Draft · 100% Parity={m24b['aligned_75pct_draft']['parity_ok']})</td><td><b>{m24b['aligned_75pct_draft']['accept_rate_pct']}%</b></td><td><b>{m24b['aligned_75pct_draft']['target_calls']}</b></td><td><b>{m24b['aligned_75pct_draft']['wall_ms']}</b></td><td><b>{m24b['aligned_75pct_draft']['tok_per_s']}</b></td><td><b>{m24b['aligned_75pct_draft']['speedup_vs_target']}×</b></td></tr>
+        <tr><td>Target-Only 自回归</td><td>—</td><td>{m24b['target_only']['target_calls']}</td><td>{m24b['target_only']['wall_ms']}</td><td>{m24b['target_only']['tok_per_s']}</td><td>1.00×</td><td>基线</td></tr>
+        <tr><td>Speculative（随机 Draft）</td><td>{unaligned['accept_rate_pct']}%</td><td>{unaligned['target_calls']}</td><td>{unaligned['wall_ms']}</td><td>{unaligned['tok_per_s']}</td><td>{unaligned['speedup_vs_target']}×</td><td>{parity_label(unaligned)}</td></tr>
+        <tr><td>Speculative（合成对齐 Draft）</td><td>{aligned['accept_rate_pct']}%</td><td>{aligned['target_calls']}</td><td>{aligned['wall_ms']}</td><td>{aligned['tok_per_s']}</td><td>{aligned['speedup_vs_target']}×</td><td>{parity_label(aligned)}</td></tr>
       </tbody>
     </table>
     <div class="callout">
-      <strong>边界说明：</strong>本实验采用 Qwen3 真实架构维度（GQA + RoPE + RMSNorm + SwiGLU）的确定性离线权重在单卡 RTX 5070 Ti 上实测系统机制；75% 接受率组完整执行了 24 层 0.6B GPU Draft 前向计算并仅对齐 top-1 概率以复现真实代码/数学负载的接受率区间，不代表特定开源 checkpoint 的语言质量。
+      <strong>边界说明：</strong>使用 Qwen3 架构维度和合成权重，不测预训练模型质量。合成对齐组执行完整 Draft 前向，只在四分之三的位置调高参考 token 的 logit；实际接受率以表中为准。逐 token 不一致时，耗时比不代表等价输出下的加速。
     </div>
   </section>
 </main>

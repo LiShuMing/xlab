@@ -5,7 +5,7 @@ import torch
 
 from reasoning_lab.experiments import tiny_model
 from reasoning_lab.generation import sft_loss_sum
-from reasoning_lab.runs import load_checkpoint, save_checkpoint
+from reasoning_lab.runs import load_checkpoint, restore_rng, rng_state, save_checkpoint
 from reasoning_lab.training import grpo_loss, normalized_advantages
 
 
@@ -38,8 +38,18 @@ def test_reference_swap_restores_and_anchor_changes_kl():
         torch.testing.assert_close(value, changed[name])
 
 
-def test_resume_optimizer_rng_and_protocol(tmp_path):
-    model = tiny_model()
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cpu",
+        pytest.param(
+            "cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+        ),
+    ],
+)
+def test_resume_optimizer_rng_and_protocol(tmp_path, device):
+    model = tiny_model(device)
+    indexed_device = str(next(model.parameters()).device)
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=1e-3)
 
     def update(m, opt):
@@ -51,18 +61,22 @@ def test_resume_optimizer_rng_and_protocol(tmp_path):
     update(model, optimizer)
     protocol = {"model": "tiny", "data": "fixed", "training": {"seed": 42}}
     path = tmp_path / "checkpoint.pt"
-    save_checkpoint(path, model, optimizer, 1, 2, protocol, "cpu", 1.5, None, 0.5)
-    expected_random = torch.rand(4)
+    save_checkpoint(path, model, optimizer, 1, 2, protocol, device, 1.5, None, 0.5)
+    expected_random = torch.rand(4, device=device)
     update(model, optimizer)
     expected = copy.deepcopy(model.adapter_state())
-    restored = tiny_model(seed=99)
+    restored = tiny_model(device, seed=99)
     # Base weights are immutable external inputs, so use the same base as the original run.
     base = tiny_model(seed=42).state_dict()
     restored.load_state_dict(base)
     opt = torch.optim.AdamW([p for p in restored.parameters() if p.requires_grad], lr=1e-3)
-    saved = load_checkpoint(path, restored, protocol, opt)
+    saved = load_checkpoint(path, restored, protocol, opt, indexed_device)
     assert saved["step"] == 1 and saved["cursor"] == 2
-    torch.testing.assert_close(torch.rand(4), expected_random)
+    torch.testing.assert_close(torch.rand(4, device=device), expected_random)
+    before = rng_state(indexed_device)
+    expected_next = torch.rand(4, device=device)
+    restore_rng(before, indexed_device)
+    torch.testing.assert_close(torch.rand(4, device=device), expected_next)
     update(restored, opt)
     for name, value in restored.adapter_state().items():
         torch.testing.assert_close(value, expected[name], atol=0, rtol=0)

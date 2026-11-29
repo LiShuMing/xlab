@@ -189,7 +189,7 @@ def speculative_generate(
             draft_pos = target_pos
 
     if device.type == "cuda":
-        torch.cuda.synchronize()
+        torch.cuda.synchronize(device)
     wall_ms = (time.perf_counter() - t0) * 1000.0
     accept_rate = total_accepted / max(1, total_draft)
     mean_toks = len(generated) / max(1, target_calls)
