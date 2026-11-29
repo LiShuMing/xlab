@@ -25,7 +25,7 @@
 | `async-io/` | Linux 异步 I/O 的库与服务两层：io_uring 协程封装 + io_uring / kqueue 双后端服务器 | [async-io/README.md](async-io/README.md) |
 | `runtime/` | 两种调度模型：单线程 reactor 与 work-stealing 线程池 | [runtime/README.md](runtime/README.md) |
 | `k8s-lab/` | 从零实现的 mini Kubernetes 控制面：MVCC 存储、apiserver、informer、workqueue、ReplicaSet 控制器、kubelet 模拟 | [k8s-lab/README.md](k8s-lab/README.md) |
-| `ivm/` | 增量视图维护（Incremental View Maintenance）：join 的增量公式与 DBSP（Database Stream Processing）代数结构原型 | [ivm/README.md](ivm/README.md) |
+| `ivm/` | 增量视图维护（Incremental View Maintenance）：Python join 公式、DBSP 代数、Rust 时间序列与 SQL/Iceberg 验证器 | [ivm/README.md](ivm/README.md) |
 | `slatedb-oss/` | 存算分离对象存储 LSM 验证：SlateDB 经 OpenDAL 直连阿里云 OSS（无 `s3s`）的 E2E、Foyer 缓存与 Group Commit 基准、薄 HTTP KV 服务及 DuckDB 同桶对比 | [slatedb-oss/README.md](slatedb-oss/README.md) |
 | `lab-viewer/` | 零依赖 TypeScript 实验报告聚合与离线 HTML/Markdown 可视化对比面板 | [lab-viewer/README.md](lab-viewer/README.md) |
 | `lowlevel/` | 贴硬件的优化：SIMD（Single Instruction Multiple Data，单指令多数据）的标量/SSE（Streaming SIMD Extensions）/AVX2（Advanced Vector Extensions 2）写法对照，NASM（Netwide Assembler）系统调用与 libc 链接教程，LLVM（Low Level Virtual Machine）IR（Intermediate Representation，中间表示）与自写优化 pass 插件 | [lowlevel/README.md](lowlevel/README.md) |

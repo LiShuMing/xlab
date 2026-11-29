@@ -120,7 +120,7 @@ Custom extensions can supply `Cost(..., objective=...)` for a weighted objective
 the default lexicographic model remains unchanged. Custom speculative bounds
 are zero. Nodes expose a hashable `semantic_key` for structured operator identity;
 new attributes must be represented there. `Convention.DBSP` is used by the
-independent [DBSP verifier](https://github.com/LiShuMing/vela/blob/8209b73480508977911c5463d080b3cf825e323e/dbsp/README.md), which lowers bound nodes and tests
+independent [DBSP verifier](../ivm/sql-verifier/README.md), which lowers bound nodes and tests
 both circuit results and deltas against DuckDB. Installing the planner alone
 does not install or enable that executor.
 

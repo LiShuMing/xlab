@@ -1,0 +1,33 @@
+name: IVM SQL verifier
+on:
+  push:
+    paths: ['labs/ivm/sql-verifier/**', 'labs/query-optimizer/**', '.github/workflows/ivm-sql-verifier.yml']
+  pull_request:
+    paths: ['labs/ivm/sql-verifier/**', 'labs/query-optimizer/**', '.github/workflows/ivm-sql-verifier.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --require-hashes -r labs/ivm/sql-verifier/requirements.lock
+      - run: python -m pip install --no-deps --no-build-isolation ./labs/query-optimizer ./labs/ivm/sql-verifier
+      - run: python -m unittest discover -s labs/ivm/sql-verifier/tests -v
+      - run: python -m unittest discover -s labs/ivm/sql-verifier/prototype -p 'test_*.py' -v
+      - run: python -m pip install ruff==0.17.0
+      - name: Check integration Python sources
+        working-directory: labs/ivm/sql-verifier
+        run: |
+          ruff check __init__.py __main__.py cli.py duckdb_frontend.py run_sql.py core/__init__.py core/sql_values.py core/typed_values.py engine frontend planner/__init__.py planner/cascades_backend.py planner/cost_model.py planner/explain.py planner/join_rules.py tpc verify tests
+          ruff format --check __init__.py __main__.py cli.py duckdb_frontend.py run_sql.py core/__init__.py core/sql_values.py core/typed_values.py engine/__init__.py engine/aggregate_nodes.py engine/join_nodes.py engine/window_nodes.py frontend planner/__init__.py planner/cascades_backend.py planner/cost_model.py planner/explain.py planner/join_rules.py tpc verify tests
+      - name: Installed CLI outside checkout and idempotent restart
+        run: |
+          cd "$RUNNER_TEMP"
+          CASE=$(python -c 'from importlib.resources import files; print(files("vela_dbsp") / "cases" / "revenue.json")')
+          vela-dbsp verify --case "$CASE" --output "$RUNNER_TEMP/dbsp-verify"
+          vela-dbsp verify --case "$CASE" --output "$RUNNER_TEMP/dbsp-verify"

@@ -2,10 +2,22 @@
 
 用集合运算手工推导增量视图维护（Incremental View Maintenance，IVM）的更新公式，
 再用 DBSP（Database Stream Processing，数据库流处理）的代数结构把同一套公式形式化。
-Python 与 Rust 实验均只使用标准库，不依赖数据库，方便逐行对照公式与代码。
+基础 Python 与 Rust 实验均只使用标准库，不依赖数据库，方便逐行对照公式与代码。
 Rust 版本进一步实现有序批次、压缩 radix tree 与可撤回时间区间聚合。
 
-## 前置条件
+## SQL 增量验证器
+
+[sql-verifier](sql-verifier/README.md) 从 SQL 和表变更出发，使用本地
+[query-optimizer](../query-optimizer/README.md) 选择增量物理计划。它对每个
+Iceberg 快照用 DuckDB 核对完整结果与有符号差分，并能从检查点恢复。
+安装和端到端示例见[验证器运行说明](sql-verifier/README.md#install-and-run)。
+
+`pyivm/` 演示 join 的增量公式，`dbsp/` 演示 Stream 和 ZSet，`rust/`
+研究有序批次和时间区间聚合。这三个实验可继续单独运行。验证器在自己的
+`core/` 和 `engine/` 中实现 SQL 运算。迁入时核对了历史 `dbsp.py` 和
+`test_dbsp.py` 的 Git 内容标识，两份与已有 `dbsp/` 中的文件逐字节相同。
+
+## 基础实验的前置条件
 
 - Python 3.11+，只用标准库与 `unittest`
 - `dbsp/` 下的用例是 pytest 风格，需要先装 `pytest`；`ivm.py` 的用例不需要
@@ -30,6 +42,7 @@ cargo run --offline --locked --manifest-path labs/ivm/rust/Cargo.toml --example 
 
 ```text
 labs/ivm/
+├── sql-verifier/               # 可安装的增量 SQL 与 Iceberg 端到端验证器
 ├── pyivm/                      # Python join 与增量公式
 │   ├── ivm.py                  # 批式 join 与增量 join 公式
 │   └── test_left_anti_semi_join.py # left_anti_semi_join 的边界用例

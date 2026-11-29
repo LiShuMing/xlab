@@ -47,7 +47,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | LLVM、JIT、表达式编译 | [labs/interpreter/jit/](labs/interpreter/jit/) |
 | OCaml、函数式编程、AST、解释器、常量折叠 | [ocaml/](ocaml/)、[学习教程](ocaml/TUTORIAL.md) |
 | Lean 4、归纳证明、优化正确性、定理证明 | [lean4/](lean4/)、[学习教程](lean4/TUTORIAL.md) |
-| 增量计算、IVM、DBSP、差分数据流 | [labs/ivm/](labs/ivm/)（含 [dbsp/](labs/ivm/dbsp/)），第三方见 `rust/thirdparty/` |
+| 增量计算、IVM、DBSP、差分数据流 | [labs/ivm/](labs/ivm/)（含 [Stream 代数](labs/ivm/dbsp/) 与 [SQL/Iceberg 验证器](labs/ivm/sql-verifier/README.md)），第三方见 `rust/thirdparty/` |
 | Linux io_uring、异步 I/O、Reactor | [labs/async-io/uring/](labs/async-io/uring/)、[labs/runtime/reactor/](labs/runtime/reactor/)、[labs/async-io/server/](labs/async-io/server/) |
 | 缺页、页表遍历、TLB、RCU 宽限期与 stall | [labs/linux/](labs/linux/)、[rcu 笔记](labs/linux/rcu/README.md) |
 | eBPF、bpftrace、sched_ext 调度器、libbpf CO-RE、RingBuffer、BPF Verifier、XDP | [labs/ebpf/](labs/ebpf/)、[深度原理与讲稿](labs/ebpf/DEEP_DIVE.md)、[实测结果](labs/ebpf/RESULTS.md) |

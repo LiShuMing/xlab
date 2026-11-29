@@ -169,7 +169,8 @@ build manifests of each topic lab or external repository.
 - **Key Packages**: numpy, pandas, duckdb, matplotlib, faiss-cpu
 - **Projects**: py-toydb, strata-review
 - **Incremental computation**: `labs/ivm/` — incremental view maintenance (IVM) join
-  formulas and DBSP (differential dataflow) algebra prototypes, stdlib only
+  formulas, Stream algebra and Rust primitives, plus the separately installed
+  SQL/Iceberg verifier in `sql-verifier/`
 
 ### Go (go/)
 - **Version**: 1.26.2 (per `labs/k8s-lab/go.mod`)

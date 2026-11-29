@@ -1,0 +1,11 @@
+# Compatible binary versions for Python 3.11 and glibc 2.17.
+duckdb==1.1.3
+pyiceberg[sql-sqlite,pyarrow]==0.8.1
+pyarrow==14.0.2
+numpy==1.26.4
+sqlglot==25.34.1
+# Reproducible local builds and acceptance runner.
+setuptools==75.3.0
+wheel==0.45.1
+build==1.2.2.post1
+pytest==8.3.5

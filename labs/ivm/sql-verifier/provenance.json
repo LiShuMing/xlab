@@ -1,0 +1,133 @@
+{
+  "source": "Supplied staged Python prototype at task start; original files were not in Vela HEAD.",
+  "relocations": {
+    "note": "Design 0013 grouped the package by responsibility. `files` keeps the paths and blobs supplied at task start; this map records where those modules live now.",
+    "paths": {
+      "dbsp/backend.py": "dbsp/engine/backend.py",
+      "dbsp/dbsp.py": "dbsp/prototype/dbsp.py",
+      "dbsp/experiment.py": "dbsp/prototype/experiment.py",
+      "dbsp/ivm.py": "dbsp/core/ivm.py",
+      "dbsp/optimizer.py": "dbsp/planner/optimizer.py",
+      "dbsp/optimizer_experiment.py": "dbsp/prototype/optimizer_experiment.py",
+      "dbsp/relational.py": "dbsp/core/relational.py",
+      "dbsp/run_sql.py": "dbsp/run_sql.py",
+      "dbsp/sql_frontend.py": "dbsp/prototype/sql_frontend.py",
+      "dbsp/test_backend.py": "dbsp/prototype/test_backend.py",
+      "dbsp/test_dbsp.py": "dbsp/prototype/test_dbsp.py",
+      "dbsp/test_experiment.py": "dbsp/prototype/test_experiment.py",
+      "dbsp/test_ivm.py": "dbsp/prototype/test_ivm.py",
+      "dbsp/test_optimizer.py": "dbsp/prototype/test_optimizer.py",
+      "dbsp/test_pipeline.py": "dbsp/prototype/test_pipeline.py",
+      "dbsp/test_run_sql.py": "dbsp/tests/test_run_sql.py",
+      "dbsp/test_sql_frontend.py": "dbsp/prototype/test_sql_frontend.py",
+      "dbsp/tpc_fixtures.py": "dbsp/prototype/tpc_fixtures.py",
+      "dbsp/tpc_queries.py": "dbsp/prototype/tpc_queries.py"
+    },
+    "content_changes": {
+      "dbsp/backend.py": "Only the package-relative imports changed; the operator compilation is the supplied one.",
+      "dbsp/relational.py": "Only the lazy sql_values import lost its unused flat fallback.",
+      "dbsp/optimizer.py": "Only the relational import lost its unused flat fallback.",
+      "dbsp/run_sql.py": "Imports the relocated runner; still the documented script entry point.",
+      "dbsp/test_run_sql.py": "Resolves run_sql.py from the installed package; moved into the acceptance suite and Ruff-formatted."
+    }
+  },
+  "files": [
+    {
+      "path": "dbsp/.gitignore",
+      "git_blob": "1c729343d8bbac2e02f34a93450eb4898034ad13"
+    },
+    {
+      "path": "dbsp/README.md",
+      "git_blob": "ff797335f318114711bde875a1c29480455b62e9"
+    },
+    {
+      "path": "dbsp/VERIFICATION.md",
+      "git_blob": "d481a89264b64db28ef9ce4a4bd2c798b87a182e"
+    },
+    {
+      "path": "dbsp/backend.py",
+      "git_blob": "ebe95e1081cfbed796d026671879fedac61b81a5"
+    },
+    {
+      "path": "dbsp/dbsp.py",
+      "git_blob": "29ee105db5dde5f3959f828a6c285ada9c7b9d46"
+    },
+    {
+      "path": "dbsp/experiment.py",
+      "git_blob": "a5fdae52970e52d8854819dfb5c4cd0df403ea59"
+    },
+    {
+      "path": "dbsp/ivm.py",
+      "git_blob": "cb28044c1715fe28c74db451b7e45179366a201c"
+    },
+    {
+      "path": "dbsp/optimizer.py",
+      "git_blob": "18200924c4d5e7e7e57b04f71211654f121a146a"
+    },
+    {
+      "path": "dbsp/optimizer_experiment.py",
+      "git_blob": "456fd36d5b697170e46dfb81489fdda24c02ad70"
+    },
+    {
+      "path": "dbsp/relational.py",
+      "git_blob": "17b4d2d0bdec0e0b4103f852dec99b1dfa523685"
+    },
+    {
+      "path": "dbsp/run_sql.py",
+      "git_blob": "7f6a12ddde1f344bed438e710d97a4b77b0d0166"
+    },
+    {
+      "path": "dbsp/sql_frontend.py",
+      "git_blob": "c3642b18e0886146b66e573010fca842e23c0260"
+    },
+    {
+      "path": "dbsp/test_backend.py",
+      "git_blob": "5a8afeb270c2f85db35759837177531654cd0f16"
+    },
+    {
+      "path": "dbsp/test_dbsp.py",
+      "git_blob": "217fd9bd156743e5790ad0ebf763643e82e44edc"
+    },
+    {
+      "path": "dbsp/test_experiment.py",
+      "git_blob": "ffaac17878d162ebaca9f95aca3ef79889e71af5"
+    },
+    {
+      "path": "dbsp/test_ivm.py",
+      "git_blob": "20567740001da93ecf43fa58840287707a0c2e97"
+    },
+    {
+      "path": "dbsp/test_optimizer.py",
+      "git_blob": "7c42c57f32c13a34205001d161975d8ea1271cce"
+    },
+    {
+      "path": "dbsp/test_pipeline.py",
+      "git_blob": "7992d182c6b9746d8380db93177bffaf8e37498e"
+    },
+    {
+      "path": "dbsp/test_run_sql.py",
+      "git_blob": "549622d3f565aedbd9f0a76c593f3d0f30e869a4"
+    },
+    {
+      "path": "dbsp/test_sql_frontend.py",
+      "git_blob": "0efdd7f1d76e9decff3366bfbec2490c39bfff3a"
+    },
+    {
+      "path": "dbsp/tpc_fixtures.py",
+      "git_blob": "93b14b67a5e01c980d942e123e638c7b56c26918"
+    },
+    {
+      "path": "dbsp/tpc_queries.py",
+      "git_blob": "32f66ddc0bce55d2a4297f7be3f89d877a0a43f5"
+    }
+  ],
+  "xlab_import": {
+    "vela_commit": "d11f53bbf58b408d66c990c4f31cb76d16de1da8",
+    "vela_directory": "dbsp",
+    "xlab_directory": "labs/ivm/sql-verifier",
+    "existing_identical_files": {
+      "dbsp/prototype/dbsp.py": "labs/ivm/dbsp/dbsp.py",
+      "dbsp/prototype/test_dbsp.py": "labs/ivm/dbsp/test_dbsp.py"
+    }
+  }
+}

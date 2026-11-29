@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools==75.3.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vela-dbsp"
+version = "0.1.0"
+description = "Cascades-planned DBSP verification over Iceberg with DuckDB"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "duckdb==1.1.3",
+  "pyiceberg[sql-sqlite,pyarrow]==0.8.1",
+  "pyarrow==14.0.2",
+  "numpy==1.26.4",
+  "sqlglot==25.34.1",
+  "vela-optimizer==0.1.0",
+]
+
+[project.scripts]
+vela-dbsp = "vela_dbsp.cli:main"
+vela-dbsp-tpc = "vela_dbsp.tpc.tpc_validation:main"
+
+[project.optional-dependencies]
+dev = ["pytest==8.3.5", "build==1.2.2.post1", "ruff==0.17.0"]
+
+[tool.setuptools]
+packages = [
+  "vela_dbsp",
+  "vela_dbsp.cases",
+  "vela_dbsp.core",
+  "vela_dbsp.engine",
+  "vela_dbsp.frontend",
+  "vela_dbsp.planner",
+  "vela_dbsp.tpc",
+  "vela_dbsp.verify",
+]
+package-dir = {vela_dbsp = "."}
+
+[tool.setuptools.package-data]
+vela_dbsp = ["cases/*.json", "cases/*.sql"]
