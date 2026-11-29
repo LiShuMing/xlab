@@ -1,6 +1,6 @@
 # xlab 项目路由索引
 
-更新日期：2026-10-29。相对路径属于 xlab；外部链接指向已迁移项目的当前仓库。
+更新日期：2026-11-29。相对路径属于 xlab；外部链接指向已迁移项目的当前仓库。
 
 本表按当前目录、实际源码和构建清单整理，包含语言实验室、独立项目、
 工作区成员、跨语言应用及第三方子模块。目录存在不代表已验证构建成功；
@@ -36,14 +36,14 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | Qwen3 本机持续实验、LoRA、SFT、GRPO、凑数/迷宫/SQL 程序奖励 | [labs/reasoning-lab/](labs/reasoning-lab/) |
 | C++ 数据结构、并发、协程、COW、一致性哈希 | [cc/cclab/](cc/cclab/) |
 | LeetCode、LCR、面试题、基础算法 | [cc/algo/](cc/algo/)、[rust/rlab/tools/leetcode/](rust/rlab/tools/leetcode/)、[python/pylab/](python/pylab/) |
-| KV、MemTable、SkipList、Arena | [vela/storage/](https://github.com/LiShuMing/vela/tree/main/storage/) |
-| 向量化执行、Hash Aggregate、Join、Sort、Top-N | [vela/execution/](https://github.com/LiShuMing/vela/tree/main/execution/) |
+| KV、MemTable、SkipList、Arena | [labs/tinykv/](labs/tinykv/) |
+| 向量化执行、Hash Aggregate、Join、Sort、Top-N | [vela/execution/](https://github.com/LiShuMing/vela/tree/main/backends/cpp/execution/) |
 | 线程池、work stealing、任务调度 | [labs/runtime/pool/](labs/runtime/pool/)、[rust/rlab/tools/thread-pool/](rust/rlab/tools/thread-pool/) |
 | MPMC、MPSC、队列内存回收 | [rust/rlab/tools/lockfree-queue/](rust/rlab/tools/lockfree-queue/) |
 | Bloom、Split Block、XOR Filter | [rust/rlab/tools/bloom_filter/](rust/rlab/tools/bloom_filter/) |
 | 数据库、SQL、存储引擎 | 原 `rust/rdb/` 已移除；相关实验见 [vela](https://github.com/LiShuMing/vela) |
-| Volcano、Cascades、优化器算法对照 | [vela/optimizer/](https://github.com/LiShuMing/vela/tree/main/optimizer/) |
-| 多数据库优化器源码分析 | [vela/research/optimizer-evidence](https://github.com/LiShuMing/vela/tree/main/research/optimizer-evidence)、[vela/research/optimizer-scanner](https://github.com/LiShuMing/vela/tree/main/research/optimizer-scanner) |
+| Volcano、Cascades、优化器算法对照 | [labs/query-optimizer/](labs/query-optimizer/) |
+| 多数据库优化器源码分析 | [labs/optimizer-research/optimizer-evidence](labs/optimizer-research/optimizer-evidence)、[labs/optimizer-research/optimizer-scanner](labs/optimizer-research/optimizer-scanner) |
 | LLVM、JIT、表达式编译 | [labs/interpreter/jit/](labs/interpreter/jit/) |
 | OCaml、函数式编程、AST、解释器、常量折叠 | [ocaml/](ocaml/)、[学习教程](ocaml/TUTORIAL.md) |
 | Lean 4、归纳证明、优化正确性、定理证明 | [lean4/](lean4/)、[学习教程](lean4/TUTORIAL.md) |
@@ -120,11 +120,11 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [cc/projects/cpython/skiplist-extention/](cc/projects/cpython/skiplist-extention/) | SkipList 的 Python 原生扩展 | [CMakeLists](cc/projects/cpython/skiplist-extention/CMakeLists.txt)、[setup.py](cc/projects/cpython/skiplist-extention/setup.py) |
 | [labs/interpreter/tree-walk/](labs/interpreter/tree-walk/) | Flex/Bison 词法、语法、AST 与解释执行 | [README](labs/interpreter/tree-walk/README.md)、[CMakeLists](labs/interpreter/tree-walk/CMakeLists.txt) |
 | [labs/async-io/uring/](labs/async-io/uring/) | Linux io_uring C++20 协程封装 | [README](labs/async-io/uring/README.md)、[CMakeLists](labs/async-io/uring/CMakeLists.txt) |
-| [vela/storage/](https://github.com/LiShuMing/vela/tree/main/storage/) | TinyKV；MemTable、SkipList、Arena | [README](https://github.com/LiShuMing/vela/blob/main/storage/README.md)、[CMakeLists](https://github.com/LiShuMing/vela/blob/main/storage/CMakeLists.txt) |
+| [labs/tinykv/](labs/tinykv/) | TinyKV；MemTable、SkipList、Arena | [README](labs/tinykv/README.md)、[CMakeLists](labs/tinykv/CMakeLists.txt) |
 | [cc/projects/learn-balel/](cc/projects/learn-balel/) | Bazel 构建学习；主程序、数学库与测试 | [TASK](cc/projects/learn-balel/TASK.md)、[BUILD](cc/projects/learn-balel/BUILD)、[MODULE.bazel](cc/projects/learn-balel/MODULE.bazel) |
 | [labs/interpreter/jit/](labs/interpreter/jit/) | LLVM JIT 表达式编译与性能比较 | [CMakeLists](labs/interpreter/jit/CMakeLists.txt)、[源码](labs/interpreter/jit/src/) |
 | [labs/runtime/reactor/](labs/runtime/reactor/) | 协程调度、Reactor、Seastar-lite 实验 | [README](labs/runtime/reactor/README.md)、[CMakeLists](labs/runtime/reactor/CMakeLists.txt) |
-| [vela/execution/](https://github.com/LiShuMing/vela/tree/main/execution/) | vagg 向量化查询执行引擎 | [README](https://github.com/LiShuMing/vela/blob/main/execution/README.md)、[CMakeLists](https://github.com/LiShuMing/vela/blob/main/execution/CMakeLists.txt) |
+| [vela/execution/](https://github.com/LiShuMing/vela/tree/main/backends/cpp/execution/) | vagg 向量化查询执行引擎 | [README](https://github.com/LiShuMing/vela/blob/main/backends/cpp/execution/README.md)、[CMakeLists](https://github.com/LiShuMing/vela/blob/main/backends/cpp/execution/CMakeLists.txt) |
 | [labs/runtime/pool/](labs/runtime/pool/) | WSTP 全局队列与 work-stealing 线程池 | [README](labs/runtime/pool/README.md)、[CMakeLists](labs/runtime/pool/CMakeLists.txt) |
 | [labs/async-io/server/](labs/async-io/server/) | Linux/macOS 网络与 I/O 后端实验 | [README](labs/async-io/server/README.md)、[CMakeLists](labs/async-io/server/CMakeLists.txt) |
 | [labs/interpreter/self-hosting/](labs/interpreter/self-hosting/) | C 编写的自解释 C interpreter | [README](labs/interpreter/self-hosting/README.md)、[xc.c](labs/interpreter/self-hosting/xc.c) |
@@ -172,7 +172,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/llm/torch/](labs/llm/torch/) | PyTorch 学习、micrograd、自动求导 | [README](labs/llm/torch/README.md)、[micrograd](labs/llm/torch/micrograd/) |
 | [carina/modules/tech-radar/](https://github.com/LiShuMing/carina/tree/main/modules/tech-radar/) | 技术信号采集、SQLite、日报；命令 `tech-radar` | [README](https://github.com/LiShuMing/carina/blob/main/modules/tech-radar/README.md)、[pyproject.toml](https://github.com/LiShuMing/carina/blob/main/modules/tech-radar/pyproject.toml) |
 | [python/tools/](python/tools/) | StarRocks 分区/锁日志分析及 Hacker News 示例脚本 | [目录](python/tools/) |
-| [vela/optimizer/](https://github.com/LiShuMing/vela/tree/main/optimizer/) | Vela Python 模块；Volcano/Cascades 对照与 join reorder | [README](https://github.com/LiShuMing/vela/blob/main/optimizer/README.md)、[核心代码](https://github.com/LiShuMing/vela/tree/main/optimizer/optimizer/) |
+| [labs/query-optimizer/](labs/query-optimizer/) | 教学用 Python 规划器；Volcano/Cascades 对照与 join reorder | [README](labs/query-optimizer/README.md)、[核心代码](labs/query-optimizer/optimizer/) |
 | [lyra/backend/](https://github.com/LiShuMing/lyra/tree/main/backend/) | Lyra 跨语言应用的 Python/FastAPI 后端 | [app.py](https://github.com/LiShuMing/lyra/blob/main/backend/app.py)、[项目配置](https://github.com/LiShuMing/lyra/blob/main/pyproject.toml) |
 
 旧目录与遗留位置：

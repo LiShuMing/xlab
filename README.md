@@ -47,7 +47,7 @@ xlab/
 
 ### Migrated Projects
 
-These fifteen source roots have moved to their own repositories. Continue development,
+The source roots below now live in topic labs or dedicated repositories. Continue development,
 builds, and issue tracking in the current homes; the old paths are historical.
 
 | Former xlab path | Current home |
@@ -55,14 +55,14 @@ builds, and issue tracking in the current homes; the old paths are historical.
 | `liminalis/` | [lyra](https://github.com/LiShuMing/lyra/tree/main) |
 | `panming/` | [carina](https://github.com/LiShuMing/carina/tree/main) |
 | `python/projects/tech-radar/` | [carina/modules/tech-radar](https://github.com/LiShuMing/carina/tree/main/modules/tech-radar) |
-| `cc/projects/kv-store/` | [vela/storage](https://github.com/LiShuMing/vela/tree/main/storage) |
-| `cc/projects/query-engine/` | [vela/execution](https://github.com/LiShuMing/vela/tree/main/execution) |
-| `optimizer-learning/` | [vela/optimizer](https://github.com/LiShuMing/vela/tree/main/optimizer) |
+| `cc/projects/kv-store/` | [labs/tinykv](labs/tinykv) |
+| `cc/projects/query-engine/` | [vela/execution](https://github.com/LiShuMing/vela/tree/main/backends/cpp/execution) |
+| `optimizer-learning/` | [labs/query-optimizer](labs/query-optimizer) |
 | `swift/projects/daylog/` | [carina/apps/daylog](https://github.com/LiShuMing/carina/tree/main/apps/daylog) |
 | `python/projects/py-cli/` | [lyra/modules/developer-tools](https://github.com/LiShuMing/lyra/tree/main/modules/developer-tools) |
 | `python/projects/py-tools/` | [lyra/modules/developer-tools](https://github.com/LiShuMing/lyra/tree/main/modules/developer-tools) |
-| `python/projects/py-optimizer1/` | [vela/research/optimizer-evidence](https://github.com/LiShuMing/vela/tree/main/research/optimizer-evidence) |
-| `python/projects/py-optimizer2/` | [vela/research/optimizer-scanner](https://github.com/LiShuMing/vela/tree/main/research/optimizer-scanner) |
+| `python/projects/py-optimizer1/` | [labs/optimizer-research/optimizer-evidence](labs/optimizer-research/optimizer-evidence) |
+| `python/projects/py-optimizer2/` | [labs/optimizer-research/optimizer-scanner](labs/optimizer-research/optimizer-scanner) |
 | `python/projects/py-pia/` | [carina/modules/product-intelligence](https://github.com/LiShuMing/carina/tree/main/modules/product-intelligence) |
 | `python/projects/py-report/` | [carina/modules/research-report](https://github.com/LiShuMing/carina/tree/main/modules/research-report) |
 | `python/projects/py-email/` | [lyra/modules/email-digest](https://github.com/LiShuMing/lyra/tree/main/modules/email-digest) |

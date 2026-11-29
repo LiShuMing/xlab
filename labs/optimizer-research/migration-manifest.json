@@ -1,0 +1,1398 @@
+{
+  "schema_version": 1,
+  "source_repository": "LiShuMing/xlab",
+  "source_commit": "f3510a9d05848e02e01eb07dbf3d5b295522cabb",
+  "destination_repository": "LiShuMing/xlab",
+  "destination_base_commit": "1a07af65207a885bdda8b14cfc75139335fb811c",
+  "copy_first": true,
+  "source_deletions": false,
+  "entries": [
+    {
+      "source_path": "python/projects/py-optimizer1/CHANGES_LOG.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "496274d83be014895aa56b420d3994d7a61139a9",
+      "source_sha256": "2eefe7c9c8f8c11c6fc47e696ba514eae687a93abf7f4f0d4337206baf10ae7a",
+      "destination_path": "optimizer-evidence/CHANGES_LOG.md",
+      "destination_sha256": "0c44fb6767e8ebaf9f2b302e8e0f4d3b819f7b6f2a189c4b78ef50323b70a53c",
+      "destination_git_mode": "100644",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/DESIGN.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "ec5d8857c1f4812cb554d18680c941a97024287f",
+      "source_sha256": "d5340529c00a2f2abdc9a5d63022fba8049d1866cadb0adc0b8f7fdb09ca93d5",
+      "destination_path": "optimizer-evidence/DESIGN.md",
+      "destination_sha256": "7d2be6ba354998ee0300437ed6e7fc63a098d523c12c70feb9925c18437e03b8",
+      "destination_git_mode": "100644",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/analysis_output/OPTIMIZER_COMPARISON_REPORT.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "241c69113587495a2bb2ad02352b04a1c320e56d",
+      "source_sha256": "5ca38f2a2ba23cb9962a3f6538bda907e7187ae99e5da21b9418b23be825f93d",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/analysis_output/comprehensive_reports/calcite_规则深度分析.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "37d2a3066484c0123bf45567fd97c4fa5a2278ab",
+      "source_sha256": "a96a10af35027928724c66f07857b814d49c367f0234891c142e200304f10999",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/analysis_output/comprehensive_reports/doris_规则深度分析.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "bee6822314742b2ffd1d4914f25f4d6c29a6d7ec",
+      "source_sha256": "d30372e7ba642758eeb85d1ada06d9eabcbec2bdad6eb8958245420ba0b07a6d",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/analysis_output/comprehensive_reports/starrocks_规则深度分析.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "7084e9242c90b8b6a7832682e6e15b454e551213",
+      "source_sha256": "17ebfada21231c2dc9ec1cfc3569cc60b24d1d9bdc5adf61d84f66e6ac0967a2",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/analysis_output/detailed_reports/calcite_优化规则详细分析.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "eb7aa340a719d0ef343b4db6c767203cc668ab51",
+      "source_sha256": "0400dabb9c7e95a2f51c9a265f2802a2596234432d934df03d3c7224f6abc446",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/analysis_output/detailed_reports/calcite_详细分析报告.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "47c796933f7e2dbd8f34b3fa4c72d34d8cc8fe24",
+      "source_sha256": "9364c6f992b2f8db64171a7e361f32fd665737b33f0701bc42e0fc8e3f6a7a9d",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/analysis_output/detailed_reports/doris_优化规则详细分析.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "0b5ed6223393ec00125e8be77d51fdd0a786325d",
+      "source_sha256": "eab4c1b5b86fc6127c739fd2fc86d574e90014b0eca3b6fdee6599a94adf73e5",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/analysis_output/detailed_reports/doris_详细分析报告.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "bf51565338e4531b49c1c2a7ca6f7bba145ffb80",
+      "source_sha256": "298b126ce7e4bba291ffb7b3ce15ad8123366928c74c71c1ad3671b5b5a8113b",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/analysis_output/detailed_reports/starrocks_优化规则详细分析.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "ef3e3a011ebefa9ef212781f4fb350f083d157ab",
+      "source_sha256": "738c9af7504f04d65c7616ae01810f84621ca89b37ffccd28904a51041bde98d",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/analysis_output/detailed_reports/starrocks_详细分析报告.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "2ef8c8e24120c9bc2d964a7b958209f912d8f291",
+      "source_sha256": "fc292bf874109d2b2d2d385a3e0f0f2435d528147e1e9135003f41c9a5e6ef56",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/docs/IMPLEMENTATION.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "6ea43668fa0a2ec098fce01ad4fe5f64cac2ca24",
+      "source_sha256": "ae1d091a18f4f95ee1fd69d860ab2e2e4095f089d6a09591acb8bdb6eb18d246",
+      "destination_path": "optimizer-evidence/docs/IMPLEMENTATION.md",
+      "destination_sha256": "a921300c9d02ad48854b7c2d036655276bcc965a874083b363b8c9c51416538b",
+      "destination_git_mode": "100644",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/docs/USAGE.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "0d9a23358b9aed0f72069ff5dc36c330738db6d8",
+      "source_sha256": "58ebe7d8888679b60bc033f1f9757ca69dbbda79824b509bd7e707e62ca788c5",
+      "destination_path": "optimizer-evidence/docs/USAGE.md",
+      "destination_sha256": "79869599d768a39cd1584eb50fe84f13a57ec8bc94cbcddd7823b3bceb90b51e",
+      "destination_git_mode": "100644",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase1.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "32020e9ea6f41d34d3e0b2bdf647ed7606e83896",
+      "source_sha256": "c39b590a1412616e25cc8864b416355a61ef10acece0bcbc4803e8b6c97e65ea",
+      "destination_path": "optimizer-evidence/docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase1.md",
+      "destination_sha256": "d98e5795c8429baf7e1519c31e7a0975cda5fda261842626858f90bf1d5ee99a",
+      "destination_git_mode": "100644",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase2.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "85bc79a8430e49a0fbac50b3c9fd9e435c935d98",
+      "source_sha256": "a2a008e71fc43b4b92473ae9d683fe5f5d9ae11b629d4a1b5fef42cc63ef9be0",
+      "destination_path": "optimizer-evidence/docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase2.md",
+      "destination_sha256": "136485148e28596ad6ec32c57f88a9fa1c05d96a68f71a78eec8dc374da993b9",
+      "destination_git_mode": "100644",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase3.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "c1bb2a07a644c6fda4810e1d03b70e616ac8e9ef",
+      "source_sha256": "5afeb4297ef2085a0ef0e9e9256988059d0f2ffc7f21337a8c3747dd1406259d",
+      "destination_path": "optimizer-evidence/docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase3.md",
+      "destination_sha256": "9ccb0250b152b323ee31768b0aec645abd7031dce4ba222fc55ea0203de3d9c5",
+      "destination_git_mode": "100644",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/generate_comprehensive_reports.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "7794e50274c6531b5fbb16be2c6b94f9c07a7867",
+      "source_sha256": "09f537f8e9a2c9672c07aded4768ee7c874277bdbdf891bbe3bad1b27df09e87",
+      "destination_path": "optimizer-evidence/generate_comprehensive_reports.py",
+      "destination_sha256": "ab440e7816336bd0153d6a8b949b6864c1740bddcc9032a92e2ce8afbec4ba81",
+      "destination_git_mode": "100644",
+      "transformation": "replaced with evidence-only renderer shim"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/generate_detailed_reports.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "d0751afd66b8d84a181270a84730c04eecd6e83d",
+      "source_sha256": "329c2fd7976f477a263239eb0e72638926ad791d67775e90b5d4046ae8d81838",
+      "destination_path": "optimizer-evidence/generate_detailed_reports.py",
+      "destination_sha256": "ab440e7816336bd0153d6a8b949b6864c1740bddcc9032a92e2ce8afbec4ba81",
+      "destination_git_mode": "100644",
+      "transformation": "replaced with evidence-only renderer shim"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/generate_reports.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "db91efb958d08a9bc516b03e68972b2caa2674f6",
+      "source_sha256": "45ce80db7d8e30842b062f76d579fbbbdb0b6850175bde0de35226e625785dc8",
+      "destination_path": "optimizer-evidence/generate_reports.py",
+      "destination_sha256": "ab440e7816336bd0153d6a8b949b6864c1740bddcc9032a92e2ce8afbec4ba81",
+      "destination_git_mode": "100644",
+      "transformation": "replaced with evidence-only renderer shim"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "972437ba7d9b5a4042692158d4da317d3cd0aa9d",
+      "source_sha256": "3ce99119e1d634a77ac88b0678c0a3da8941fec817e6c42a44743ddbf1074732",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/__init__.py",
+      "destination_sha256": "18f9b24ed538561d506ecdfbb6108babce8778fe2e9b9256fba07ef6fbf07cba",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/agents/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "aa2c312b0550a71f2c9efd0dc58bdf8a2e842e76",
+      "source_sha256": "7c4b7124760a27ea8dba663623f90f26194de3fc86c114731610b4b205ee7db8",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/agents/__init__.py",
+      "destination_sha256": "f3f0a0e7d16b2c8d7185e1e68874985a0b2ce37cd53e4ca5cb9c223905f46c1b",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/agents/base.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "a7aa0ee3c3e27471265f8c8560547a0945cb81cb",
+      "source_sha256": "fbde0a9391405b8d9295fbe075f90c6dd2710643dd46d0feae5a61450d66c827",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/agents/base.py",
+      "destination_sha256": "9657e90113cdc2739352f347f9edde4f300bbc93f28744c1983e80a80b0c17a7",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/agents/comparison_agent.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "1e76539bc0895284e20a653c0282d1e894448e8c",
+      "source_sha256": "20093ff60563089637f2b9ca9aa19150d6340b7fee0b1ebbbd1147e5989e2f1f",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/agents/comparison_agent.py",
+      "destination_sha256": "018b1107ac2efead658b6b7448da8e3800ea3551f7c53cc99fe0c6a1c331bf84",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/agents/lifecycle.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "bfc64b72ec5f1cb72f623e420887f149f16f3850",
+      "source_sha256": "1abe34b87fde422c1c9798567d240c098b3b4c26b798091ca13526709c208879",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/agents/lifecycle.py",
+      "destination_sha256": "d44da4f35d50d4aead69c6ba4f5d5dcce0e3cef13ffe0481e5a08fee0feceb51",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/agents/observability_agent.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "15d982a201a7defb0ef90113cf7d22878d12a949",
+      "source_sha256": "1e72962f485c9e54d537d82cc4c31c6e5257044bde7931577c584f5d9c5b9d47",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/agents/observability_agent.py",
+      "destination_sha256": "e836df18bf96f663f54f36979a34d3b42076a3d1dac48e97074aeba7ac515564",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/agents/property_agent.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "e4816845d278b591e19d423f6b9120e4b64b126f",
+      "source_sha256": "af37ac0001684f6b4852cddbf202fe775022f2077b79c3be157c3a186bd9d6c5",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/agents/property_agent.py",
+      "destination_sha256": "bfe2ce6187b8608a95a10593abc0c16c32b1d8998aad1b515362ec51184e2166",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/agents/repo_mapper.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "4ee20fd451b8c78423bf7a723744b2758a90e1c1",
+      "source_sha256": "f2b9b85e0862ebba3786a4e04c96e2447ee71442187dbb6e313c752c28dccb6e",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/agents/repo_mapper.py",
+      "destination_sha256": "9f61deaa9a81a33a23e59ae8895cefe864e339243d41b1e8a449f152bb1be90c",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/agents/rule_miner.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "bf62453fc79f991211556b45971746ff6ffd6c58",
+      "source_sha256": "504136402a5581424f72e664d2c5ffa2ab01b97694caac184536e9f24b7ad3ea",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/agents/rule_miner.py",
+      "destination_sha256": "8792275162e2a675fdd55efea74cbe3a57e863fecb3c04e80e2901d3970838cd",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/agents/stats_cost_agent.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "6792d457c0164c72bb438e8a9a016e0756968b9b",
+      "source_sha256": "145d13e6790195a0973ca36a2ca29f5e5c2d2ae59ef502bfbc6a684b2cf6e295",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/agents/stats_cost_agent.py",
+      "destination_sha256": "973b5008f5772492e8aa98cd0d1bd73e03d69d06b8fb828304b5477ab03ed1fa",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/agents/verifier_agent.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "083c3990d12cf60969844b362e8165cab5e2a79d",
+      "source_sha256": "d6b4fe3810358d9421b2069aa3549884dc1c02d6a5371133b2775f8aaaa5def6",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/agents/verifier_agent.py",
+      "destination_sha256": "e9efd8e837e8e297c96a75655324649dadcfa71b72984b89c85e8050e88ebabf",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/artifacts/.gitkeep",
+      "source_git_mode": "100644",
+      "source_git_blob": "1f02a145187dcb1a3ec6f5ef85d76e05d2a1ac80",
+      "source_sha256": "a35bc7339ff5fcb871691af58357a9f9d1b9cd750fd5c039890270fe120e71d3",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/comparison/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "e9667913474ed970630042a63c4aa33c40f17a4b",
+      "source_sha256": "71df4f1c88d44d682718b974a40787789bbecc3fd574fb43cfd4ab5a4c4caab3",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/comparison/__init__.py",
+      "destination_sha256": "08acf1959e3017f1c5de4096b313c656b8e832176ebeb833dca08f72ae6230ea",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/comparison/matrix.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "4d57e6e4b22280516c764e608b8c059e6e61b5b1",
+      "source_sha256": "2dbee6ef5eb8015747b6131fdb6fc42bfc092e4bfdda375b3161d9942c161e7a",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/comparison/matrix.py",
+      "destination_sha256": "b443c9498a3ae48ab27cc85810c700d49fdb6e16c7636eed9053069b9c60717b",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/comparison/report.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "53429eac7225d63c9dc07f6513661371a6ebdfd1",
+      "source_sha256": "7165fdebf03b3bc609ff6ccc44a3277c35539f0ac68296fdf37023f2309d3484",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/comparison/report.py",
+      "destination_sha256": "4519948b6d37fca60d18e6aabbc9f3e937fe45cc40690e93494338e652efbd2e",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/config.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "f89c7d42e4b7bfd2a18f8b0bac9e239d0f3a0fdf",
+      "source_sha256": "72bea38c1de7d6759a56f0fbf3b38a6a35ebc0a60893204b2a73ef6c93d58033",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/config.py",
+      "destination_sha256": "8cba0065d96019347028065f84ff4caf4caca1c923e102efce581e8a75974c09",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/engines/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "f881b764aa308fbe4eb381ec9e61eb91aa5fc9ea",
+      "source_sha256": "3de2b1e8dddab4c206704826ccadc75bda38ad2ce6508152aac51c8ce291df27",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/engines/__init__.py",
+      "destination_sha256": "75e50931c2d4f5228c4e29bcd96f1e2e98689619abd8bae7aa03f339673415ab",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/engines/base.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "0a0ee991744a309d4a0becbbd54d310c278de32e",
+      "source_sha256": "c195c24852d9501e262de1edde014343c14c67ac07b019e45e7f35f0c0a68d8d",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/engines/base.py",
+      "destination_sha256": "3607fa8f857b7c3a1500ed1f298143dfd1b2a3b2d04e3f1e82d6bea9de4dcce0",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/engines/presets.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "8d9b74e99e06b48e3cf4e5e2ba3e3008e52f16ae",
+      "source_sha256": "412d983cf9dcd611afbab448cce440b5e648c0957a58bb8cce905e24ab9a38d6",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/engines/presets.py",
+      "destination_sha256": "b38cdd691ec2585322855cafbe9fd97baf1186a800b0335bbeef5d958b09dc8d",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/engines/registry.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "d00768b663739b69a7b3b29232c847f7f2aa09ff",
+      "source_sha256": "f59e71e1ec2951067b3f926069e085760da8a7752e6deea1f7bb47a3464453e2",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/engines/registry.py",
+      "destination_sha256": "a30998c78a7a83923041d0839c74666854098da84bbcce21a14df778677162a5",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/llm_client.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "4a8f4cf2c423b7aab8a0fda68b62d1929ce54a0e",
+      "source_sha256": "66c957ed84a449e2d822406c1d8b8f76ec6beaa92125808b4bc7f8d424989113",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/llm_client.py",
+      "destination_sha256": "91826e23c361f008eba721704232f5ee2afe08422c5c206e57bc75e887bffa68",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/prompts/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "7d2a4befada8b0fdca53ed24d99a8361c14e38ae",
+      "source_sha256": "9bbf6b9666b750b59fe86d7febdff2715cb133f189a0d5dcfab314d124563375",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/prompts/__init__.py",
+      "destination_sha256": "769237bbf891df63ccb0f6260f050be9b238f3791aa358bef26db8dd987c1402",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/prompts/property_prompts.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "56e44e9823b98f95fec46142baf93a21291d8838",
+      "source_sha256": "08883ac9ca765f4c58c5290fddae550cf8bf0be72ff5a679976561292247ca05",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/prompts/property_prompts.py",
+      "destination_sha256": "ad2e12ccbc9b76d77b501dc8358bccc97c6f794705115b397a041b8fac637800",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/prompts/rule_prompts.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "e1c0f9037f3f4dc65c5f0e553549edcdc7470c59",
+      "source_sha256": "977d871d4e40009face99731145604d0b55514e0e223fc250fe7a778426a93aa",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/prompts/rule_prompts.py",
+      "destination_sha256": "741a0615865a0ac9ad21cf1b65bcaaee1d490756689c5c329f7ecc6f08cbb93c",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/prompts/stats_prompts.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "119a1fe7c9daf5f4e097e34a5a7f95337a6c45f8",
+      "source_sha256": "e658a1f40d936012bc70cc70715b8df6f4e59a09400a59604cf74e093a246edd",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/prompts/stats_prompts.py",
+      "destination_sha256": "38ca9aaa01af49bfed1c9009f0dd50f98617ed378ca9226b6298b8b64ba86479",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/scanners/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "e055d38d43a4ed7a4e15074a3755929c9f8d6923",
+      "source_sha256": "b6e502302511076cae092f63cde98e2431cba64f852d241baae7caf346a2f1b6",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/scanners/__init__.py",
+      "destination_sha256": "40a026a36c3b63d334f7807dab5408b245bd116091d03d0f1f0e29709b9dc1da",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/scanners/base.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "50da10969edd90eca4bbb390e5e783f55c8ec51e",
+      "source_sha256": "338732f52e10f198c21d05520ab7c308de395cb2f8cadcd053cd21f0f82597cb",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/scanners/base.py",
+      "destination_sha256": "87b0ce18b72f7cbdac375714ff37758f9e9db57b068fef5d04c8b1107b186635",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/scanners/java_scanner.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "d0c72aecb36d4ab152acbceb9b9a751a7a25e2ce",
+      "source_sha256": "71d7e4f42b5345b29bef687643df1923c37eda1ddafd68f578911c09a0de29a8",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/scanners/java_scanner.py",
+      "destination_sha256": "f3e10adc781b9ac2c3283c466db2472cee1590459d4ff806f889b353e41bbfd8",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/schemas/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "24f128d8024ff09e2e42a2baaaf300311b550141",
+      "source_sha256": "d106f67778212fa4a90d5493b6793dce7d8fd458ced9e13c8fc9bbf1ee0f4513",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/schemas/__init__.py",
+      "destination_sha256": "e8353de10b00ac940c89a979450eff6ac2c18e8451e8d7cf196eec8af76c4c75",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/schemas/base.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "84233e16d6c03159d47e60df2f23ab6078ec45d7",
+      "source_sha256": "657cff63995dffbdaa7559dd86f2cae5b8d1e4c73b20d887f1515c888f53c049",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/schemas/base.py",
+      "destination_sha256": "c35b3326005dc1c5f8481e4a8d6b0e5b9dbad513e234e6c4dfbdc58db3a9b09c",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/schemas/comparison.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "b545f1b5f41b885f9e759873b28d4dbc8458d8e8",
+      "source_sha256": "4b357b4cf72112a6da5beb4dd1243561a0ca876006671034feaa4cac49ae22d9",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/schemas/comparison.py",
+      "destination_sha256": "722c721f969061f0ed123673c8a2ceeabde46e9872a904104d6915f2bfe50040",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/schemas/extensibility.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "246bad0f65de5aff66575bc77c21e02e7409d109",
+      "source_sha256": "ba37d14f1058a2f62ed02a54f3b947e40f66df229afd8ee962a42f12251876e9",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/schemas/extensibility.py",
+      "destination_sha256": "591fcfc761fa184aed39bbd8c107b6a1643c9ab905174accfd5f6f232f9c49c9",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/schemas/framework.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "f25819a46a0ffce36a1c31ce66a0b8be11138f7e",
+      "source_sha256": "29be2d1ba2e4d81a4cd78fc65ab7cbe816a8d4605ff6993fe7e339ce74fea4a4",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/schemas/framework.py",
+      "destination_sha256": "1c68ec0ee9004ae7f5ba09ba44d94772910e764737e2832f68bf595f317f241f",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/schemas/observability.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "f8eb09b693dcc68b43c259b86fe9581de7513f41",
+      "source_sha256": "2413fa2842d8d0470fd46d668480ad1e8de76165dc93057794d19b2b98b1b874",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/schemas/observability.py",
+      "destination_sha256": "1a80591c2c18110791f26c9bd64c2f35e3851ad1d5702a5d3f68a4932ce91e89",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/schemas/rule.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "f6939b8c9787197fc689582dc894eeb3698947ae",
+      "source_sha256": "5e95440ff878f5b43b86d749471b908037e09b8de1803decad48505a80201ff0",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/schemas/rule.py",
+      "destination_sha256": "52010514e0b41bb7e6df309809d5c85f718ae79efbf30e512eb69349e0ec69cb",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/schemas/stats_cost.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "d88ba64f678da6203157d8f4f29c4d3c01d76dd6",
+      "source_sha256": "5e3e37327164098cfb9ebccd74d3db4b54dd120778d21bf93b9112aaa6cb04e4",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/schemas/stats_cost.py",
+      "destination_sha256": "934a1097173569dddbb7bc78d885299a4747aed883c8ee9908690f3b5903b806",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/optimizer_analysis/schemas/trait.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "44749203e48bf112518b41c43816fba4d9280e3a",
+      "source_sha256": "6440d4a41d0792720094425b8cb15795a2882dfa9964c2cb8320f17359c91915",
+      "destination_path": "optimizer-evidence/vela_optimizer_evidence/schemas/trait.py",
+      "destination_sha256": "20746e2d9a020837d8ad7275c948ab66eca9356f7ccbfd2a2a55fd557c6fd784",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/requirements.txt",
+      "source_git_mode": "100644",
+      "source_git_blob": "de0096bc1189d0d8a7953f05543f7a69fe0c17a0",
+      "source_sha256": "ab89c3dcfc0a422bb37b6fa38c099e6f37725b7525a159bb7923005d648d0c45",
+      "destination_path": "optimizer-evidence/requirements.txt",
+      "destination_sha256": "b0bd29894d1ebc9a1ce228ebee11f351fb1f301c1574b7057db0a71e8648031d",
+      "destination_git_mode": "100644",
+      "transformation": "updated dependency requirements"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/run_analysis.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "da8583394b4e3729e6fb2f78aef7deacc6b9a222",
+      "source_sha256": "0f298a7716e20c8fe0794c1d2b828e350594b40660a4818137e5db6ae2728141",
+      "destination_path": "optimizer-evidence/run_analysis.py",
+      "destination_sha256": "aa15e936b57169481e300de2754276b81d01d7029981af71a7fc9933368c7947",
+      "destination_git_mode": "100644",
+      "transformation": "compatibility shim to explicit-input installed CLI"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "f7d2d34e10454e57eab91cb4a13ed771e638b0c7",
+      "source_sha256": "d6ae8de92120d7ba6a24926ebafa22ad38d6fdd238800a35dc2c92450b8e4c24",
+      "destination_path": "optimizer-evidence/tests/__init__.py",
+      "destination_sha256": "174032e7ae54685126658006872fe71e88c8750ff29daade665bb8dcac43be62",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_agents/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "349b4a6a0763293fd8440469063edb6d342987fd",
+      "source_sha256": "37cab180b53596f1414cd421c81d9bc0114a325b5f2161ba91ac901de22350fc",
+      "destination_path": "optimizer-evidence/tests/test_agents/__init__.py",
+      "destination_sha256": "4d9f964847b12e06ea341b917bd786d5f9424ae0a6c6201eecdc18a82639c254",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_agents/test_base.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "0b025e35794c1dd715ddb519e52dc8f7b8109a1b",
+      "source_sha256": "43c49f0a44b2bfea44262f36660bbf395e8c5a1b41dda60c003aefe2ec7176ed",
+      "destination_path": "optimizer-evidence/tests/test_agents/test_base.py",
+      "destination_sha256": "9d114bfc1b09da91598806a0e2bfb21c2b4a1795b292a75cf68e5c763d78a637",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_agents/test_comparison_agent.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "6c7d45dfb462b3505c3afc01bb6a837ab27282ed",
+      "source_sha256": "21579f4a7d644f1c5561f02c2d75570d1372d6ec94d9921ae791275ad60a8d7a",
+      "destination_path": "optimizer-evidence/tests/test_agents/test_comparison_agent.py",
+      "destination_sha256": "e9fceaea311cdaa284cf3f74a1793f1d4e7059349851176adf9199a81677ed90",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_agents/test_lifecycle.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "1ad5f06649f8a1357b393cea8edbb93d9aa0d29b",
+      "source_sha256": "6bbbb277c28810c726f1d648360f6fefd3176c6d5d920b934b895e7cdb40a6cc",
+      "destination_path": "optimizer-evidence/tests/test_agents/test_lifecycle.py",
+      "destination_sha256": "a12a3287789a62cda54649e3b9b673332e51049e1b9aface9fc20e0bbdab3244",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_agents/test_observability_agent.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "aedc52f5e1ee59d3cfe4ae3d806398835942e7eb",
+      "source_sha256": "bb05f3ee0b79d2933a5c9c01a9ed81bf42334d46ad44b3361b85114a0ecb8ea7",
+      "destination_path": "optimizer-evidence/tests/test_agents/test_observability_agent.py",
+      "destination_sha256": "27397853071824baf285699d8e2b0df23d737b4ce7b5d40d7ac984e693c9ffde",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_agents/test_property_agent.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "a9a4bb984d49457850ad4024de19fa03ab329771",
+      "source_sha256": "03893bbdda4486164d372e094f02df9329900a8d7ecc6e0de77ce30bf03dc471",
+      "destination_path": "optimizer-evidence/tests/test_agents/test_property_agent.py",
+      "destination_sha256": "f4db6890ce1b94be7031d7b3efcb1b5068fa5d6ed19aeb500084cad4091be13d",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_agents/test_repo_mapper.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "668bc0fccbdaaceff5c24df6ec4252943ca3d87c",
+      "source_sha256": "57e59876a2961e79eaae5adaeedcdb356569d0e8761a0a29c06a7c458d3856ee",
+      "destination_path": "optimizer-evidence/tests/test_agents/test_repo_mapper.py",
+      "destination_sha256": "7fde8b3f7f2a14a957d32244feca441b2dc22410b06bef0fd114b5ff8bff81fc",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_agents/test_rule_miner.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "79d0d6172b664c0f3423dd628e0e2768f9ae4c72",
+      "source_sha256": "46a4643e2921a0f9091ea1464900d44e892582235bf64ef4451e0ee9536635d4",
+      "destination_path": "optimizer-evidence/tests/test_agents/test_rule_miner.py",
+      "destination_sha256": "bcf4563bd61f537fc033f62a1ee8bbc1aed27a43a3f9ca606512934a8a7c1b47",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_agents/test_stats_cost_agent.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "bf5aad6c72806eeff39d3d297febc79f379d6779",
+      "source_sha256": "7ff8f07313644d6d17a4d6a9e8e609cd8b6a71a11aa9852ceb4e420a9edf19a4",
+      "destination_path": "optimizer-evidence/tests/test_agents/test_stats_cost_agent.py",
+      "destination_sha256": "4cf20d54670909c7c98a7c774a7a726839400a6f00cd3733db0aba041f9d9280",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_agents/test_verifier_agent.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "eec7663c3ad3f70d8cc7c55c7c2d46c7f7aafd81",
+      "source_sha256": "baa681060ab672889d3c286e274a82bb6a6631d33d279e86794a9abd343f9500",
+      "destination_path": "optimizer-evidence/tests/test_agents/test_verifier_agent.py",
+      "destination_sha256": "fdabe1969f79cae563aca2fc6274d2b0bb000093719fb64ef045d5e25d15a5c9",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_comparison/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "0779581be6518bbb56903afde0f3ddf7ecafe2e3",
+      "source_sha256": "2d5e22e42e68e4e28015237d44ac2baa20084ad5cf20f2d0eda25c19bdbc238d",
+      "destination_path": "optimizer-evidence/tests/test_comparison/__init__.py",
+      "destination_sha256": "12f64af91eb6721fe11a145e4a21b7c2b2251e9eb08503e4b54235784a24d1b0",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_comparison/test_matrix.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "355380ab95852ae5a7ab979bf0af8237bbae2a02",
+      "source_sha256": "26e7754c7e0f514230d193f79ab4765892c7ec413b1de8336fa32cbb1f09d9a6",
+      "destination_path": "optimizer-evidence/tests/test_comparison/test_matrix.py",
+      "destination_sha256": "7ed8f86c9b3768e414900f7487af81d8b92f10f1cd1e46df6844b7cd5812d6ff",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_comparison/test_report.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "42b2d611d5951d56ed8a8c8c8c38ddba2ebe5652",
+      "source_sha256": "9b6aee71841bca9b9f4ff8e9ccb346c8f27973862f67ec31a3ff5d6066b32d36",
+      "destination_path": "optimizer-evidence/tests/test_comparison/test_report.py",
+      "destination_sha256": "752bb26fc2587ef67e00ee3708e1963300790bc7a396954307d90531c17da175",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_engines/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "ce36a6200be3a329be0f0e1e29217d04361dd4d8",
+      "source_sha256": "0727c0dee3ff8042ec428de1bde47090909fc693b8d1c93b063fe04d17a411ec",
+      "destination_path": "optimizer-evidence/tests/test_engines/__init__.py",
+      "destination_sha256": "f611772dbe338bc2c0c236942279e88c268a6b5f660583f86a1a7aff31ed5a7b",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_engines/test_registry.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "4b76d0a1bfa79516a6927971a271a85807ba7425",
+      "source_sha256": "bd4a6bb0d599ec60fc6aeecb43d42ef94907b776ba7bc80e070a7864c176fbcf",
+      "destination_path": "optimizer-evidence/tests/test_engines/test_registry.py",
+      "destination_sha256": "7a4a99755734940a6644c44fc9c48fde0a54ec598f67b648d4d0815119cf6a7a",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_integration/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "source_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "destination_path": "optimizer-evidence/tests/test_integration/__init__.py",
+      "destination_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "destination_git_mode": "100644",
+      "transformation": "verbatim"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_integration/test_comparison.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "36c8372ada62acacc88a70be35155ded81bb021a",
+      "source_sha256": "c20b6f930c79cafea67b8d369a7d943822b6a258a0d06718efbf1f43e996450d",
+      "destination_path": "optimizer-evidence/tests/test_integration/test_comparison.py",
+      "destination_sha256": "366b044187db59efc029176959b50fb290c8483f8f6e54d3d2a2ebe9cd33ca10",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_integration/test_starrocks.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "f7adcc3bafaaede71cd1a04d232f6c97b3ca107f",
+      "source_sha256": "281b74612c15e54f1b288c8859e9d0695fa8ca9baf55f1a6bd127fe8a1651ce2",
+      "destination_path": "optimizer-evidence/tests/test_integration/test_starrocks.py",
+      "destination_sha256": "770241ce93a1ace729f0c76c6443ef87d4cd3d0766c7a0b7fed8c4df625066a4",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_integration/test_starrocks_phase2.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "f6635fab41cfc04e2508ebc66b7bd04d864c5658",
+      "source_sha256": "f672c82d8299457959af266b39b8da34364aea40c196b717e1da1bf184f7925a",
+      "destination_path": "optimizer-evidence/tests/test_integration/test_starrocks_phase2.py",
+      "destination_sha256": "c15aba346614ac54e1ced8e16428555dc3165160dbeac49cffdea896e93a24fe",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_llm/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "62d0491f79ddc8bb23c5fd32977503b3a1d54d9f",
+      "source_sha256": "dba579197fa4a3bf0a822cbf2c1a0e72760cf616acb08be4eca20575997667c9",
+      "destination_path": "optimizer-evidence/tests/test_llm/__init__.py",
+      "destination_sha256": "dba579197fa4a3bf0a822cbf2c1a0e72760cf616acb08be4eca20575997667c9",
+      "destination_git_mode": "100644",
+      "transformation": "verbatim"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_llm/test_client.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "af8d08444c4a02cf25a63a49cc226a03d1095c49",
+      "source_sha256": "5fe83694cb54d362ab48cfe570ffec154d08f1e8922951ead4308d09347d5681",
+      "destination_path": "optimizer-evidence/tests/test_llm/test_client.py",
+      "destination_sha256": "34c52aa57342e8d839b9d3a07bdb50c339164feeb3b7c922e332efa7543b5b06",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_prompts/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "74e77cff3772317cd580c64ecf954af54a0d61ec",
+      "source_sha256": "7b083a92a2be6d9f02b2195c38e430150ce6c6c77b30ec6bc8c2e67f5adc7557",
+      "destination_path": "optimizer-evidence/tests/test_prompts/__init__.py",
+      "destination_sha256": "8b9841210728f30298bfecad503d88c0a98071a60717fb856fce93a9de2eb99e",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_prompts/test_rule_prompts.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "e4f3ea8fc669417251240e76e250ea4c4fb319db",
+      "source_sha256": "ad362585e37fc94f83713d45bf40630db182ff397f9e04c54aeb158d2641476a",
+      "destination_path": "optimizer-evidence/tests/test_prompts/test_rule_prompts.py",
+      "destination_sha256": "01d78abe5a49dfd17b1e6fe48e14ec2cfaf1a390fa373c04559902073d77648f",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_prompts/test_stats_prompts.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "30dfd83d6bd9c73220fad0508d63b8df3a586aa8",
+      "source_sha256": "8841b4858e76f66f8d5ffb98b7671256616934d79a6c3587a4cc996e0c2aaaf1",
+      "destination_path": "optimizer-evidence/tests/test_prompts/test_stats_prompts.py",
+      "destination_sha256": "fb9e5b35c9ec503a39ed1a44000a7b6a70e0b6139d4ecc7840ae79eaea4486df",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_scanners/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "deed2a579bd01c4038aef9371ccf0d652c289bde",
+      "source_sha256": "17bcdce7fc21a0ab9609bfa812a77a35aa04609f5cc67d65ab1d774197df0b0d",
+      "destination_path": "optimizer-evidence/tests/test_scanners/__init__.py",
+      "destination_sha256": "71a1a25b7781525fba8ff79e257b73151d70e0b5cb94fb635a9712367d7c9a22",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_scanners/test_java_scanner.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "f7466f17eee2185b68426b7a1a4e10053246da6b",
+      "source_sha256": "cce201064774c635f0ba98155328fd4bb4e716ea4ef74fb0bd20a423191d4dc3",
+      "destination_path": "optimizer-evidence/tests/test_scanners/test_java_scanner.py",
+      "destination_sha256": "1425f5e5587cef7a66df8b6ad1e1c3b24db73e3c83f3f8208e8b8c1d1eca6a28",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_schemas/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "11888187228a3ce1255682e1d044e268c601aab9",
+      "source_sha256": "64d58996c4ae0738fa7e99e3b0dce34126989032d87189e62b7a47a743d461f8",
+      "destination_path": "optimizer-evidence/tests/test_schemas/__init__.py",
+      "destination_sha256": "ea551f764c0bf5e8252ace4862afe691f86ed6d6461c6cadd569b069af9eaa03",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_schemas/test_base.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "64cbc89db421f086faa488c2ede692520008358b",
+      "source_sha256": "5689e48434262f00d4661668d1808a6cb45061e9eb46baf8e5bb898baea132fd",
+      "destination_path": "optimizer-evidence/tests/test_schemas/test_base.py",
+      "destination_sha256": "f9781f009d6c098935de32058aa6a107e3538624b0bb9da50243a7944888aac7",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_schemas/test_comparison.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "9ce2a591d7979f9361bad2527c34dea607df7920",
+      "source_sha256": "9a3eea0084cb0476d45ccf336a3404850f1d17e56c2f49720656b3ae780a42f1",
+      "destination_path": "optimizer-evidence/tests/test_schemas/test_comparison.py",
+      "destination_sha256": "05a2bd9a870c9a844c7313a12d5dfbc6fc2ac9ef1387e8dfadb24a91e29fee6f",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_schemas/test_extensibility.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "97d33c917920665e3a039cf9bad1d5e02566910f",
+      "source_sha256": "b09ae56ca8c78260ae29ec1a78a2ee3fd0a68f039956d50ead85a2570495b6c9",
+      "destination_path": "optimizer-evidence/tests/test_schemas/test_extensibility.py",
+      "destination_sha256": "02ca12df796d0b3aad612ade4189f9ecfd47c1daed2359804cbb7ea183479fee",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_schemas/test_framework.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "bf91b6bcdcf8a85c663fabc11e61405d84261299",
+      "source_sha256": "ad0eef827626e4bcd5776fc674ec546135d384c4ebb3282aaa8234cdaddbcadc",
+      "destination_path": "optimizer-evidence/tests/test_schemas/test_framework.py",
+      "destination_sha256": "969acf72c54c06fa1e1ab2a0d5d5d91a3001cac1b30f252cae5d6af7380dd6e3",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_schemas/test_observability.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "502411bb60fe48e738c2d7f0ce6296133e768fd3",
+      "source_sha256": "a2538adf76823ba1dc945d9ecc1364a8f86ec03bd971dca6c2d129ed02ca9169",
+      "destination_path": "optimizer-evidence/tests/test_schemas/test_observability.py",
+      "destination_sha256": "4f42157b598cebba1dffb12918943f706ca0d57958ebf91b7a2027c99fcd0613",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_schemas/test_rule.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "91ba0735e184bbc8704b2d71d66d69c2c4a1221a",
+      "source_sha256": "23c34523ce629710fe910f67a6953ec8c7dfff752b05592e2ad77322562163f4",
+      "destination_path": "optimizer-evidence/tests/test_schemas/test_rule.py",
+      "destination_sha256": "7b9b7cd37f21fa8fdcebfd8a1a2ec5b2ba7886ed148a7cfcdb28d1b576ff392d",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_schemas/test_stats_cost.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "5b419dea5371218e075167f779551bca7a6f7693",
+      "source_sha256": "2555f2e5bc77d30dfd96db4bac8a456522f7ae0138e3270e31bce2561feaf924",
+      "destination_path": "optimizer-evidence/tests/test_schemas/test_stats_cost.py",
+      "destination_sha256": "8071c712b9bb20788965fca480390effc6f11e9690734e339de0c8d8691a31ac",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer1/tests/test_schemas/test_trait.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "514633b0cbc1c124a0c7e674675b40f834bf4e17",
+      "source_sha256": "103b549783b46cb9c62d9269a791a6b8337e30df6c443f2a63348acec323b909",
+      "destination_path": "optimizer-evidence/tests/test_schemas/test_trait.py",
+      "destination_sha256": "e49b6f605d5725948f1650ad2ba666171837683d204c9d06a8d2b748ca4015dc",
+      "destination_git_mode": "100644",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/DESIGN.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "e4739522d562a72e887bc0f715bd939e8d9cec9f",
+      "source_sha256": "ee94de80b40630b5227d99d499dbfe255990d3fd5084a9feb1292a1e044e876d",
+      "destination_path": "optimizer-scanner/DESIGN.md",
+      "destination_sha256": "6295f6f76912921e20c5193a1f59e22f69b324ac3953e61a6d6513863e482db2",
+      "destination_git_mode": "100644",
+      "transformation": "Preserve original proposal with explicit historical/unvalidated disclaimer"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/README.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "7add8c45b199a4bb6915d6b3e2f08b9f11efdd84",
+      "source_sha256": "a0920bbf30c6297ad61550e357852ce4f623a8e4dce265e4774d9298ae7ce624",
+      "destination_path": "optimizer-scanner/README.md",
+      "destination_sha256": "266885ff473ec203ae7b0d183cedd415a6fad7bef93ccdf56b525f6096ca5aef",
+      "destination_git_mode": "100644",
+      "transformation": "Replace stale commands, unsupported capability/license claims with current validated usage and limitations"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/data/calcite/rbo_rules.jsonl",
+      "source_git_mode": "100644",
+      "source_git_blob": "4c561ef58e0c46cd7d0e2c755c071927c6009647",
+      "source_sha256": "86169aad1f525d947f6111535570551d54a1dfbf414f9a856bb50de4f50d5bb5",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/data/doris/rbo_rules.jsonl",
+      "source_git_mode": "100644",
+      "source_git_blob": "3fa6e74964bd8f99d3e45c0bf3db8387adda8d12",
+      "source_sha256": "c439db202b069e53dcbe63f4fc61cbfe82bf99c501622161dbeab4c1537c5ded",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/data/starrocks/cbo_rules.jsonl",
+      "source_git_mode": "100644",
+      "source_git_blob": "80bd96b91fe0c247beced67e200b0cbfec6c3c76",
+      "source_sha256": "e859bb0ecf69f805893a07909334a663eabff6ee4a3fb113c98f822211c09f27",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/data/starrocks/post_opt_rules.jsonl",
+      "source_git_mode": "100644",
+      "source_git_blob": "5ce953d5f5838b8d9365972582d8a6a190b5322c",
+      "source_sha256": "53b35c4be3bd0813ef8c34c3aee8613b4d4d8c1a5c5c2a5551e839e7b5efd267",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/data/starrocks/property_rules.jsonl",
+      "source_git_mode": "100644",
+      "source_git_blob": "b33c62a89babbcdd21f030bdbc4f61c8940e62d5",
+      "source_sha256": "8c70bf54055d0b9d55ab24ab3f799b5b19371c6af92500578b9b600db8f8f83f",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/data/starrocks/rbo_rules.jsonl",
+      "source_git_mode": "100644",
+      "source_git_blob": "a349a4bda1127dd860377d1bcac20c22637fd66d",
+      "source_sha256": "268fa00523be5e802bdfe41b5166b32b1462703806cdf039305e0f847894f3ec",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/data/starrocks/scalar_rules.jsonl",
+      "source_git_mode": "100644",
+      "source_git_blob": "b7b4bc9c4a2cacc684d26a76a5d35b0e0eaa6353",
+      "source_sha256": "592745d5ba0b694eb7156be2777d5aa97a4178a6464d811a92f322f63fb822f3",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/engines/calcite.yaml",
+      "source_git_mode": "100644",
+      "source_git_blob": "dd6727a7f3cc21d1338547758a696b3b811683dc",
+      "source_sha256": "4b3e9ce44c6afb47676019a6fb8ce9d3704e84af8f25de59ec52a077a6b0812e",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/engines/calcite.yaml",
+      "destination_sha256": "7143d986d25dd3d9d921a0ad38ec0861dd6f5b04297e8559852ad780fd30ee6e",
+      "destination_git_mode": "100644",
+      "transformation": "Relocate into installable package; correct relative paths/patterns and explicitly disable unsupported category templates"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/engines/clickhouse.yaml",
+      "source_git_mode": "100644",
+      "source_git_blob": "6e0b15c25d980137b55b7457ec097760f9da2534",
+      "source_sha256": "38648ad51d83a8c41a1cf63ed1029abdb50adf7a880215c4b11e8571b28ba7ae",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/engines/clickhouse.yaml",
+      "destination_sha256": "9b2ba72efc773e6bd7b26b9c9995d02e069522adada74e4348c60225e95c6c71",
+      "destination_git_mode": "100644",
+      "transformation": "Relocate into installable package; correct relative paths/patterns and explicitly disable unsupported category templates"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/engines/cockroachdb.yaml",
+      "source_git_mode": "100644",
+      "source_git_blob": "99808fd11e0a3599cfbb3071a659bccab73189ed",
+      "source_sha256": "2b87eea0d636d61f1aba47297e536b1013b72c3d5688bcb041f02c217c7b511f",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/engines/cockroachdb.yaml",
+      "destination_sha256": "bfffd4a020182dba7787a887a4080dcd0dab5ad7129834ffbe10b724a9493f26",
+      "destination_git_mode": "100644",
+      "transformation": "Relocate into installable package; correct relative paths/patterns and explicitly disable unsupported category templates"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/engines/columbia.yaml",
+      "source_git_mode": "100644",
+      "source_git_blob": "02321d347b4a81bd060e4e6dc91193787739ad69",
+      "source_sha256": "c74b9284a2e680446c9aa43b461803409b8c7941ab45d24aca59cead9943d0d3",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/engines/columbia.yaml",
+      "destination_sha256": "86d202401c01a107f9cd5dde1f24f6684b0037fd5ecc6a060568005d05f41ef6",
+      "destination_git_mode": "100644",
+      "transformation": "Relocate into installable package; correct relative paths/patterns and explicitly disable unsupported category templates"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/engines/doris.yaml",
+      "source_git_mode": "100644",
+      "source_git_blob": "b9ef3ed1a0e4049a16b65ad736468555910a4188",
+      "source_sha256": "ab2624112227cbc5c9671a93c7070e610a415b23666830f0c15633bc94a79e42",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/engines/doris.yaml",
+      "destination_sha256": "56ddd93e24e4b491f98bc24234fcdb39d78a9a164a246325a366a8d7c93bc61c",
+      "destination_git_mode": "100644",
+      "transformation": "Relocate into installable package; correct relative paths/patterns and explicitly disable unsupported category templates"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/engines/gpdb_orca.yaml",
+      "source_git_mode": "100644",
+      "source_git_blob": "4df5d8ee013f5d4406505997b04f607dc5c6effa",
+      "source_sha256": "658d8f28a3bc1279be8bc9570711b5ef3c052aa21d11458e16db8de2a317a51f",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/engines/gpdb_orca.yaml",
+      "destination_sha256": "24d9d6aee00a9ceb6cca7443ab8dd74c5998e4b5f68fa32f385c1e8f9de6b04c",
+      "destination_git_mode": "100644",
+      "transformation": "Relocate into installable package; correct relative paths/patterns and explicitly disable unsupported category templates"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/engines/postgres.yaml",
+      "source_git_mode": "100644",
+      "source_git_blob": "a89606c81ba6aa80a517b806f99ab2be81955e96",
+      "source_sha256": "b6a261eae9307b80f26501e62077f4264d8b828015ecb03e922862c6f8641d4b",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/engines/postgres.yaml",
+      "destination_sha256": "860aff24f277f37baeaf8e887105c578b59a92075f7953aefe506ef1de0b12ce",
+      "destination_git_mode": "100644",
+      "transformation": "Relocate into installable package; correct relative paths/patterns and explicitly disable unsupported category templates"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/engines/starrocks.yaml",
+      "source_git_mode": "100644",
+      "source_git_blob": "1cfdbbaf11ffbcb9371d745ad8879e31ded20028",
+      "source_sha256": "48c3128dbd158179de7613ef7083cdbd09922f879256f4f92a5c00befdd07511",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/engines/starrocks.yaml",
+      "destination_sha256": "bb39df8c03e48daae90ba309d06d3faf3f44781d5e2e1d8e687935bc1edca090",
+      "destination_git_mode": "100644",
+      "transformation": "Relocate into installable package; correct relative paths/patterns and explicitly disable unsupported category templates"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/output/starrocks_analysis_report.md",
+      "source_git_mode": "100644",
+      "source_git_blob": "f84c9f999d5414ef04054f18c44d4886152a8b53",
+      "source_sha256": "7a1ec1b209b9476148b655feb22d87e96c4377861e74640c97ec1f87d03d882e",
+      "destination_path": null,
+      "exclusion_reason": "Generated research/runtime output; not imported"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/requirements.txt",
+      "source_git_mode": "100644",
+      "source_git_blob": "213a9c5935b4c784ad120dfb3102d6f2be0bd5d1",
+      "source_sha256": "57893fea7d6543e27eb844ed8af675a59eabea6f0337913a1ab689474ef2d426",
+      "destination_path": "optimizer-scanner/requirements.txt",
+      "destination_sha256": "5caedef4ce7bc495029db8d4c2e9d43eddfd5448bbc2f46fbccf05d2c0e7d250",
+      "destination_git_mode": "100644",
+      "transformation": "Delegate dependencies to installable project metadata"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/run.py",
+      "source_git_mode": "100755",
+      "source_git_blob": "fd7caad610babf1d2155af69fa9cc991fc215a2c",
+      "source_sha256": "5aeea3e9793816769736134e5bc0007b2dfb1a3abb89f66e59fd863fa1be394c",
+      "destination_path": "optimizer-scanner/run.py",
+      "destination_sha256": "c54d7a8c18a5529ad3b1620f03d6e2881767d8aa69f80cf738f3e5da4f3e3066",
+      "destination_git_mode": "100644",
+      "transformation": "Retain compatibility shim; repaired command implementation in installed package cli.py"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "7a06ada6b2be3df470b04e6d8d8cc357111cffa9",
+      "source_sha256": "5ce96aef8021b4b2f5c88edc3b7224c7e45b98a851ba11bd7def2f3a20241d2f",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/__init__.py",
+      "destination_sha256": "82cb3400dd6272ee1e04bde2f0bb813397594c202eaf37fc4d0329198bbfa33a",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/comparison.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "177fcd9e93cd9b46659f22ca484c2d067e71a8ea",
+      "source_sha256": "73f2854d89f93cf1387c298108822ab5d5b797378839954e30ae7ceb80b36152",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/comparison.py",
+      "destination_sha256": "ac3d566b12fdf285e6278055b958aa6c29b007cf002ab4619c1cc8a49802d0b8",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/config.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "4e115ac607695920578a47266f3244a59c099b51",
+      "source_sha256": "ef449100cea6b1ac665b547084f9f9f68323def6aa16fd1c5d90b39f088cc6a8",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/config.py",
+      "destination_sha256": "81d43c0b7ccb67dc8535c23a38042764d07d5f563547beddcecbbd5ed63a0e5a",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/enumerator.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "3092c4272bcee6f0ac88730e5b68c05268d73be9",
+      "source_sha256": "34192cd4c4b503813583eae757a9cfaa0d92084c1299b10381a84ce7ded7bce1",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/enumerator.py",
+      "destination_sha256": "7b14235d20cdd1118f3fe24c9d28ec8729d3505ea15e7764e09ebbb804639b5c",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/harness.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "d7b4f80190cebb1596e2bf30df8bf1500572941f",
+      "source_sha256": "6b788615b078d5b2914740bf58a9504e26247c812484dafbee1a2dd86e8e3e59",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/harness.py",
+      "destination_sha256": "2b17cdd07a2be04220eb87801fcea84392dd797ebf111073cd100ae327d5ea71",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/models.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "97c2a9687ffd0e75475716b4acdac829a456c4a0",
+      "source_sha256": "a27029b5d009efad59697bcd1d96f7d963fe1883951bc02ac01975e6ef8ebd49",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/models.py",
+      "destination_sha256": "fec34881e61991d8a5794b04425bfe315ff1ba67c56b4f2825c80785cf529ea6",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/prompts/cbo_prompt.txt",
+      "source_git_mode": "100644",
+      "source_git_blob": "2295856cd96b778653b375671bc6ea173a787814",
+      "source_sha256": "7ec7567cbece7616a161a9df7384a1065b500610bbccd2cf1a4347895ca7a49e",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/prompts/cbo_prompt.txt",
+      "destination_sha256": "7ec7567cbece7616a161a9df7384a1065b500610bbccd2cf1a4347895ca7a49e",
+      "destination_git_mode": "100644",
+      "transformation": "verbatim"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/prompts/property_prompt.txt",
+      "source_git_mode": "100644",
+      "source_git_blob": "af1c15726d18c0381b3a6a3b3edaea8c00d16e04",
+      "source_sha256": "b4aebd8a76ea1ef54b1d7f2a857958b6a529619e3f8448400db320f8c5d30a61",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/prompts/property_prompt.txt",
+      "destination_sha256": "b4aebd8a76ea1ef54b1d7f2a857958b6a529619e3f8448400db320f8c5d30a61",
+      "destination_git_mode": "100644",
+      "transformation": "verbatim"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/prompts/rbo_prompt.txt",
+      "source_git_mode": "100644",
+      "source_git_blob": "1c634c164d9c5dbcee463d195a1ceda1bbdb6da4",
+      "source_sha256": "ca34696898d1622864536a3894d225631b0c2044ae8e6cf0c2713f92c8a95ac2",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/prompts/rbo_prompt.txt",
+      "destination_sha256": "ca34696898d1622864536a3894d225631b0c2044ae8e6cf0c2713f92c8a95ac2",
+      "destination_git_mode": "100644",
+      "transformation": "verbatim"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/prompts/scalar_prompt.txt",
+      "source_git_mode": "100644",
+      "source_git_blob": "3f381dbb703250e541487e710c5a49fd58781992",
+      "source_sha256": "3967a3c02a77a42f0c75070cca37c37d6090375c03f819afa10da8987d0fb9b0",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/prompts/scalar_prompt.txt",
+      "destination_sha256": "3967a3c02a77a42f0c75070cca37c37d6090375c03f819afa10da8987d0fb9b0",
+      "destination_git_mode": "100644",
+      "transformation": "verbatim"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/scanners/__init__.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "2ec047cc0b1bd19646860de1a6c75bdd12487566",
+      "source_sha256": "277752885685ffcddcea7f5a297a8666081ac95083a32cebb28c21501a408296",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/scanners/__init__.py",
+      "destination_sha256": "ff589b185ae65058a85511750c15ed166cbe6ce026979ab9726da2f6f0e05b5c",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/scanners/base.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "09f84bd0df2b8170021b3529fe47c510d8bfc638",
+      "source_sha256": "4f3cb4007b43688923476d6ac4fa1a1b9297260ba565e6fec51d24731482245c",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/scanners/base.py",
+      "destination_sha256": "702998ca1f2b80952fd1a4028a998f5e89e2f5fe4fd76a3d3eb345b221fc458d",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/scanners/c_scanner.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "64c772f983ff2e5c5fac526e3b86e8cd63f5967a",
+      "source_sha256": "79468a3417813d73a1504656aa082110fea952898ce912545a13de4de1d0ea62",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/scanners/c_scanner.py",
+      "destination_sha256": "6bb74a0cea30f42132e8a9f86c2751e82ef4d85fd2cd77d75b6dd8833dbb54ee",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/scanners/cpp_scanner.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "5f72913672045cc747c797b59b3834f9d26c08b6",
+      "source_sha256": "e44d18881cf788ea4bc0aaa9b0d49ab7c874ef5d324461d00416232a8ff13ca0",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/scanners/cpp_scanner.py",
+      "destination_sha256": "e6f06660e710b149955b666bb2e797d90b84987796564c5f2b57520297487bd0",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/scanners/java_scanner.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "25f98eb66db89e13439f10cecec59397ad96a5ec",
+      "source_sha256": "d8da25c5cb59ca6d9d28662b37028b255129e43213203b59f692679aba2ddbde",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/scanners/java_scanner.py",
+      "destination_sha256": "02ad0c54387f5ac264f32a107b80295d71bade0128feaaf824cc1c562e376cdb",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    },
+    {
+      "source_path": "python/projects/py-optimizer2/src/scanners/optgen_scanner.py",
+      "source_git_mode": "100644",
+      "source_git_blob": "c6cc2dd27df14e3adb0a220836818684ed4844d8",
+      "source_sha256": "cd5d06cc28bcc8e0adaf6a91fc740ba5b5fe21a074fde1ff9f94ee743db2b155",
+      "destination_path": "optimizer-scanner/vela_optimizer_scanner/scanners/optgen_scanner.py",
+      "destination_sha256": "e168f3b4d5c2245bb62da1309c924016fe4f168ccab6c4308cb759d595fa9a7f",
+      "destination_git_mode": "100644",
+      "transformation": "Rename src to vela_optimizer_scanner; fix scanner pattern/cache/task/provenance semantics and offline configuration; see README and regression tests"
+    }
+  ],
+  "additions": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "ee00e75dcc9d0a197208a6b0f7dbebe08968991e982f09cfce9d14a687092662",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "README.md",
+      "sha256": "2a0f6507377af67a6b8bd70f8ba52b88cc9270291301530504d176071d7c4797",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-evidence/.gitignore",
+      "sha256": "4b9e3a4f497748b4768a4590bb3a97c242b499c4d3418baac2b840b6940d0827",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-evidence/AGENTS.md",
+      "sha256": "2cf6813ae9f3d4247de08637e6f56dd8120fa1e86d7ff45b407b04b36e5f8582",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-evidence/MIGRATION.json",
+      "sha256": "d5a6ed701f1a54563eec7167c9ca5bfcc65df2e108fc769ecbe711fbd25e7a86",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-evidence/MIGRATION.md",
+      "sha256": "dee0f29f7e9f5a8acdff0ee5b98abc12e0bdd6a657e8510feed365373debc763",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-evidence/README.md",
+      "sha256": "63a7781ed3b6cc0d148b18fb663346179755b9ce34d9a2d47e147f71012a3948",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-evidence/pyproject.toml",
+      "sha256": "9e32ccf7050e0350d8a4332d82e28c8d7cc8f245046ebce5728c839733b263ab",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-evidence/tests/conftest.py",
+      "sha256": "11c30097dcda9ffea577dad564f8aac86bb2073572479f2da51c5db0a38d640b",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-evidence/tests/test_offline_contract.py",
+      "sha256": "d39ad652a3d7c59feff4815b067066e289559eb5ff728a0683d604d8ab83ee36",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-evidence/vela_optimizer_evidence/cli.py",
+      "sha256": "f88aa5c02a36ba109182acfd4eae415c8c0ae9af97acb3ab0ff34ca52d1e39f9",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-evidence/vela_optimizer_evidence/evidence_report.py",
+      "sha256": "f19f294bddf33b66aa8fcc33d4fab5f263d943ea261c11a6c35df371665c1854",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-scanner/.gitignore",
+      "sha256": "1273b0595032597dcaab7e1646efc1d5d9807a852fa0cf008039b8b8f81edbc1",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-scanner/AGENTS.md",
+      "sha256": "4463bf1c57f3d7b039120ed0314f2f571de0c1e6e80d9cd51fb056028f97d299",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-scanner/pyproject.toml",
+      "sha256": "509916bd765c4a7e02113e367dca64a6ff27291e3155ddec59e33d01a21221db",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-scanner/tests/test_scanner.py",
+      "sha256": "5a2db09588d47c87fb2a99ce9484af804ddc9d66483d75db7f26c9205b618b5e",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-scanner/vela_optimizer_scanner/__main__.py",
+      "sha256": "935a1c1166b0c1ea35a82256345000bf2c73ded718d77773bc27a71ecce28f7d",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    },
+    {
+      "path": "optimizer-scanner/vela_optimizer_scanner/cli.py",
+      "sha256": "0ae38f2fe75635ac71330771f7a95720ddc9067d1fb6fa36a3e776d7c5024e1a",
+      "git_mode": "100644",
+      "purpose": "migration packaging, tests, guides or explicit replacement implementation"
+    }
+  ],
+  "previous_destination": {
+    "repository": "LiShuMing/vela",
+    "commit": "8209b73480508977911c5463d080b3cf825e323e",
+    "path": "docs/optimizer-research-manifest.json"
+  }
+}

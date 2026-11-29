@@ -5,6 +5,9 @@
 
 | 主题 | 内容 | 入口 |
 | --- | --- | --- |
+| `query-optimizer/` | 关系代数、Volcano 与 Cascades 计划枚举和代价对照 | [query-optimizer/README.md](query-optimizer/README.md) |
+| `optimizer-research/` | 优化器源码扫描和结构化证据分析，两个独立 Python 包 | [optimizer-research/README.md](optimizer-research/README.md) |
+| `tinykv/` | C++20 内存 MemTable、Arena 和 SkipList | [tinykv/README.md](tinykv/README.md) |
 | `linux/` | 内核机制的用户态镜像：延迟缺页 → 页表遍历 → TLB（Translation Lookaside Buffer）→ RCU（Read-Copy-Update）宽限期，以及 Rust kernel-lens 配置总览、实时观测与可选基准 | [linux/README.md](linux/README.md) |
 | `ebpf/` | Linux eBPF 实机实验台：bpftrace Page Cache 与 Futex 两段延迟拆解、Linux 7.0 `sched_ext` 调度器、libbpf CO-RE + RingBuffer 与 Verifier 拒绝画廊、TCP `netem` 观测与 XDP 拦截 | [ebpf/README.md](ebpf/README.md) |
 | `ebpf/` | Linux 7.0 eBPF 实验台：`bpftrace` Page Cache/Futex 观测、`sched_ext` 调度器、`libbpf + CO-RE + RingBuffer` 与 Verifier 拒绝案例集、TCP `netem` 与 XDP 数据面拦截 | [ebpf/README.md](ebpf/README.md) |

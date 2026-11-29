@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vela-optimizer-scanner"
+version = "0.1.0"
+description = "Heuristic optimizer source scanning and model-assisted research artifacts"
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0,<7", "javalang>=0.13,<0.14", "pydantic>=2.5,<3", "pydantic-settings>=2.1,<3", "python-dotenv>=1,<2"]
+
+[project.optional-dependencies]
+llm = ["openai>=1.0,<3", "anthropic>=0.21,<1"]
+dev = ["pytest>=8,<10", "ruff==0.17.0"]
+
+[project.scripts]
+vela-optimizer-scanner = "vela_optimizer_scanner.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["vela_optimizer_scanner*"]
+
+[tool.setuptools.package-data]
+vela_optimizer_scanner = ["engines/*.yaml", "prompts/*.txt"]

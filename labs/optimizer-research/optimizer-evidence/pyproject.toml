@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vela-optimizer-evidence"
+version = "0.1.0"
+description = "Experimental typed, reviewable optimizer source evidence"
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2,<3", "httpx>=0.25,<1"]
+
+[project.optional-dependencies]
+test = ["pytest>=7,<10", "ruff>=0.8"]
+dev = ["pytest>=7,<10", "ruff==0.17.0", "build>=1.2"]
+
+[project.scripts]
+vela-optimizer-evidence = "vela_optimizer_evidence.cli:main"
+vela-optimizer-evidence-report = "vela_optimizer_evidence.evidence_report:main"
+
+[tool.setuptools.packages.find]
+include = ["vela_optimizer_evidence*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["external_source: optional tests against an explicitly supplied external source checkout"]
+
+[tool.ruff]
+extend = "../ruff.toml"

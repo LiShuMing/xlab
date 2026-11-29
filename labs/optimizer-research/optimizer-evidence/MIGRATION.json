@@ -1,0 +1,475 @@
+{
+  "source_repository": "LiShuMing/xlab",
+  "source_commit": "f3510a9d05848e02e01eb07dbf3d5b295522cabb",
+  "source_path": "python/projects/py-optimizer1",
+  "distribution": "vela-optimizer-evidence",
+  "namespace": "vela_optimizer_evidence",
+  "retained_or_transformed": [
+    {
+      "source": "CHANGES_LOG.md",
+      "target": "CHANGES_LOG.md",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source": "DESIGN.md",
+      "target": "DESIGN.md",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source": "docs/IMPLEMENTATION.md",
+      "target": "docs/IMPLEMENTATION.md",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source": "docs/USAGE.md",
+      "target": "docs/USAGE.md",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source": "docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase1.md",
+      "target": "docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase1.md",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source": "docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase2.md",
+      "target": "docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase2.md",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source": "docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase3.md",
+      "target": "docs/superpowers/plans/2026-04-05-optimizer-analyzer-phase3.md",
+      "transformation": "historical notice and portable paths, or superseded current usage documentation"
+    },
+    {
+      "source": "generate_comprehensive_reports.py",
+      "target": "generate_comprehensive_reports.py",
+      "transformation": "replaced with evidence-only renderer shim"
+    },
+    {
+      "source": "generate_detailed_reports.py",
+      "target": "generate_detailed_reports.py",
+      "transformation": "replaced with evidence-only renderer shim"
+    },
+    {
+      "source": "generate_reports.py",
+      "target": "generate_reports.py",
+      "transformation": "replaced with evidence-only renderer shim"
+    },
+    {
+      "source": "optimizer_analysis/__init__.py",
+      "target": "vela_optimizer_evidence/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/agents/__init__.py",
+      "target": "vela_optimizer_evidence/agents/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/agents/base.py",
+      "target": "vela_optimizer_evidence/agents/base.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/agents/comparison_agent.py",
+      "target": "vela_optimizer_evidence/agents/comparison_agent.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/agents/lifecycle.py",
+      "target": "vela_optimizer_evidence/agents/lifecycle.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/agents/observability_agent.py",
+      "target": "vela_optimizer_evidence/agents/observability_agent.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/agents/property_agent.py",
+      "target": "vela_optimizer_evidence/agents/property_agent.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/agents/repo_mapper.py",
+      "target": "vela_optimizer_evidence/agents/repo_mapper.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/agents/rule_miner.py",
+      "target": "vela_optimizer_evidence/agents/rule_miner.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/agents/stats_cost_agent.py",
+      "target": "vela_optimizer_evidence/agents/stats_cost_agent.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/agents/verifier_agent.py",
+      "target": "vela_optimizer_evidence/agents/verifier_agent.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/comparison/__init__.py",
+      "target": "vela_optimizer_evidence/comparison/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/comparison/matrix.py",
+      "target": "vela_optimizer_evidence/comparison/matrix.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/comparison/report.py",
+      "target": "vela_optimizer_evidence/comparison/report.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/config.py",
+      "target": "vela_optimizer_evidence/config.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/engines/__init__.py",
+      "target": "vela_optimizer_evidence/engines/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/engines/base.py",
+      "target": "vela_optimizer_evidence/engines/base.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/engines/presets.py",
+      "target": "vela_optimizer_evidence/engines/presets.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/engines/registry.py",
+      "target": "vela_optimizer_evidence/engines/registry.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/llm_client.py",
+      "target": "vela_optimizer_evidence/llm_client.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/prompts/__init__.py",
+      "target": "vela_optimizer_evidence/prompts/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/prompts/property_prompts.py",
+      "target": "vela_optimizer_evidence/prompts/property_prompts.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/prompts/rule_prompts.py",
+      "target": "vela_optimizer_evidence/prompts/rule_prompts.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/prompts/stats_prompts.py",
+      "target": "vela_optimizer_evidence/prompts/stats_prompts.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/scanners/__init__.py",
+      "target": "vela_optimizer_evidence/scanners/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/scanners/base.py",
+      "target": "vela_optimizer_evidence/scanners/base.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/scanners/java_scanner.py",
+      "target": "vela_optimizer_evidence/scanners/java_scanner.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/schemas/__init__.py",
+      "target": "vela_optimizer_evidence/schemas/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/schemas/base.py",
+      "target": "vela_optimizer_evidence/schemas/base.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/schemas/comparison.py",
+      "target": "vela_optimizer_evidence/schemas/comparison.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/schemas/extensibility.py",
+      "target": "vela_optimizer_evidence/schemas/extensibility.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/schemas/framework.py",
+      "target": "vela_optimizer_evidence/schemas/framework.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/schemas/observability.py",
+      "target": "vela_optimizer_evidence/schemas/observability.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/schemas/rule.py",
+      "target": "vela_optimizer_evidence/schemas/rule.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/schemas/stats_cost.py",
+      "target": "vela_optimizer_evidence/schemas/stats_cost.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "optimizer_analysis/schemas/trait.py",
+      "target": "vela_optimizer_evidence/schemas/trait.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "requirements.txt",
+      "target": "requirements.txt",
+      "transformation": "updated dependency requirements"
+    },
+    {
+      "source": "run_analysis.py",
+      "target": "run_analysis.py",
+      "transformation": "compatibility shim to explicit-input installed CLI"
+    },
+    {
+      "source": "tests/__init__.py",
+      "target": "tests/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_agents/__init__.py",
+      "target": "tests/test_agents/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_agents/test_base.py",
+      "target": "tests/test_agents/test_base.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_agents/test_comparison_agent.py",
+      "target": "tests/test_agents/test_comparison_agent.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_agents/test_lifecycle.py",
+      "target": "tests/test_agents/test_lifecycle.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_agents/test_observability_agent.py",
+      "target": "tests/test_agents/test_observability_agent.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_agents/test_property_agent.py",
+      "target": "tests/test_agents/test_property_agent.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_agents/test_repo_mapper.py",
+      "target": "tests/test_agents/test_repo_mapper.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_agents/test_rule_miner.py",
+      "target": "tests/test_agents/test_rule_miner.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_agents/test_stats_cost_agent.py",
+      "target": "tests/test_agents/test_stats_cost_agent.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_agents/test_verifier_agent.py",
+      "target": "tests/test_agents/test_verifier_agent.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_comparison/__init__.py",
+      "target": "tests/test_comparison/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_comparison/test_matrix.py",
+      "target": "tests/test_comparison/test_matrix.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_comparison/test_report.py",
+      "target": "tests/test_comparison/test_report.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_engines/__init__.py",
+      "target": "tests/test_engines/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_engines/test_registry.py",
+      "target": "tests/test_engines/test_registry.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_integration/__init__.py",
+      "target": "tests/test_integration/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_integration/test_comparison.py",
+      "target": "tests/test_integration/test_comparison.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_integration/test_starrocks.py",
+      "target": "tests/test_integration/test_starrocks.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_integration/test_starrocks_phase2.py",
+      "target": "tests/test_integration/test_starrocks_phase2.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_llm/__init__.py",
+      "target": "tests/test_llm/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_llm/test_client.py",
+      "target": "tests/test_llm/test_client.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_prompts/__init__.py",
+      "target": "tests/test_prompts/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_prompts/test_rule_prompts.py",
+      "target": "tests/test_prompts/test_rule_prompts.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_prompts/test_stats_prompts.py",
+      "target": "tests/test_prompts/test_stats_prompts.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_scanners/__init__.py",
+      "target": "tests/test_scanners/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_scanners/test_java_scanner.py",
+      "target": "tests/test_scanners/test_java_scanner.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_schemas/__init__.py",
+      "target": "tests/test_schemas/__init__.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_schemas/test_base.py",
+      "target": "tests/test_schemas/test_base.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_schemas/test_comparison.py",
+      "target": "tests/test_schemas/test_comparison.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_schemas/test_extensibility.py",
+      "target": "tests/test_schemas/test_extensibility.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_schemas/test_framework.py",
+      "target": "tests/test_schemas/test_framework.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_schemas/test_observability.py",
+      "target": "tests/test_schemas/test_observability.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_schemas/test_rule.py",
+      "target": "tests/test_schemas/test_rule.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_schemas/test_stats_cost.py",
+      "target": "tests/test_schemas/test_stats_cost.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    },
+    {
+      "source": "tests/test_schemas/test_trait.py",
+      "target": "tests/test_schemas/test_trait.py",
+      "transformation": "renamed/updated; original functional scope and test functions retained"
+    }
+  ],
+  "excluded": [
+    {
+      "source": "analysis_output/OPTIMIZER_COMPARISON_REPORT.md",
+      "reason": "generated/runtime artifact, excluded before publication"
+    },
+    {
+      "source": "analysis_output/comprehensive_reports/calcite_\u89c4\u5219\u6df1\u5ea6\u5206\u6790.md",
+      "reason": "generated/runtime artifact, excluded before publication"
+    },
+    {
+      "source": "analysis_output/comprehensive_reports/doris_\u89c4\u5219\u6df1\u5ea6\u5206\u6790.md",
+      "reason": "generated/runtime artifact, excluded before publication"
+    },
+    {
+      "source": "analysis_output/comprehensive_reports/starrocks_\u89c4\u5219\u6df1\u5ea6\u5206\u6790.md",
+      "reason": "generated/runtime artifact, excluded before publication"
+    },
+    {
+      "source": "analysis_output/detailed_reports/calcite_\u4f18\u5316\u89c4\u5219\u8be6\u7ec6\u5206\u6790.md",
+      "reason": "generated/runtime artifact, excluded before publication"
+    },
+    {
+      "source": "analysis_output/detailed_reports/calcite_\u8be6\u7ec6\u5206\u6790\u62a5\u544a.md",
+      "reason": "generated/runtime artifact, excluded before publication"
+    },
+    {
+      "source": "analysis_output/detailed_reports/doris_\u4f18\u5316\u89c4\u5219\u8be6\u7ec6\u5206\u6790.md",
+      "reason": "generated/runtime artifact, excluded before publication"
+    },
+    {
+      "source": "analysis_output/detailed_reports/doris_\u8be6\u7ec6\u5206\u6790\u62a5\u544a.md",
+      "reason": "generated/runtime artifact, excluded before publication"
+    },
+    {
+      "source": "analysis_output/detailed_reports/starrocks_\u4f18\u5316\u89c4\u5219\u8be6\u7ec6\u5206\u6790.md",
+      "reason": "generated/runtime artifact, excluded before publication"
+    },
+    {
+      "source": "analysis_output/detailed_reports/starrocks_\u8be6\u7ec6\u5206\u6790\u62a5\u544a.md",
+      "reason": "generated/runtime artifact, excluded before publication"
+    },
+    {
+      "source": "optimizer_analysis/artifacts/.gitkeep",
+      "reason": "generated/runtime artifact, excluded before publication"
+    }
+  ]
+}

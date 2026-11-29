@@ -55,6 +55,9 @@ xlab/
 │   ├── runtime/          # Scheduling models: single-thread reactor vs work-stealing pool
 │   ├── lowlevel/         # SIMD vectorization, hand-written NASM assembly, LLVM IR and pass plugins
 │   ├── k8s-lab/          # Mini Kubernetes control plane from scratch (pure stdlib)
+│   ├── query-optimizer/  # Volcano and Cascades planner tutorial
+│   ├── optimizer-research/ # Source scanning and evidence analysis
+│   ├── tinykv/           # In-memory MemTable experiments
 │   ├── ivm/              # Incremental view maintenance and DBSP prototypes
 │   ├── slatedb-oss/      # SlateDB over Aliyun OSS via OpenDAL E2E verification
 │   └── daft/             # Daft columnar execution experiments
@@ -112,23 +115,22 @@ table, and every CI path filter that names the old location.
 
 ## Migrated Project Routing
 
-The following source roots have left xlab. Do not recreate them here or run
-commands against their former paths. Read the destination repository’s local
-instructions and build manifests before working there.
+Use the current homes below for builds and edits. Follow the scoped guides and
+build manifests of each topic lab or external repository.
 
 | Former xlab path | Current home |
 | --- | --- |
 | `liminalis/` | [lyra](https://github.com/LiShuMing/lyra/tree/main) |
 | `panming/` | [carina](https://github.com/LiShuMing/carina/tree/main) |
 | `python/projects/tech-radar/` | [carina/modules/tech-radar](https://github.com/LiShuMing/carina/tree/main/modules/tech-radar) |
-| `cc/projects/kv-store/` | [vela/storage](https://github.com/LiShuMing/vela/tree/main/storage) |
-| `cc/projects/query-engine/` | [vela/execution](https://github.com/LiShuMing/vela/tree/main/execution) |
-| `optimizer-learning/` | [vela/optimizer](https://github.com/LiShuMing/vela/tree/main/optimizer) |
+| `cc/projects/kv-store/` | [labs/tinykv](labs/tinykv) |
+| `cc/projects/query-engine/` | [vela/execution](https://github.com/LiShuMing/vela/tree/main/backends/cpp/execution) |
+| `optimizer-learning/` | [labs/query-optimizer](labs/query-optimizer) |
 | `swift/projects/daylog/` | [carina/apps/daylog](https://github.com/LiShuMing/carina/tree/main/apps/daylog) |
 | `python/projects/py-cli/` | [lyra/modules/developer-tools](https://github.com/LiShuMing/lyra/tree/main/modules/developer-tools) |
 | `python/projects/py-tools/` | [lyra/modules/developer-tools](https://github.com/LiShuMing/lyra/tree/main/modules/developer-tools) |
-| `python/projects/py-optimizer1/` | [vela/research/optimizer-evidence](https://github.com/LiShuMing/vela/tree/main/research/optimizer-evidence) |
-| `python/projects/py-optimizer2/` | [vela/research/optimizer-scanner](https://github.com/LiShuMing/vela/tree/main/research/optimizer-scanner) |
+| `python/projects/py-optimizer1/` | [labs/optimizer-research/optimizer-evidence](labs/optimizer-research/optimizer-evidence) |
+| `python/projects/py-optimizer2/` | [labs/optimizer-research/optimizer-scanner](labs/optimizer-research/optimizer-scanner) |
 | `python/projects/py-pia/` | [carina/modules/product-intelligence](https://github.com/LiShuMing/carina/tree/main/modules/product-intelligence) |
 | `python/projects/py-report/` | [carina/modules/research-report](https://github.com/LiShuMing/carina/tree/main/modules/research-report) |
 | `python/projects/py-email/` | [lyra/modules/email-digest](https://github.com/LiShuMing/lyra/tree/main/modules/email-digest) |
