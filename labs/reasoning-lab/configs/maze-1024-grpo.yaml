@@ -1,0 +1,24 @@
+stage: grpo
+task: maze
+model: .local/models/qwen3-0.6b
+data: .local/data/maze-v1
+output: .local/maze-1024/grpo-runs
+# Pass --adapter "$MAZE_SFT_RUN/checkpoints/best.pt" on the CLI to warm start from SFT.
+device: auto
+dtype: float32
+max_length: 1280
+max_new_tokens: 1024
+temperature: 0.7
+samples: 4
+group_size: 4
+steps: 100
+max_seconds: 10800
+learning_rate: 0.00001
+kl_beta: 0.02
+clip_eps: 0.2
+accumulation: 1
+eval_every: 25
+save_every: 25
+split: dev
+hypothesis: GRPO improves the shortest-answer SFT policy to the same extent as the multi-answer one, which would attribute the gain to GRPO rather than to the data.
+change: Same GRPO budget warmed from the maze-1024 SFT adapter on the original single-answer dataset.

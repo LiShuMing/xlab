@@ -52,6 +52,13 @@ def synchronize(device: str) -> None:
         torch.cuda.synchronize(target)
 
 
+def empty_cache(device: str) -> None:
+    """回收 MPS 分配器池中未被引用的空闲块，降低碎片水位与换页风险。"""
+    if device == "mps":
+        torch.mps.synchronize()
+        torch.mps.empty_cache()
+
+
 def environment(device: str) -> dict:
     """运行环境快照，写进每个 run 目录。
 
@@ -126,6 +133,7 @@ class Monitor:
         self.depth = 0
         self.stop_event = threading.Event()
         self.lock = threading.Lock()
+        self._io_lock = threading.Lock()
         self.high_water = {}
         self.initial = memory_snapshot(device)
         self.thread = threading.Thread(target=self._sample, daemon=True)
@@ -138,15 +146,11 @@ class Monitor:
 
         增量比绝对值有用：swap 本来就可能已有存量，
         真正的判据是“这次运行期间又涨了多少”。
+        内存状态与文件追加拆成两把锁：后台采样写盘时不阻塞主线程打阶段事件。
         """
         record = memory_snapshot(self.device)
-        record.update(
-            seconds=time.perf_counter() - self.started,
-            stage=self.stage,
-            swap_growth_bytes=record["swap_used_bytes"] - self.initial["swap_used_bytes"],
-            pageout_growth_bytes=record["swap_out_bytes"] - self.initial["swap_out_bytes"],
-        )
         with self.lock:
+            stage = self.stage
             for key in (
                 "rss_bytes",
                 "mps_current_bytes",
@@ -156,8 +160,16 @@ class Monitor:
             ):
                 if key in record:
                     self.high_water[key] = max(self.high_water.get(key, 0), record[key])
-            with self.path.open("a") as file:
-                file.write(json.dumps(record) + "\n")
+        record.update(
+            seconds=time.perf_counter() - self.started,
+            stage=stage,
+            swap_growth_bytes=record["swap_used_bytes"] - self.initial["swap_used_bytes"],
+            pageout_growth_bytes=record["swap_out_bytes"] - self.initial["swap_out_bytes"],
+        )
+        line = json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n"
+        with self._io_lock:
+            with self.path.open("a", encoding="utf-8") as file:
+                file.write(line)
         return record
 
     def _sample(self):
@@ -181,8 +193,15 @@ class Monitor:
         self.stop_event.set()
         self.thread.join()
         self.snapshot()
-        with self.path.with_name("trace.json").open("w") as file:
-            json.dump({"traceEvents": self.spans, "displayTimeUnit": "ms"}, file)
+        with self.lock:
+            spans = list(self.spans)
+        with self.path.with_name("trace.json").open("w", encoding="utf-8") as file:
+            json.dump(
+                {"traceEvents": spans, "displayTimeUnit": "ms"},
+                file,
+                ensure_ascii=False,
+                allow_nan=False,
+            )
 
     @contextlib.contextmanager
     def phase(self, name: str, metrics: dict, **labels):
@@ -193,30 +212,32 @@ class Monitor:
         metrics 里存的是 `<name>_seconds`（供 metrics.jsonl），
         spans 里存的是 Chrome trace 的 begin/duration 微秒。
         """
-        stage, depth = self.stage, self.depth
-        self.stage, self.depth = name, depth + 1
+        with self.lock:
+            stage, depth = self.stage, self.depth
+            self.stage, self.depth = name, depth + 1
         synchronize(self.device)
         started = time.perf_counter()
         try:
             yield
         finally:
             synchronize(self.device)
-            self.depth = depth
-            # Samples taken between phases keep the name of the phase that just ended.
-            self.stage = name if depth == 0 else stage
             seconds = time.perf_counter() - started
-            metrics[f"{name}_seconds"] = seconds
-            self.spans.append(
-                {
-                    "name": name,
-                    "ph": "X",
-                    "pid": 1,
-                    "tid": depth + 1,
-                    "ts": (started - self.started) * 1e6,
-                    "dur": seconds * 1e6,
-                    "args": {"depth": depth, **labels},
-                }
-            )
+            metrics[f"{name}_seconds"] = metrics.get(f"{name}_seconds", 0.0) + seconds
+            with self.lock:
+                self.depth = depth
+                # Samples taken between phases keep the name of the phase that just ended.
+                self.stage = name if depth == 0 else stage
+                self.spans.append(
+                    {
+                        "name": name,
+                        "ph": "X",
+                        "pid": 1,
+                        "tid": depth + 1,
+                        "ts": (started - self.started) * 1e6,
+                        "dur": seconds * 1e6,
+                        "args": {"depth": depth, **labels},
+                    }
+                )
             self.snapshot()
 
     def event(self, name: str, **fields) -> None:

@@ -24,9 +24,16 @@ from pathlib import Path
 import torch
 
 from .evaluation import evaluate
-from .generation import answer_text, encode_prompt, generate, response_log_probs, sft_loss_sum
+from .generation import (
+    answer_text,
+    encode_prompt,
+    generate_batch,
+    response_log_probs_batch,
+    sft_loss_sum,
+)
 from .logging import duration, get_logger
-from .runs import load_checkpoint, save_checkpoint
+from .runs import load_checkpoint, restore_rng, rng_state, save_checkpoint
+from .runtime import empty_cache
 from .tasks import verify
 
 log = get_logger("train")
@@ -47,7 +54,15 @@ def normalized_advantages(rewards: torch.Tensor) -> torch.Tensor:
     return (rewards - rewards.mean()) / rewards.std(unbiased=False).clamp_min(1e-6)
 
 
-def grpo_loss(current, old, reference, advantage, beta: float, epsilon: float):
+def grpo_loss(
+    current,
+    old,
+    reference,
+    advantage,
+    beta: float,
+    epsilon: float,
+    reduction: str = "mean",
+):
     """PPO 风格的裁剪目标，外加一项对参考策略的 KL 惩罚。
 
     三个 logprob 的含义必须分清：
@@ -66,13 +81,56 @@ def grpo_loss(current, old, reference, advantage, beta: float, epsilon: float):
     clipped = ratio.clamp(1 - epsilon, 1 + epsilon)
     log_ref_ratio = reference - current
     kl = log_ref_ratio.exp() - log_ref_ratio - 1
-    loss = -(torch.minimum(ratio * advantage, clipped * advantage) - beta * kl).mean()
+    per_token = -(torch.minimum(ratio * advantage, clipped * advantage) - beta * kl)
+    if reduction == "mean":
+        loss = per_token.mean()
+    elif reduction == "sum":
+        loss = per_token.sum()
+    else:
+        raise ValueError(f"Unsupported reduction: {reduction}")
     return loss, {
         "kl": kl.detach().mean().item(),
+        "kl_sum": kl.detach().sum().item(),
+        "tokens": int(current.numel()),
         "ratio_min": ratio.detach().min().item(),
         "ratio_max": ratio.detach().max().item(),
         "clip_fraction": ((ratio.detach() - 1).abs() > epsilon).float().mean().item(),
     }
+
+
+def grpo_group_loss(
+    currents: list[torch.Tensor],
+    olds: list[torch.Tensor],
+    references: list[torch.Tensor],
+    advantages: torch.Tensor,
+    beta: float,
+    epsilon: float,
+    loss_norm: str = "sequence",
+    max_new_tokens: int = 64,
+) -> tuple[torch.Tensor, list[dict]]:
+    """整组候选的聚合损失，支持三种长度归一化口径：
+
+    - sequence   标准 GRPO：每条回答先按自身长度求平均，再跨候选求平均（长错答惩罚偏轻）
+    - token      DAPO 口径：组内所有 token 等权，除以本组生成总 token 数消除组内长度偏置
+    - max_tokens Dr. GRPO 口径：除以固定常数 group_size * max_new_tokens，彻底解耦回答长度
+    """
+    reduction = "mean" if loss_norm == "sequence" else "sum"
+    losses, details = [], []
+    for current, previous, anchor, advantage in zip(currents, olds, references, advantages):
+        loss, detail = grpo_loss(
+            current, previous, anchor, advantage, beta, epsilon, reduction=reduction
+        )
+        losses.append(loss)
+        details.append(detail)
+    stacked = torch.stack(losses)
+    if loss_norm == "sequence":
+        return stacked.mean(), details
+    if loss_norm == "token":
+        total_tokens = sum(c.numel() for c in currents)
+        return stacked.sum() / total_tokens, details
+    if loss_norm == "max_tokens":
+        return stacked.sum() / (len(currents) * max_new_tokens), details
+    raise ValueError(f"Unsupported loss_norm: {loss_norm}")
 
 
 def train(
@@ -95,8 +153,27 @@ def train(
         eps=cfg.eps,
         weight_decay=cfg.weight_decay,
     )
+    source_tasks = train_tasks
+    deduplicated_rows = 0
+    if cfg.stage == "grpo":
+        # 多解数据集会把同一 task_id 展开成多行供 SFT 监督；GRPO 只用题目与判卷器，
+        # 按 task_id 去重才能让每道题等权被抽样，避免开阔迷宫隐式获得 3 倍权重
+        seen_ids: set[str] = set()
+        unique_tasks = []
+        for item in train_tasks:
+            if item["task_id"] not in seen_ids:
+                seen_ids.add(item["task_id"])
+                unique_tasks.append(item)
+        deduplicated_rows = len(train_tasks) - len(unique_tasks)
+        source_tasks = unique_tasks
+        if deduplicated_rows:
+            log.info(
+                "deduplicated %d expanded multi-answer rows into %d unique GRPO questions",
+                deduplicated_rows,
+                len(source_tasks),
+            )
     encoded = []
-    for task in train_tasks:
+    for task in source_tasks:
         prompt = encode_prompt(tokenizer, task["prompt"])
         # 答案后面拼一个 EOS：让模型学会“说完了要停”，这是降低截断率的关键一步
         answer = tokenizer.encode(task["answer"], add_special_tokens=False) + [
@@ -111,8 +188,8 @@ def train(
     log.info(
         "encoded %d/%d train examples, filtered %d over max_length=%d",
         len(encoded),
-        len(train_tasks),
-        len(train_tasks) - len(encoded),
+        len(source_tasks),
+        len(source_tasks) - len(encoded),
         cfg.max_length,
     )
     log.info(
@@ -140,12 +217,13 @@ def train(
             order_cache[epoch] = order
         return encoded[order_cache[epoch][offset]]
 
-    cursor, step, elapsed_prior, best = 0, 0, 0.0, -1.0
+    cursor, step, elapsed_prior, best, skipped_groups = 0, 0, 0.0, -1.0, 0
     # GRPO 需要一份“训练开始前”的 adapter 快照当参考策略；SFT 不需要
     reference = model.adapter_state() if cfg.stage == "grpo" else None
     if cfg.resume:
         saved = load_checkpoint(Path(cfg.resume), model, run.protocol, optimizer, run.device)
         cursor, step = saved["cursor"], saved["step"]
+        skipped_groups = int(saved.get("skipped_groups", 0))
         elapsed_prior, best, reference = (
             saved["elapsed_seconds"],
             saved["best_dev"],
@@ -161,9 +239,16 @@ def train(
             duration(elapsed_prior),
         )
         monitor.event("resume_loaded", step=step, cursor=cursor, best_dev=best)
+    reference_device = (
+        {name: tensor.to(run.device) for name, tensor in reference.items()}
+        if reference is not None
+        else None
+    )
     deadline = start_time + max(0.0, cfg.max_seconds - elapsed_prior)
     log.info("deadline in %s", duration(max(0.0, deadline - time.monotonic())))
-    step_times = []
+    unit_times: list[float] = []
+    paging_strikes = 0
+    last_swap_out = monitor.initial["swap_out_bytes"]
     reason = "step_budget"
     checkpoints = run.path / "checkpoints"
     if cfg.resume and best >= 0:
@@ -190,11 +275,13 @@ def train(
             elapsed_prior + time.monotonic() - start_time,
             reference,
             best,
+            skipped_groups=skipped_groups,
         )
         log.debug("checkpoint %s.pt step=%d cursor=%d", name, step, cursor)
 
     def dev_eval():
         nonlocal best, evaluated_step
+        empty_cache(run.device)
         with monitor.phase("evaluation", {}, origin="dev_quick", step=step):
             # A fixed seed per question makes repeated dev checks comparable and RNG-neutral.
             # 只跑 dev 前 50 题、每题 1 个候选：这一步是“选 checkpoint”，不是产出证据，
@@ -256,105 +343,165 @@ def train(
                     input_tokens=sum(len(p) + len(a) - 1 for _, p, a in examples),
                 )
             else:
-                # GRPO 一步：同一个 prompt 采样一组答案 -> 用程序化验证器打分 ->
-                # 组内标准化得到 advantage -> 计算三份 logprob（old/reference/current）后更新
-                task, prompt, _answer = at(cursor)
-                samples, rewards = [], []
-                with monitor.phase("rollout", metrics, step=step + 1):
-                    for candidate in range(cfg.group_size):
-                        sample = generate(
-                            model,
-                            prompt,
-                            cfg.max_new_tokens,
-                            cfg.temperature,
-                            tokenizer.eos_token_id,
+                # GRPO 一步：累积 cfg.accumulation 个有效题目组后再 optimizer.step()。
+                # - skip_zero_variance=True 时动态跳过全对/全错同质组，避免无信号题反传 +beta*KL；
+                # - 单步更新（mu=1）直接令 old = current.detach()，省去冗余 old 全量前向；
+                # - 每完成一个有效组立即除以 accumulation 反传释放激活图，峰值显存不随累积数增长。
+                step_start_cursor = cursor
+                step_start_skipped = skipped_groups
+                step_start_rng = rng_state(run.device)
+                step_rewards: list[float] = []
+                step_group_rewards: list[list[float]] = []
+                step_details: list[dict] = []
+                step_gaps: list[torch.Tensor] = []
+                total_loss = 0.0
+                generated_tokens = 0
+                mixed_groups = 0
+                step_skipped = 0
+                aborted_reason: str | None = None
+
+                for _group_idx in range(cfg.accumulation):
+                    consecutive_skips = 0
+                    while True:
+                        if time.monotonic() >= deadline:
+                            aborted_reason = "time_budget"
+                            break
+                        task, prompt, _answer = at(cursor)
+                        cursor += 1
+                        rewards = []
+                        with monitor.phase("rollout", metrics, step=step + 1):
+                            samples = generate_batch(
+                                model,
+                                prompt,
+                                cfg.group_size,
+                                cfg.max_new_tokens,
+                                cfg.temperature,
+                                tokenizer.eos_token_id,
+                            )
+                        generated_tokens += sum(len(s.token_ids) for s in samples)
+                        with monitor.phase("verification", metrics, step=step + 1):
+                            for candidate, sample in enumerate(samples):
+                                text = answer_text(tokenizer, sample.token_ids)
+                                # reward 就是 0/1：程序化验证器判对为 1，判错为 0
+                                verdict = verify(task, text)
+                                rewards.append(float(verdict.correct))
+                                run.log(
+                                    "responses",
+                                    {
+                                        "step": step + 1,
+                                        "task_id": task["task_id"],
+                                        "candidate": candidate,
+                                        "prompt": task["prompt"],
+                                        "output": text,
+                                        "tokens": len(sample.token_ids),
+                                        "finish_reason": sample.finish_reason,
+                                        **verdict.to_dict(),
+                                    },
+                                )
+                        is_mixed = len(set(rewards)) > 1
+                        if is_mixed or not cfg.skip_zero_variance:
+                            break
+                        skipped_groups += 1
+                        step_skipped += 1
+                        consecutive_skips += 1
+                        if consecutive_skips >= cfg.max_skip_groups:
+                            aborted_reason = "no_mixed_groups"
+                            break
+
+                    if aborted_reason is not None:
+                        break
+
+                    if is_mixed:
+                        mixed_groups += 1
+                    step_rewards.extend(rewards)
+                    step_group_rewards.append(rewards)
+                    advantages = normalized_advantages(torch.tensor(rewards, device=run.device))
+                    response_ids = [s.token_ids for s in samples]
+
+                    # MPS BF16 在 no_grad 与 enable_grad 下可能分派不同内核；
+                    # 参考策略保持 enable_grad + detach，确保与当前策略算子路径严格一致。
+                    if cfg.kl_beta > 0:
+                        with (
+                            monitor.phase("reference", metrics, step=step + 1),
+                            torch.enable_grad(),
+                        ):
+                            model.eval()
+                            with model.adapters_as(reference_device):
+                                ref = [
+                                    t.detach()
+                                    for t in response_log_probs_batch(
+                                        model, prompt, response_ids, cfg.temperature
+                                    )
+                                ]
+                    else:
+                        ref = None
+
+                    model.train()
+                    with monitor.phase("policy_forward_backward", metrics, step=step + 1):
+                        currents = response_log_probs_batch(
+                            model, prompt, response_ids, cfg.temperature
                         )
-                        samples.append(sample)
-                with monitor.phase("verification", metrics, step=step + 1):
-                    for candidate, sample in enumerate(samples):
-                        text = answer_text(tokenizer, sample.token_ids)
-                        # reward 就是 0/1：程序化验证器判对为 1，判错为 0。
-                        # 不要把失败分类当成部分分，否则模型会学“接近正确”的中间形态
-                        verdict = verify(task, text)
-                        rewards.append(float(verdict.correct))
-                        run.log(
-                            "responses",
-                            {
-                                "step": step + 1,
-                                "task_id": task["task_id"],
-                                "candidate": candidate,
-                                "prompt": task["prompt"],
-                                "output": text,
-                                "tokens": len(sample.token_ids),
-                                "finish_reason": sample.finish_reason,
-                                **verdict.to_dict(),
-                            },
+                        # 单步 on-policy 更新前权重未变，old 与 current 分布恒等：
+                        # 直接复用 current.detach() 免去每组一次冗余全量前向
+                        old = [c.detach() for c in currents]
+                        gaps = torch.cat([(o - s.log_probs).abs() for o, s in zip(old, samples)])
+                        if gaps.max().item() > cfg.max_logprob_gap:
+                            run.log(
+                                "metrics",
+                                {
+                                    "step": step + 1,
+                                    "event": "logprob_gap_rejected",
+                                    "gap_max": gaps.max().item(),
+                                },
+                            )
+                            raise FloatingPointError(
+                                "Rollout/scoring logprob gap exceeds the protocol limit; "
+                                "use FP32 or investigate precision/cache paths before training"
+                            )
+                        anchors = ref if ref is not None else [o.clone() for o in old]
+                        group_loss, details = grpo_group_loss(
+                            currents,
+                            old,
+                            anchors,
+                            advantages,
+                            cfg.kl_beta,
+                            cfg.clip_eps,
+                            loss_norm=cfg.loss_norm,
+                            max_new_tokens=cfg.max_new_tokens,
                         )
-                advantages = normalized_advantages(torch.tensor(rewards, device=run.device))
-                # MPS BF16 may dispatch different kernels with autograd disabled. Use the
-                # same grad-enabled forward as the live policy, then immediately detach.
-                # old 是“采样时那一刻”的策略：它必须与本步更新用的前向路径完全一致，
-                # 否则 ratio 一开始就不是 1，后续裁剪失去意义
-                with monitor.phase("old_reference", metrics, step=step + 1), torch.enable_grad():
-                    model.eval()
-                    old = [
-                        response_log_probs(model, prompt, s.token_ids, cfg.temperature).detach()
-                        for s in samples
-                    ]
-                    # 采样时记下的 logprob vs 重算的 logprob：两者应逐位接近。
-                    # 差值超限说明 cache 路径或精度有问题，训练停止而不是带着偏差继续
-                    gaps = torch.cat([(o - s.log_probs).abs() for o, s in zip(old, samples)])
-                    if gaps.max().item() > cfg.max_logprob_gap:
-                        run.log(
-                            "metrics",
-                            {
-                                "step": step + 1,
-                                "event": "logprob_gap_rejected",
-                                "gap_max": gaps.max().item(),
-                            },
-                        )
-                        raise FloatingPointError(
-                            "Rollout/scoring logprob gap exceeds the protocol limit; "
-                            "use FP32 or investigate precision/cache paths before training"
-                        )
-                    with model.adapters_as(reference):
-                        # 参考策略的 logprob 在“训练开始时的 A/B”下计算；
-                        # 上下文管理器退出后自动恢复当前权重
-                        ref = [
-                            response_log_probs(model, prompt, s.token_ids, cfg.temperature).detach()
-                            for s in samples
-                        ]
-                details, total_loss = [], 0.0
-                model.train()
-                with monitor.phase("policy_forward_backward", metrics, step=step + 1):
-                    for sample, previous, anchor, advantage in zip(samples, old, ref, advantages):
-                        current = response_log_probs(
-                            model, prompt, sample.token_ids, cfg.temperature
-                        )
-                        # 更新前必须校验 ratio 为 1：current 与 old 若不一致，
-                        # 说明两次前向的条件（精度/缓存路径）不同，训练无效
-                        if (current.detach() - previous).abs().max().item() > 1e-4:
-                            raise FloatingPointError("Initial current/old policy ratio is not one")
-                        loss, detail = grpo_loss(
-                            current, previous, anchor, advantage, cfg.kl_beta, cfg.clip_eps
-                        )
-                        (loss / cfg.group_size).backward()
-                        total_loss += loss.detach().item() / cfg.group_size
-                        details.append(detail)
+                        scaled_loss = group_loss / cfg.accumulation
+                        scaled_loss.backward()
+                        total_loss += scaled_loss.detach().item()
+                        step_details.extend(details)
+                        step_gaps.append(gaps)
+
+                if aborted_reason is not None:
+                    # 半步累积不是合法的检查点边界：清空未提交梯度并回退游标与随机源
+                    optimizer.zero_grad(set_to_none=True)
+                    cursor = step_start_cursor
+                    skipped_groups = step_start_skipped
+                    restore_rng(step_start_rng, run.device)
+                    reason = aborted_reason
+                    log.warning("stopping at step %d: %s", step, reason)
+                    monitor.event("stop", reason=reason, step=step)
+                    break
+
+                all_gaps = torch.cat(step_gaps)
                 metrics.update(
                     loss=total_loss,
-                    reward_mean=statistics.mean(rewards),
-                    rewards=rewards,
-                    mixed_reward_group=len(set(rewards)) > 1,
-                    generated_tokens=sum(len(s.token_ids) for s in samples),
-                    cached_full_logprob_gap_mean=gaps.mean().item(),
-                    cached_full_logprob_gap_max=gaps.max().item(),
-                    kl=statistics.mean(d["kl"] for d in details),
-                    ratio_min=min(d["ratio_min"] for d in details),
-                    ratio_max=max(d["ratio_max"] for d in details),
-                    clip_fraction=statistics.mean(d["clip_fraction"] for d in details),
+                    reward_mean=statistics.mean(step_rewards),
+                    rewards=step_group_rewards[0] if cfg.accumulation == 1 else step_group_rewards,
+                    mixed_reward_group=mixed_groups > 0,
+                    mixed_groups=mixed_groups,
+                    skipped_homogeneous_groups=step_skipped,
+                    generated_tokens=generated_tokens,
+                    cached_full_logprob_gap_mean=all_gaps.mean().item(),
+                    cached_full_logprob_gap_max=all_gaps.max().item(),
+                    kl=statistics.mean(d["kl"] for d in step_details),
+                    ratio_min=min(d["ratio_min"] for d in step_details),
+                    ratio_max=max(d["ratio_max"] for d in step_details),
+                    clip_fraction=statistics.mean(d["clip_fraction"] for d in step_details),
                 )
-                cursor += 1
             finite = torch.stack(
                 [torch.isfinite(p.grad).all() for p in params if p.grad is not None]
             )
@@ -370,17 +517,27 @@ def train(
                 optimizer.step()
             step += 1
             seconds = time.monotonic() - started
-            step_times.append(seconds)
+            work_tokens = max(
+                1,
+                metrics.get("input_tokens") or metrics.get("generated_tokens") or 1,
+            )
+            unit_seconds = seconds / work_tokens
+            unit_times.append(unit_seconds)
+            memory = monitor.snapshot()
+            step_pageout_bytes = max(0, memory["swap_out_bytes"] - last_swap_out)
+            last_swap_out = memory["swap_out_bytes"]
             metrics.update(
                 step=step,
                 cursor=cursor,
                 grad_norm=float(grad_norm),
                 learning_rate=cfg.learning_rate,
                 update_seconds=seconds,
+                seconds_per_token=unit_seconds,
+                step_pageout_bytes=step_pageout_bytes,
                 elapsed_seconds=elapsed_prior + time.monotonic() - start_time,
             )
             run.log("metrics", metrics)
-            print(json.dumps(metrics), flush=True)
+            print(json.dumps(metrics, ensure_ascii=False, allow_nan=False), flush=True)
             reward = f" reward={metrics['reward_mean']:.3f}" if "reward_mean" in metrics else ""
             log.debug(
                 "step %d/%d loss=%.4f grad_norm=%.3f update=%s%s",
@@ -395,9 +552,12 @@ def train(
                 save("latest")
             if step % cfg.eval_every == 0:
                 dev_eval()
-            memory = monitor.snapshot()
+                memory = monitor.snapshot()
+                last_swap_out = memory["swap_out_bytes"]
             # 软限额取“配置上限”与“设备预算的 90%”中更小的那个，
-            # 提前停比被系统强杀好，至少能把 latest/final 写下来
+            # 提前停比被系统强杀好，至少能把 latest/final 写下来；
+            # 变长序列会让 MPS 缓存池保留大量空闲块，接近高水位时先 empty_cache 再复测，
+            # 回收后仍超限才是真正的活跃显存越界
             memory_field, capacity_field = (
                 ("cuda_reserved_bytes", "cuda_total_bytes")
                 if run.device == "cuda"
@@ -407,6 +567,17 @@ def train(
                 cfg.memory_soft_limit_gib * 2**30,
                 memory.get(capacity_field, float("inf")) * 0.9,
             )
+            if run.device == "mps" and memory.get("mps_driver_bytes", 0) > limit * 0.85:
+                before_driver = memory.get("mps_driver_bytes", 0)
+                empty_cache(run.device)
+                memory = monitor.snapshot()
+                last_swap_out = memory["swap_out_bytes"]
+                monitor.event(
+                    "mps_cache_trimmed",
+                    step=step,
+                    before_bytes=before_driver,
+                    after_bytes=memory.get("mps_driver_bytes", 0),
+                )
             used = memory.get(memory_field, 0)
             if used > limit:
                 reason = "memory_budget"
@@ -419,21 +590,25 @@ def train(
                 )
                 monitor.event("stop", reason=reason, step=step)
                 break
-            # 换页降速：本次 step 耗时超过近 6 步中位数的 2 倍，且系统正在换页。
-            # 这是“内存不够但还没爆”的信号，继续跑下去每一步都在变慢且不稳定
+            # 换页降速判据：按单 token 归一化耗时比较（排除动态跳过同质组或长回答的工作量波动），
+            # 且要求本步新增至少 64 MiB swap-out（排除历史累计噪音），连续两步触发才停机。
             if (
-                len(step_times) >= 6
-                and memory["pageout_growth_bytes"] > 0
-                and seconds > 2 * statistics.median(step_times[-6:-1])
+                len(unit_times) >= 6
+                and step_pageout_bytes >= 64 * 2**20
+                and unit_seconds > 2 * statistics.median(unit_times[-6:-1])
             ):
+                paging_strikes += 1
+            else:
+                paging_strikes = 0
+            if paging_strikes >= 2:
                 reason = "paging_slowdown"
                 log.warning(
-                    "stopping after step %d: update took %s against a %s median while pageout "
-                    "grew %d bytes",
+                    "stopping after step %d: per-token cost %.4fs exceeded 2x %.4fs median "
+                    "for 2 steps while step pageout grew %.1f MiB",
                     step,
-                    duration(seconds),
-                    duration(statistics.median(step_times[-6:-1])),
-                    memory["pageout_growth_bytes"],
+                    unit_seconds,
+                    statistics.median(unit_times[-6:-1]),
+                    step_pageout_bytes / 2**20,
                 )
                 monitor.event("stop", reason=reason, step=step)
                 break
@@ -464,6 +639,7 @@ def train(
         # 只临时换权重跑评测（with 退块自动恢复），不去回滚 optimizer 与 RNG：
         # 选模是“看哪个权重更好”，不是“把训练退回那一步”
         selected = torch.load(candidate, map_location="cpu", weights_only=True)
+        empty_cache(run.device)
         with model.adapters_as(selected["adapter"]), monitor.phase("full_dev", {}, step=step):
             full_dev = evaluate(
                 model, tokenizer, dev_tasks, cfg, run.path / "eval" / "dev-full", deadline
@@ -492,8 +668,10 @@ def train(
         "stop_reason": reason,
         "updates": step,
         "cursor": cursor,
+        "skipped_homogeneous_groups": skipped_groups,
+        "deduplicated_train_rows": deduplicated_rows,
         "training_examples_available": len(encoded),
-        "filtered_examples": len(train_tasks) - len(encoded),
+        "filtered_examples": len(source_tasks) - len(encoded),
         "distinct_examples_seen_upper_bound": min(cursor, len(encoded)),
         "best_dev_quick": best if best >= 0 else None,
         "candidate_checkpoint": str(candidate) if candidate.exists() else None,

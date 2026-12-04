@@ -11,7 +11,7 @@ from pathlib import Path
 import torch
 
 from .data import write_json
-from .generation import encode_prompt, generate
+from .generation import encode_prompt, generate, generate_batch
 from .logging import get_logger
 from .model import ModelConfig, Qwen3, load_model
 from .runtime import memory_snapshot, seed_all
@@ -154,7 +154,7 @@ def parity(model_path: Path, reference_path: Path, output: Path, device: str) ->
 
 
 def benchmark(model, tokenizer, tasks, cfg, run, monitor) -> dict:
-    """固定工作量的吞吐测试：三档对比 eager 无 cache / eager 有 cache / sdpa 有 cache。
+    """固定工作量的吞吐测试：对比 eager 无 cache / eager 有 cache / sdpa 单路 / sdpa 共享前缀 4 路。
 
     - 固定 max_new_tokens 并忽略 EOS：这是系统测试而非质量测试，
       每次生成长度相同，tokens/s 才有可比性
@@ -167,24 +167,41 @@ def benchmark(model, tokenizer, tasks, cfg, run, monitor) -> dict:
     rows = []
     original = model.attention_impl
     deadline = time.monotonic() + cfg.max_seconds
-    for attention, use_cache in [("eager", False), ("eager", True), ("sdpa", True)]:
+    configs = [
+        ("eager", False, 1),
+        ("eager", True, 1),
+        ("sdpa", True, 1),
+        ("sdpa", True, 4),
+    ]
+    for attention, use_cache, batch_size in configs:
         model.attention_impl = attention
-        generate(model, prompt, 2, 0, None, use_cache)
+        if batch_size == 1:
+            generate(model, prompt, 2, 0, None, use_cache)
+        else:
+            generate_batch(model, prompt, batch_size, 2, 0, None, use_cache)
         for repeat in range(3):
             if time.monotonic() >= deadline:
                 break
             metrics = {}
             # Ignore EOS for fixed work. This is a systems benchmark, not a quality score.
-            with monitor.phase("generate", metrics):
-                sample = generate(model, prompt, cfg.max_new_tokens, 0, None, use_cache)
+            with monitor.phase("generate", metrics, batch_size=batch_size):
+                if batch_size == 1:
+                    samples = [generate(model, prompt, cfg.max_new_tokens, 0, None, use_cache)]
+                else:
+                    samples = generate_batch(
+                        model, prompt, batch_size, cfg.max_new_tokens, 0, None, use_cache
+                    )
+            sample = samples[0]
+            total_generated = sum(len(s.token_ids) for s in samples)
             intervals = [b - a for a, b in zip(sample.token_seconds, sample.token_seconds[1:])]
             row = {
                 "attention": attention,
                 "use_cache": use_cache,
+                "batch_size": batch_size,
                 "repeat": repeat,
                 "prompt_tokens": len(prompt),
-                "generated_tokens": len(sample.token_ids),
-                "output_tokens_per_second": len(sample.token_ids) / metrics["generate_seconds"],
+                "generated_tokens": total_generated,
+                "output_tokens_per_second": total_generated / metrics["generate_seconds"],
                 "ttft_seconds": sample.token_seconds[0],
                 "itl_median_seconds": statistics.median(intervals) if intervals else None,
                 "token_ids": sample.token_ids,
@@ -194,9 +211,10 @@ def benchmark(model, tokenizer, tasks, cfg, run, monitor) -> dict:
             rows.append(row)
             run.log("metrics", row)
             log.info(
-                "%s cache=%s repeat=%d %.1f tokens/s ttft=%.3fs",
+                "%s cache=%s batch=%d repeat=%d %.1f tokens/s ttft=%.3fs",
                 attention,
                 use_cache,
+                batch_size,
                 repeat,
                 row["output_tokens_per_second"],
                 row["ttft_seconds"],

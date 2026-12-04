@@ -34,6 +34,13 @@ def parser() -> argparse.ArgumentParser:
     data.add_argument("--difficulty", choices=["L1", "L2", "L3", "L4"], default="L2")
     for name, default in [("train", 1000), ("dev", 200), ("test", 400), ("ood", 200)]:
         data.add_argument(f"--{name}", type=int, default=default)
+    # 课程化：在 train 里按比例插入更小的 maze（3x3 只有 51 种可解布局）
+    data.add_argument("--extra-maze-size", type=int, default=0)
+    data.add_argument("--extra-count", type=int, default=0)
+    data.add_argument("--extra-every", type=int, default=4)
+    # 一题多解：给同一道 maze 补齐其他长度的合法解，逗号分隔目标长度
+    data.add_argument("--multi-answer-lengths", default="")
+    data.add_argument("--multi-answer-per-length", type=int, default=1)
     fetch = commands.add_parser("fetch", help="Download original Qwen3 weights/tokenizer")
     fetch.add_argument("--repo", default="Qwen/Qwen3-0.6B")
     fetch.add_argument("--revision", default="main")
@@ -50,13 +57,26 @@ def parser() -> argparse.ArgumentParser:
         "split",
         "adapter",
         "resume",
+        "loss-norm",
     ]:
         run.add_argument(f"--{name}")
     run.add_argument("--device", choices=devices)
-    for name in ["steps", "limit", "seed", "samples", "max-new-tokens"]:
+    for name in [
+        "steps",
+        "limit",
+        "seed",
+        "samples",
+        "max-new-tokens",
+        "accumulation",
+        "group-size",
+        "max-skip-groups",
+    ]:
         run.add_argument(f"--{name}", type=int)
     run.add_argument("--max-seconds", type=float)
     run.add_argument("--temperature", type=float)
+    run.add_argument("--learning-rate", type=float)
+    run.add_argument("--kl-beta", type=float)
+    run.add_argument("--skip-zero-variance", action=argparse.BooleanOptionalAction, default=None)
     smoke = commands.add_parser("smoke", help="Offline tiny-model SFT + GRPO + checkpoint smoke")
     smoke.add_argument("--device", choices=devices, default="auto")
     smoke.add_argument("--output", type=Path)
@@ -188,12 +208,29 @@ def main(argv=None) -> int:
     if args.command == "data":
         from .data import generate_dataset
 
+        if bool(args.extra_maze_size) != bool(args.extra_count):
+            raise ValueError("--extra-maze-size and --extra-count must be specified together")
+        extra = (
+            {
+                "size": args.extra_maze_size,
+                "count": args.extra_count,
+                "every": args.extra_every,
+            }
+            if args.extra_maze_size or args.extra_count
+            else None
+        )
+        lengths = [int(value) for value in args.multi_answer_lengths.split(",") if value.strip()]
+        multi = (
+            {"lengths": lengths, "per_length": args.multi_answer_per_length} if lengths else None
+        )
         result = generate_dataset(
             args.output,
             args.task,
             args.seed,
             {name: getattr(args, name) for name in ["train", "dev", "test", "ood"]},
             args.difficulty,
+            extra_train=extra,
+            multi_answer=multi,
         )
     elif args.command == "fetch":
         from huggingface_hub import HfApi, snapshot_download

@@ -1,0 +1,14 @@
+stage: eval
+task: maze
+model: .local/models/qwen3-0.6b
+data: .local/data/maze-multisol-v1
+device: auto
+dtype: float32
+# Same budget and dev questions as maze-1024, so candidate runs stay comparable.
+max_length: 1280
+max_new_tokens: 1024
+temperature: 0.7
+samples: 4
+max_seconds: 21600
+hypothesis: Supervising detours of length 8 and 10 breaks the mapping from a 4x4 grid to a six-character answer.
+change: Score the unchanged dev split after training on multi-answer data.

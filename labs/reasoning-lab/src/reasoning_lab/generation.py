@@ -93,7 +93,8 @@ def generate(
         started = time.perf_counter()
         reason = "max_tokens"
         for _ in range(max_new_tokens):
-            # 有 cache 时：第 0 步送 prompt 全部，第 1 步起只送 1 个 token
+            # 有 cache 时：第 0 步送 prompt 全部，第 1 步起只送 1 个 token；
+            # 推理只需最后一个位置的 logits，logits_to_keep=1 省掉整段 prompt 的大词表投影
             inputs = ids if use_cache else history
             logits, cache = model(
                 inputs, past_key_values=cache, use_cache=use_cache, logits_to_keep=1
@@ -121,17 +122,157 @@ def generate(
         model.train(was_training)
 
 
+@torch.no_grad()
+def generate_batch(
+    model,
+    prompt: list[int],
+    count: int,
+    max_new_tokens: int,
+    temperature: float,
+    eos_id: int | None,
+    use_cache: bool = True,
+    seeds: list[int] | None = None,
+) -> list[Sample]:
+    """同题多候选共享 Prefill + 活跃集 Batch Decode。
+
+    评测（samples=4）与 GRPO（group_size=4）对同一道题的 prompt 完全一致：
+    1. 先以 batch=1 跑一次 prompt prefill（logits_to_keep=1），避免重复算 K/V；
+    2. 首 token 采样后，把 KV cache 沿 batch 维广播给未结束的候选并行 decode；
+    3. 某个候选提前采到 EOS 时立即缩紧活跃 batch，剩余候选不陪跑空转；
+    4. 传入 seeds 时为每个候选绑定独立 torch.Generator，保证与单条固定 seed 等价。
+    """
+    if not prompt or count < 1 or max_new_tokens < 1 or temperature < 0:
+        raise ValueError("Invalid generation arguments")
+    if seeds is not None and len(seeds) != count:
+        raise ValueError("seeds length must equal count")
+    if not use_cache:
+        from .runtime import seed_all
+
+        results = []
+        for idx in range(count):
+            if seeds is not None:
+                seed_all(seeds[idx])
+            results.append(generate(model, prompt, max_new_tokens, temperature, eos_id, False))
+        return results
+    if count == 1 and seeds is None:
+        return [generate(model, prompt, max_new_tokens, temperature, eos_id, True)]
+
+    was_training = model.training
+    model.eval()
+    try:
+        device = next(model.parameters()).device
+        gen_device = device.type if device.type in {"cpu", "mps", "cuda"} else "cpu"
+        generators = (
+            [torch.Generator(device=gen_device).manual_seed(int(s)) for s in seeds]
+            if seeds is not None
+            else None
+        )
+        responses: list[list[int]] = [[] for _ in range(count)]
+        log_probs: list[list[torch.Tensor]] = [[] for _ in range(count)]
+        times: list[list[float]] = [[] for _ in range(count)]
+        reasons = ["max_tokens"] * count
+
+        started = time.perf_counter()
+        prompt_ids = torch.tensor([prompt], device=device, dtype=torch.long)
+        logits, single_cache = model(prompt_ids, use_cache=True, logits_to_keep=1)
+        scores = logits[0, -1].float()
+        distribution = (scores / (temperature or 1.0)).log_softmax(-1)
+        if temperature == 0:
+            first_tokens = [int(scores.argmax().item())] * count
+        elif generators is not None:
+            probs = distribution.exp()
+            first_tokens = [
+                int(torch.multinomial(probs, 1, generator=gen).item()) for gen in generators
+            ]
+        else:
+            probs = distribution.exp()
+            first_tokens = [int(torch.multinomial(probs, 1).item()) for _ in range(count)]
+
+        first_elapsed = time.perf_counter() - started
+        active: list[int] = []
+        for idx, token_id in enumerate(first_tokens):
+            responses[idx].append(token_id)
+            log_probs[idx].append(distribution[token_id])
+            times[idx].append(first_elapsed)
+            if token_id == eos_id:
+                reasons[idx] = "eos"
+            else:
+                active.append(idx)
+
+        if active and max_new_tokens > 1:
+            batch_size = len(active)
+            cache = [
+                (
+                    k.expand(batch_size, -1, -1, -1).contiguous(),
+                    v.expand(batch_size, -1, -1, -1).contiguous(),
+                )
+                for k, v in single_cache
+            ]
+            del single_cache
+            ids = torch.tensor(
+                [[responses[idx][-1]] for idx in active], device=device, dtype=torch.long
+            )
+            for step in range(1, max_new_tokens):
+                if not active:
+                    break
+                logits, cache = model(ids, past_key_values=cache, use_cache=True, logits_to_keep=1)
+                step_scores = logits[:, -1].float()
+                step_dist = (step_scores / (temperature or 1.0)).log_softmax(-1)
+                if temperature == 0:
+                    next_tokens = [int(v) for v in step_scores.argmax(-1).tolist()]
+                elif generators is not None:
+                    probs = step_dist.exp()
+                    next_tokens = [
+                        int(torch.multinomial(probs[pos], 1, generator=generators[cand]).item())
+                        for pos, cand in enumerate(active)
+                    ]
+                else:
+                    next_tokens = [
+                        int(v) for v in torch.multinomial(step_dist.exp(), 1).squeeze(-1).tolist()
+                    ]
+                elapsed = time.perf_counter() - started
+                keep_positions: list[int] = []
+                next_active: list[int] = []
+                next_ids: list[list[int]] = []
+                for pos, (cand, token_id) in enumerate(zip(active, next_tokens)):
+                    responses[cand].append(token_id)
+                    log_probs[cand].append(step_dist[pos, token_id])
+                    times[cand].append(elapsed)
+                    if token_id == eos_id:
+                        reasons[cand] = "eos"
+                    else:
+                        keep_positions.append(pos)
+                        next_active.append(cand)
+                        next_ids.append([token_id])
+                if not next_active or step == max_new_tokens - 1:
+                    break
+                if len(keep_positions) != len(active):
+                    select = torch.tensor(keep_positions, device=device, dtype=torch.long)
+                    cache = [
+                        (k.index_select(0, select), v.index_select(0, select)) for k, v in cache
+                    ]
+                active = next_active
+                ids = torch.tensor(next_ids, device=device, dtype=torch.long)
+
+        return [
+            Sample(responses[i], torch.stack(log_probs[i]).detach(), reasons[i], times[i])
+            for i in range(count)
+        ]
+    finally:
+        model.train(was_training)
+
+
 def response_log_probs(
     model, prompt: list[int], response: list[int], temperature: float
 ) -> torch.Tensor:
     """用 teacher forcing 一次前向，算出整段 response 在当前策略下的 logprob。
 
     这里允许模型“看到答案”：不是生成，而是**重新打分**。拼接 prompt+response 后
-    一次前向拿到每个位置的 logits，再取出“实际下一个 token”对应的那一项。
+    一次前向，用 logits_to_keep=len(response) 只投影回答段的词表分数。
 
     对齐关系（最容易写错的地方）：
         位置 i 的输出 logits 预测的是 ids[i+1]
-        所以 logits 从 len(prompt)-1 开始，与 ids 从 len(prompt) 开始逐项对应
+        所以末尾 len(response) 个位置恰与 ids[len(prompt):] 逐项对应
 
     除以 temperature 是为了与采样时的分布口径一致；不一致的话重要性比值不等于 1。
     返回的每项都带计算图，GRPO 要靠它回传梯度。
@@ -146,11 +287,40 @@ def response_log_probs(
     return scores.log_softmax(-1).gather(-1, targets[:, None]).squeeze(-1)
 
 
+def response_log_probs_batch(
+    model, prompt: list[int], responses: list[list[int]], temperature: float
+) -> list[torch.Tensor]:
+    """同题多条候选回答的一次性批量打分。
+
+    因因果注意力（is_causal=True）天然屏蔽右侧未来位置，直接对回答末尾做右填充：
+    无需构造 padding mask，也不会偏移有效 token 的 RoPE 位置，还能复用
+    logits_to_keep=max_response_len 跳过整段 prompt 的 lm_head 投影。
+    """
+    if not responses or any(not r for r in responses) or temperature <= 0:
+        raise ValueError("Policy scoring requires non-empty responses and positive temperature")
+    if len(responses) == 1:
+        return [response_log_probs(model, prompt, responses[0], temperature)]
+    device = next(model.parameters()).device
+    max_resp = max(len(r) for r in responses)
+    padded = [prompt + r + [0] * (max_resp - len(r)) for r in responses]
+    ids = torch.tensor(padded, device=device, dtype=torch.long)
+    logits, _ = model(ids[:, :-1], logits_to_keep=max_resp)
+    results = []
+    prompt_len = len(prompt)
+    for idx, response in enumerate(responses):
+        resp_len = len(response)
+        scores = logits[idx, :resp_len].float() / temperature
+        targets = ids[idx, prompt_len : prompt_len + resp_len]
+        results.append(scores.log_softmax(-1).gather(-1, targets[:, None]).squeeze(-1))
+    return results
+
+
 def sft_loss_sum(model, prompt: list[int], response: list[int]) -> tuple[torch.Tensor, int]:
     """Shift once and supervise answer/EOS tokens only; return sum for accumulation.
 
     监督信号只盖住 answer：prompt 位置的 logits 不产生 loss，否则模型会去学“复述题目”，
-    而那不是我们想强化的能力。
+    而那不是我们想强化的能力。logits_to_keep=len(response) 在进入 norm 与 lm_head 前切片，
+    避免为整段 prompt 物化 151936 维的大词表张量。
 
     返回的是 token 级**求和**而不是平均：调用方把多个样本的 sum 加总后再除以总 target
     token 数，这样长答案与短答案在同一批里按 token 加权，而不是每个样本等权。

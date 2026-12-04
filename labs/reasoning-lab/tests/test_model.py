@@ -5,7 +5,13 @@ import torch
 from safetensors.torch import save_file
 
 from reasoning_lab.experiments import numerical_checks, tiny_model
-from reasoning_lab.generation import generate, response_log_probs, sft_loss_sum
+from reasoning_lab.generation import (
+    generate,
+    generate_batch,
+    response_log_probs,
+    response_log_probs_batch,
+    sft_loss_sum,
+)
 from reasoning_lab.model import load_model
 
 
@@ -163,3 +169,47 @@ def test_hf_tiny_parity():
         ).logits
         actual = model(ids, attention_mask=mask)[0]
     torch.testing.assert_close(actual[mask.bool()], expected[mask.bool()], atol=1e-5, rtol=1e-5)
+
+
+def test_logits_to_keep_and_shared_prefix_batch_equivalence():
+    from reasoning_lab.runtime import seed_all
+
+    model = tiny_model().eval()
+    ids = torch.tensor([[8, 9, 10, 11, 12]])
+    full, _ = model(ids)
+    kept, _ = model(ids, logits_to_keep=2)
+    torch.testing.assert_close(kept, full[:, -2:, :], atol=1e-5, rtol=1e-5)
+    with pytest.raises(ValueError, match="logits_to_keep"):
+        model(ids, logits_to_keep=0)
+    with pytest.raises(ValueError, match="logits_to_keep"):
+        model(ids, logits_to_keep=6)
+
+    prompt = [7, 8, 9, 10]
+    seeds = [101, 202, 303, 404]
+    singles = []
+    for seed in seeds:
+        seed_all(seed)
+        singles.append(generate(model, prompt, 6, 0.7, eos_id=15))
+    batched = generate_batch(model, prompt, 4, 6, 0.7, eos_id=15, seeds=seeds)
+    for single, batch_item in zip(singles, batched):
+        assert single.token_ids == batch_item.token_ids
+        assert single.finish_reason == batch_item.finish_reason
+        torch.testing.assert_close(single.log_probs, batch_item.log_probs, atol=1e-5, rtol=1e-5)
+
+    # Active-set compaction when one candidate hits EOS early on step 1/2
+    early_eos = singles[0].token_ids[0]
+    mixed = generate_batch(model, prompt, 4, 6, 0.7, eos_id=early_eos, seeds=seeds)
+    assert mixed[0].finish_reason == "eos" and mixed[0].token_ids == [early_eos]
+    for idx, seed in enumerate(seeds):
+        seed_all(seed)
+        expected = generate(model, prompt, 6, 0.7, eos_id=early_eos)
+        assert mixed[idx].token_ids == expected.token_ids
+        torch.testing.assert_close(mixed[idx].log_probs, expected.log_probs, atol=1e-5, rtol=1e-5)
+
+    # Batched response_log_probs with variable lengths matches single scoring + gradients
+    model.train()
+    responses = [[11, 2], [12, 13, 14, 2], [15, 16, 2]]
+    individual = [response_log_probs(model, prompt, r, 0.7) for r in responses]
+    grouped = response_log_probs_batch(model, prompt, responses, 0.7)
+    for a, b in zip(individual, grouped):
+        torch.testing.assert_close(a, b, atol=1e-5, rtol=1e-5)

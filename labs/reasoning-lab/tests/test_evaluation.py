@@ -64,3 +64,25 @@ def test_monitor_trace_and_report_escapes_model_output(tmp_path):
     write_jsonl(tmp_path / "responses.jsonl", [{"output": "<script>alert(1)</script>"}])
     result = render(tmp_path).read_text()
     assert "<script>alert(1)</script>" not in result and "&lt;script&gt;" in result
+
+
+def test_yaml_betas_coercion_save_every_exclusion_and_clean_configs(tmp_path):
+    from pathlib import Path
+
+    from reasoning_lab.runs import protocol_identity
+
+    cfg_file = tmp_path / "custom.yaml"
+    cfg_file.write_text("stage: sft\nbetas: [0.9, 0.999]\nsave_every: 10\n")
+    loaded = Config.load(cfg_file)
+    default_sft = replace(Config(), stage="sft", save_every=50).validate()
+    assert loaded.betas == (0.9, 0.999) and isinstance(loaded.betas, tuple)
+    assert protocol_identity(loaded, {"hash": "m"}, {"d": 1}) == protocol_identity(
+        default_sft, {"hash": "m"}, {"d": 1}
+    )
+
+    configs_dir = Path(__file__).resolve().parents[1] / "configs"
+    yaml_files = sorted(configs_dir.glob("*.yaml"))
+    assert yaml_files
+    for yaml_path in yaml_files:
+        cfg = Config.load(yaml_path)
+        assert cfg.adapter is None and cfg.resume is None, f"Hardcoded checkpoint in {yaml_path}"

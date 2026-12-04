@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import random
+import sys
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -79,6 +80,7 @@ def protocol_identity(cfg, model_id: dict, data_manifest: dict) -> dict:
         "output",
         "steps",
         "max_seconds",
+        "save_every",
         "limit",
         "resume",
         "adapter",
@@ -145,6 +147,7 @@ def save_checkpoint(
     elapsed: float,
     reference: dict | None,
     best: float,
+    skipped_groups: int = 0,
 ) -> None:
     """一次检查点的完整内容：走到哪、权重是什么、随机数在哪。
 
@@ -167,6 +170,7 @@ def save_checkpoint(
         "elapsed_seconds": elapsed,
         "reference": reference,
         "best_dev": best,
+        "skipped_groups": skipped_groups,
         "architecture": asdict(model.config),
         "rank": model.rank,
         "alpha": model.alpha,
@@ -254,7 +258,8 @@ class Run:
             f"Budget: {cfg.steps} updates / {cfg.max_seconds} seconds.\n\n"
             "Decision: pending. Use dev evidence; reserve test/OOD for frozen-stage audits.\n"
         )
-        print(f"Run: {self.path.resolve()}", flush=True)
+        # stdout 是严格 JSON 数据通道（供 `| jq` 解析），人类可读的目录提示走 stderr
+        print(f"Run: {self.path.resolve()}", file=sys.stderr, flush=True)
 
     def announce(self) -> None:
         """在日志文件已存在后写入身份信息，让 run.log 第一屏就是 provenance。"""

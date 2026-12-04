@@ -47,6 +47,7 @@ def render(run: Path) -> Path:
         return json.loads(path.read_text()) if path.exists() else {}
 
     cfg, summary, status = read("config.json"), read("summary.json"), read("status.json")
+    bench = read("benchmark.json")
     metrics = read_jsonl(run / "metrics.jsonl") if (run / "metrics.jsonl").exists() else []
     system = read_jsonl(run / "system.jsonl") if (run / "system.jsonl").exists() else []
     sections = [
@@ -81,6 +82,24 @@ def render(run: Path) -> Path:
                 f"<pre>{html.escape(row.get('prompt', ''))}</pre>"
                 f"<pre>{html.escape(row.get('output', ''))}</pre></details>"
             )
+    bench_html = ""
+    if bench.get("runs"):
+        rows_html = "".join(
+            f"<tr><td>{html.escape(str(r.get('attention')))}</td>"
+            f"<td>{html.escape(str(r.get('use_cache')))}</td>"
+            f"<td>{r.get('batch_size', 1)}</td>"
+            f"<td>{r.get('repeat')}</td>"
+            f"<td>{r.get('output_tokens_per_second', 0.0):.2f}</td>"
+            f"<td>{r.get('ttft_seconds', 0.0):.4f}</td>"
+            f"<td>{(r.get('itl_median_seconds') or 0.0):.4f}</td></tr>"
+            for r in bench["runs"]
+        )
+        bench_html = (
+            "<section><h2>Benchmark throughput</h2><table><thead>"
+            "<tr><th>Attention</th><th>Cache</th><th>Batch</th><th>Repeat</th>"
+            "<th>Tokens/s</th><th>TTFT (s)</th><th>Median ITL (s)</th></tr>"
+            f"</thead><tbody>{rows_html}</tbody></table></section>"
+        )
     body = "".join(sections)
     text = f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <title>Reasoning Lab experiment</title><style>
@@ -88,12 +107,14 @@ body{{font:16px system-ui;max-width:1100px;margin:40px auto;padding:0 24px;color
 .charts{{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}}
 section,details{{border:1px solid #d5e0e4;border-radius:12px;padding:16px;margin:8px 0}}
 svg{{width:100%}}pre{{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}}
+table{{width:100%;border-collapse:collapse;font-size:14px}}
+th,td{{padding:6px 8px;border-bottom:1px solid #e4ecef;text-align:left}}
 summary{{cursor:pointer}}h2{{font-size:18px}}
 </style><h1>Reasoning Lab · {html.escape(cfg.get("stage", "run"))}</h1>
 <p>Sampled memory and synchronized stage wall time.</p>
 <details open><summary>Status and results</summary>
 <pre>{html.escape(json.dumps({"status": status, "summary": summary}, indent=2))}</pre></details>
-<div class="charts">{body}</div><details><summary>Effective configuration</summary>
+{bench_html}<div class="charts">{body}</div><details><summary>Effective configuration</summary>
 <pre>{html.escape(json.dumps(cfg, indent=2))}</pre></details>
 <h2>Samples (up to 30 per evaluation file)</h2>{"".join(samples)}</html>"""
     output = run / "index.html"

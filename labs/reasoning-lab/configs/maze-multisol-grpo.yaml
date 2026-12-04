@@ -1,0 +1,26 @@
+stage: grpo
+task: maze
+model: .local/models/qwen3-0.6b
+data: .local/data/maze-multisol-v1
+output: .local/maze-multisol/grpo-runs
+# Pass --adapter "$MULTISOL_SFT_RUN/checkpoints/best.pt" on the CLI to warm start from SFT.
+device: auto
+dtype: float32
+# The rollout needs room for max_new_tokens even though the warmed policy stops
+# after a few action characters; the budget is what the protocol records.
+max_length: 1280
+max_new_tokens: 1024
+temperature: 0.7
+samples: 4
+group_size: 4
+steps: 100
+max_seconds: 10800
+learning_rate: 0.00001
+kl_beta: 0.02
+clip_eps: 0.2
+accumulation: 1
+eval_every: 25
+save_every: 25
+split: dev
+hypothesis: A policy trained on multiple answer lengths has enough within-group variance for GRPO to improve pass@1.
+change: One-epoch GRPO on maze from the multi-answer SFT adapter, binary verifier reward, frozen reference.

@@ -39,6 +39,7 @@ def configure(stream=None) -> logging.Logger:
 
     命名空间固定为 reasoning_lab，并关闭 propagate：
     第三方库的日志不会混进 run.log，只留本包自己的记录。
+    显式传入新 stream 时替换旧 handler，保证测试重定向可靠生效。
     """
     global stream_handler
 
@@ -46,8 +47,12 @@ def configure(stream=None) -> logging.Logger:
     logger.setLevel(level_from_environment())
     # Keep third-party libraries out of this namespace and out of the run log.
     logger.propagate = False
+    target = stream or sys.stderr
+    if stream_handler is not None and stream is not None and stream_handler.stream is not target:
+        logger.removeHandler(stream_handler)
+        stream_handler = None
     if stream_handler is None:
-        stream_handler = logging.StreamHandler(stream or sys.stderr)
+        stream_handler = logging.StreamHandler(target)
         stream_handler.setFormatter(logging.Formatter(FORMAT, DATE_FORMAT))
         logger.addHandler(stream_handler)
     return logger

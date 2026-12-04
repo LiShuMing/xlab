@@ -1,0 +1,23 @@
+stage: sft
+task: maze
+model: .local/models/qwen3-0.6b
+data: .local/data/maze-multisol-v1
+output: .local/maze-multisol/sft-runs
+device: auto
+dtype: float32
+rank: 16
+alpha: 16.0
+max_length: 1280
+max_new_tokens: 1024
+temperature: 0.7
+samples: 4
+steps: 200
+max_seconds: 10800
+learning_rate: 0.0001
+accumulation: 1
+# Same cadence as maze-1024-sft so the loss curve and dev checks line up.
+eval_every: 100
+save_every: 50
+split: dev
+hypothesis: Each 4x4 grid now has answers of length 6, 8 and 10, so answer length can no longer be inferred from the grid size alone.
+change: Train on 2039 rows expanded from 1000 questions, adding detour solutions of length 8 and 10 where they exist.

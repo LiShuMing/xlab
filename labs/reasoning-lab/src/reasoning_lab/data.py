@@ -6,6 +6,9 @@
 两个不变量：
     语义去重   以 task_id（题目内容的哈希）去重，而不是比文本；同一道题不会同时出现在 train 与 dev
     内容校验   manifest 存每个 split 的行数与哈希，加载时复核；手改任何一行 jsonl 都会失败
+
+一个例外：multi_answer 会在 train 内把同一道题展开成多行（每题多条合法解），
+所以 train 的 task_id 可以重复；dev/test/ood 永远是一题一行，不影响配对比较。
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ import json
 import random
 from pathlib import Path
 
-from .tasks import RULE_VERSION, digest, make_task
+from .tasks import RULE_VERSION, digest, make_task, maze_paths, verify
 
 
 def write_json(path: Path, value: object) -> None:
@@ -36,18 +39,50 @@ def write_jsonl(path: Path, records: list[dict]) -> None:
 
 
 def generate_dataset(
-    output: Path, task: str, seed: int, counts: dict[str, int], difficulty: str = "L2"
+    output: Path,
+    task: str,
+    seed: int,
+    counts: dict[str, int],
+    difficulty: str = "L2",
+    extra_train: dict | None = None,
+    multi_answer: dict | None = None,
 ) -> dict:
     """生成四个 split（train/dev/test/ood）加一个 dev-quick 子集。
 
     counts 由调用方给出，例如 {"train": 1000, "dev": 200, "test": 400, "ood": 200}。
     返回的 manifest 会被写进 manifest.json，并在训练与评测时被再次校验。
+
+    extra_train 是课程化的简单档，形如 {"size": 3, "count": 51, "every": 4}：
+    它在四个 split 全部生成完之后才追加，所以 dev/test/ood 与不加课程的快照逐字节
+    相同，旧 baseline 的逐题结果仍可直接对齐；train 按每 every 条基础样本插 1 条
+    简单样本交错，否则固定步数的训练顺着游标取样本，永远轮不到末尾的简单档。
+
+    multi_answer 形如 {"lengths": [6, 8, 10], "per_length": 1}：对 train 的每道 maze，
+    紧跟在原行后面补上其他长度的合法解，同一道题于是有多条正确答案。
+    这是打破“网格尺寸到答案长度”映射表的唯一办法：只给最短解时，长度信息是冗余的。
     """
     # 目录已存在就拒绝：快照不可变，覆盖会让旧实验的题集无法恢复
     if output.exists():
         raise FileExistsError(f"Dataset snapshots are immutable; choose a new path: {output}")
-    if any(n < 1 for n in counts.values()):
+    if not counts or any(n < 1 for n in counts.values()):
         raise ValueError("Every split needs at least one question")
+    if "train" not in counts or "dev" not in counts:
+        raise ValueError("Dataset counts must include at least 'train' and 'dev' splits")
+    if extra_train is not None:
+        if task != "maze":
+            raise ValueError("extra_train curriculum is only supported for task='maze'")
+        size = extra_train.get("size", 0)
+        extra_count = extra_train.get("count", 0)
+        every = extra_train.get("every", 4)
+        if size < 2 or extra_count < 1 or every < 1:
+            raise ValueError("extra_train requires size >= 2, count >= 1 and every >= 1")
+    if multi_answer is not None:
+        if task != "maze":
+            raise ValueError("multi_answer expansion is only supported for task='maze'")
+        raw_lengths = multi_answer.get("lengths") or ()
+        per_length = multi_answer.get("per_length", 0)
+        if not raw_lengths or any(length < 1 for length in raw_lengths) or per_length < 1:
+            raise ValueError("multi_answer requires non-empty positive lengths and per_length >= 1")
     rng = random.Random(seed)
     seen, splits = set(), {}
     for split, count in counts.items():
@@ -75,6 +110,45 @@ def generate_dataset(
                 f"Insufficient distinct {task} questions for {split}: {len(rows)}/{count}"
             )
         splits[split] = rows
+    if extra_train:
+        size, count = extra_train["size"], extra_train["count"]
+        easy = []
+        for _ in range(max(10000, count * 500)):
+            if len(easy) == count:
+                break
+            item = make_task(task, rng, difficulty, maze_size=size)
+            if item["task_id"] in seen:
+                continue
+            seen.add(item["task_id"])
+            easy.append(item)
+        if len(easy) != count:
+            raise ValueError(
+                f"Insufficient distinct {task} questions for extra_train: {len(easy)}/{count}"
+            )
+        every = extra_train.get("every", 4)
+        merged = []
+        for index, row in enumerate(splits["train"]):
+            merged.append(row)
+            if (index + 1) % every == 0:
+                merged.append(easy[((index + 1) // every - 1) % len(easy)])
+        splits["train"] = merged
+    if multi_answer:
+        lengths = tuple(multi_answer["lengths"])
+        per_length = multi_answer["per_length"]
+        expanded = []
+        for row in splits["train"]:
+            expanded.append(row)
+            variants = maze_paths(row["payload"]["grid"], lengths, per_length)
+            for length in lengths:
+                for path in variants.get(length, []):
+                    if path == row["answer"]:
+                        continue
+                    variant = dict(row)
+                    variant["answer"] = path
+                    if not verify(variant, path).correct:
+                        raise RuntimeError("Solver/verifier disagreement on multi_answer variant")
+                    expanded.append(variant)
+        splits["train"] = expanded
     output.mkdir(parents=True)
     manifest = {
         "schema": 1,
@@ -86,6 +160,17 @@ def generate_dataset(
             name: {"count": len(rows), "hash": digest(rows)} for name, rows in splits.items()
         },
     }
+    if extra_train:
+        manifest["curriculum_extra"] = {
+            "size": extra_train["size"],
+            "count": extra_train["count"],
+            "every": extra_train.get("every", 4),
+        }
+    if multi_answer:
+        manifest["multi_answer"] = {
+            "lengths": list(multi_answer["lengths"]),
+            "per_length": multi_answer["per_length"],
+        }
     for name, rows in splits.items():
         write_jsonl(output / f"{name}.jsonl", rows)
     # dev-quick 就是 dev 的前 50 题，单独落一份只是为了让选择集有稳定名字；

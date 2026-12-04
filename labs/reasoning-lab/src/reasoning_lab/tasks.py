@@ -15,7 +15,9 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import math
 import random
+import re
 import sqlite3
 from collections import Counter, deque
 from contextlib import closing
@@ -26,6 +28,7 @@ from functools import lru_cache
 RULE_VERSION = "1"
 # AST 节点类型 -> 运算符符号。判卷时只认这四个映射，其它节点一律拒绝
 OPS = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/"}
+SQL_PREFIX = re.compile(r"^(?:select|with)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -178,6 +181,63 @@ def maze_solution(grid: list[str]) -> str | None:
     return None
 
 
+def maze_paths(
+    grid: list[str], lengths: tuple[int, ...] = (6, 8, 10), per_length: int = 1
+) -> dict[int, list[str]]:
+    """枚举每条目标长度各若干条合法路径，供一题多解的监督数据使用。
+
+    4×4 的最短解恒为 6（S(0,0) 到 G(3,3) 的曼哈顿距离）。训练集每题只给这一条，
+    答案长度就等价于网格尺寸，模型可以只学一张“边长到长度”的映射表。额外找出
+    8 步、10 步的绕路解，让同一张网格同时出现多种正确答案，长度就不再能由尺寸单独决定。
+
+    只在题内枚举，靠“余下步数不够直线走到终点”剪枝；返回 {长度: [路径]}，
+    没有对应长度的路径就不出现该键。verifier 不要求最短，所以绕路解也是正确答案。
+    """
+    if not grid or not grid[0] or any(len(row) != len(grid[0]) for row in grid):
+        raise ValueError("grid must be a non-empty rectangular list of strings")
+    if not lengths or any(length < 1 for length in lengths) or per_length < 1:
+        raise ValueError("lengths and per_length must be positive")
+    moves = (("U", -1, 0), ("D", 1, 0), ("L", 0, -1), ("R", 0, 1))
+    rows, cols = len(grid), len(grid[0])
+    goal = (rows - 1, cols - 1)
+    unique_lengths = tuple(dict.fromkeys(lengths))
+    found: dict[int, list[str]] = {length: [] for length in unique_lengths}
+    path: list[str] = []
+    visited = {(0, 0)}
+
+    def walk(row: int, col: int) -> None:
+        unfinished = [length for length, bucket in found.items() if len(bucket) < per_length]
+        if not unfinished:
+            return
+        if (row, col) == goal:
+            bucket = found.get(len(path))
+            if bucket is not None and len(bucket) < per_length:
+                bucket.append("".join(path))
+            return
+        budget = max(unfinished)
+        if len(path) >= budget:
+            return
+        for name, dr, dc in moves:
+            nr, nc = row + dr, col + dc
+            if not (0 <= nr < rows and 0 <= nc < cols):
+                continue
+            if grid[nr][nc] == "#" or (nr, nc) in visited:
+                continue
+            # 曼哈顿距离大于剩余步数时永远到不了终点，剪掉整棵子树
+            if abs(nr - goal[0]) + abs(nc - goal[1]) > budget - len(path) - 1:
+                continue
+            visited.add((nr, nc))
+            path.append(name)
+            walk(nr, nc)
+            path.pop()
+            visited.discard((nr, nc))
+            if all(len(bucket) >= per_length for bucket in found.values()):
+                return
+
+    walk(0, 0)
+    return {length: paths for length, paths in found.items() if paths}
+
+
 def maze_verdict(payload: dict, output: str) -> Verdict:
     """迷宫题判卷：逐格模拟，只看是否停在终点。
 
@@ -203,6 +263,30 @@ def maze_verdict(payload: dict, output: str) -> Verdict:
     return Verdict(correct, "correct" if correct else "not_at_goal")
 
 
+def _normalize_sql_cell(value: object) -> object:
+    if isinstance(value, float) and not isinstance(value, bool):
+        if not math.isfinite(value):
+            raise ValueError("non_finite_float")
+        rounded = round(value, 9)
+        return 0.0 if rounded == 0.0 else rounded
+    return value
+
+
+def _sql_sort_key(row: tuple) -> tuple:
+    def cell_key(value: object) -> tuple[int, object]:
+        if value is None:
+            return (0, "")
+        if isinstance(value, bool) or isinstance(value, int):
+            return (1, int(value))
+        if isinstance(value, float):
+            return (2, value)
+        if isinstance(value, str):
+            return (3, value)
+        return (4, repr(value))
+
+    return tuple(cell_key(cell) for cell in row)
+
+
 def sql_result(query: str, seed: int) -> list:
     """A fresh readonly DB per fixture; a VM-step limit bounds candidate execution.
 
@@ -212,7 +296,7 @@ def sql_result(query: str, seed: int) -> list:
         2. 函数白名单进一步限制到 count/sum/min/max/avg/coalesce；
         3. progress_handler 每 1000 条 VM 指令回调一次，超过 100 次就中止；
         4. 结果超过 1000 行报 row_limit。
-    返回前按 repr 排序，这样下游得到的是多重集而不是无序列表。
+    浮点按 1e-9 精度规整并按确定性类型键排序，消除等价聚合表达式的尾数噪声。
     """
     rng = random.Random(seed)
     with closing(sqlite3.connect(":memory:")) as db:
@@ -252,14 +336,20 @@ def sql_result(query: str, seed: int) -> list:
         result = db.execute(query).fetchmany(1001)
         if len(result) > 1000:
             raise ValueError("row_limit")
-        return sorted(result, key=repr)
+        normalized = [tuple(_normalize_sql_cell(cell) for cell in row) for row in result]
+        return sorted(normalized, key=_sql_sort_key)
+
+
+@lru_cache(maxsize=4096)
+def _cached_reference_sql(query: str, seed: int) -> tuple[tuple, ...]:
+    return tuple(sql_result(query, seed))
 
 
 def sql_verdict(payload: dict, output: str) -> Verdict:
     """SQL 题判卷：四个 fixture 上执行，结果多重集全部一致才算对。
 
     标签：
-        format          不以 SELECT 开头或超长（最便宜的前置检查）
+        format          不以 SELECT/WITH 开头或超长（最便宜的前置检查）
         sql_error       语法/权限/超限等执行失败
         result_mismatch  能跑但结果与参考 SQL 不同
 
@@ -267,11 +357,11 @@ def sql_verdict(payload: dict, output: str) -> Verdict:
     否则数据/环境的问题会被统计成“模型不会写 SQL”。
     """
     query = output.strip()
-    if len(query) > 1024 or not query.lower().startswith("select "):
+    if not query or len(query) > 1024 or not SQL_PREFIX.match(query):
         return Verdict(False, "format")
     for seed in payload["fixtures"]:
         # Errors in reference SQL are infrastructure failures, not model failures.
-        expected = sql_result(payload["reference"], seed)
+        expected = list(_cached_reference_sql(payload["reference"], seed))
         try:
             actual = sql_result(query, seed)
         except (sqlite3.Error, ValueError):
@@ -286,11 +376,20 @@ def verify(task: dict, output: str) -> Verdict:
     return verifier[task["task"]](task["payload"], output)
 
 
-def make_task(kind: str, rng: random.Random, difficulty: str = "L2", ood: bool = False) -> dict:
+def make_task(
+    kind: str,
+    rng: random.Random,
+    difficulty: str = "L2",
+    ood: bool = False,
+    maze_size: int | None = None,
+) -> dict:
     """生成一道题：题目、prompt、参考答案、task_id 一次算齐。
 
     ood=True 时只改参数范围（数字更大、网格更大、阈值段不同），不改任务形式，
     用来检验“同一套规则能否外推到没见过的数值段”。
+
+    maze_size 只给 maze 用：课程化要插入更小的网格（3×3 全部解长 4），
+    用来打破 4×4“答案恒为 6 个字符”的长度模板。None 时保持 4（ood 为 5）。
     """
     if kind == "countdown":
         # L1-L4 只属于 countdown：数字个数与允许运算符逐级放宽，
@@ -328,7 +427,7 @@ def make_task(kind: str, rng: random.Random, difficulty: str = "L2", ood: bool =
     elif kind == "maze":
         # 28% 的格子随机放墙，再在左上加 S、右下加 G；
         # 生成失败（S 到 G 不连通）就重抽，最多 1000 次
-        size = 5 if ood else 4
+        size = maze_size or (5 if ood else 4)
         for _ in range(1000):
             cells = [
                 ["#" if rng.random() < 0.28 else "." for _ in range(size)] for _ in range(size)

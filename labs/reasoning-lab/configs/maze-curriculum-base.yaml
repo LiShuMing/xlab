@@ -1,0 +1,14 @@
+stage: eval
+task: maze
+model: .local/models/qwen3-0.6b
+data: .local/data/maze-curriculum-v1
+device: auto
+dtype: float32
+# Identical budget to maze-1024 so the only difference is the training set.
+max_length: 1280
+max_new_tokens: 1024
+temperature: 0.7
+samples: 4
+max_seconds: 21600
+hypothesis: Every 4x4 maze answer is six characters, so the model may be learning an answer-length template instead of obstacle avoidance.
+change: Score the same dev/test/ood questions as maze-1024, whose hashes are unchanged, on the curriculum snapshot.

@@ -1,0 +1,23 @@
+stage: sft
+task: maze
+model: .local/models/qwen3-0.6b
+data: .local/data/maze-curriculum-v1
+output: .local/maze-curriculum/sft-runs
+device: auto
+dtype: float32
+rank: 16
+alpha: 16.0
+max_length: 1280
+max_new_tokens: 1024
+temperature: 0.7
+samples: 4
+steps: 200
+max_seconds: 10800
+learning_rate: 0.0001
+accumulation: 1
+# Same cadence as maze-1024-sft: two dev-quick checks, checkpoints every 50 steps.
+eval_every: 100
+save_every: 50
+split: dev
+hypothesis: Mixing 3x3 mazes, whose solutions are four characters, into the 4x4 training set breaks the fixed-length template and raises dev accuracy.
+change: Train on 1250 rows (1000 4x4 plus 250 interleaved 3x3) with the maze-1024 budget unchanged.

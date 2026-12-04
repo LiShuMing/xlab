@@ -162,7 +162,7 @@ class Attention(nn.Module):
         self.q_norm = RMSNorm(cfg.head_dim, cfg.rms_norm_eps)
         self.k_norm = RMSNorm(cfg.head_dim, cfg.rms_norm_eps)
 
-    def forward(self, x, positions, mask, past, implementation):
+    def forward(self, x, rope, attn_mask, is_causal, past, implementation):
         cfg = self.cfg
         batch, length, _ = x.shape
         # 投影后重排成 [batch, heads, length, head_dim]，让每个头独立做点积。
@@ -178,14 +178,7 @@ class Attention(nn.Module):
             .view(batch, length, cfg.num_key_value_heads, cfg.head_dim)
             .transpose(1, 2)
         )
-        # RoPE：每个二维子空间按位置旋转一个角度。freq 是各子空间的转速，
-        # theta 越大转速越慢。相邻两维共享同一个角，所以把 angle 复制一份再拼。
-        freq = 1.0 / cfg.rope_theta ** (
-            torch.arange(0, cfg.head_dim, 2, device=x.device).float() / cfg.head_dim
-        )
-        angle = positions.float().unsqueeze(-1) * freq
-        angle = torch.cat((angle, angle), -1).unsqueeze(1)
-        cosine, sine = angle.cos().to(x.dtype), angle.sin().to(x.dtype)
+        cosine, sine = rope
 
         def rotate(tensor):
             # (x1, x2) -> (-x2, x1)，二维平面上的 90 度旋转；旋转不改变向量长度
@@ -197,28 +190,27 @@ class Attention(nn.Module):
         if past is not None:
             k = torch.cat((past[0], k), 2)
             v = torch.cat((past[1], v), 2)
-        # cache 存的是 repeat 之前的 8 个头，显存只有全量的一半；
-        # 复制成 16 个头只发生在计算时，不进入缓存。
+        # cache 存的是 8 个 KV 头；SDPA 直接走 enable_gqa=True 免去显存复制，
+        # 仅 eager 对账路径显式展开成 16 个头。
         cache = (k, v)
-        copies = cfg.num_attention_heads // cfg.num_key_value_heads
-        k, v = k.repeat_interleave(copies, 1), v.repeat_interleave(copies, 1)
-        key_length = k.shape[2]
-        # 因果掩码：第 i 个 query 只能看到位置 <= 自己的 key。
-        # 再与 padding mask 相与，避免 attend 到左侧填充（左 padding 用于变长 batch）。
-        causal = (
-            torch.arange(key_length, device=x.device)[None, :]
-            <= torch.arange(key_length - length, key_length, device=x.device)[:, None]
-        )
-        allowed = causal[None, None] & mask[:, None, None, :].bool()
         if implementation == "sdpa":
-            # 融合算子：内部自动做 1/sqrt(d) 缩放，速度最快
-            out = F.scaled_dot_product_attention(q, k, v, attn_mask=allowed, dropout_p=0.0)
+            out = F.scaled_dot_product_attention(
+                q,
+                k,
+                v,
+                attn_mask=attn_mask,
+                dropout_p=0.0,
+                is_causal=is_causal,
+                enable_gqa=True,
+            )
         elif implementation == "eager":
+            copies = cfg.num_attention_heads // cfg.num_key_value_heads
+            k_rep, v_rep = k.repeat_interleave(copies, 1), v.repeat_interleave(copies, 1)
             # 手写版本，用 FP32 算分数，专门用来和 HF 参考实现逐位对账；
             # nan_to_num 防御“整行都被掩掉”时 softmax 全 -inf 产生的 nan
-            scores = (q.float() @ k.float().transpose(-1, -2)) / math.sqrt(cfg.head_dim)
-            probs = scores.masked_fill(~allowed, -torch.inf).softmax(-1).nan_to_num(0.0)
-            out = probs.to(v.dtype) @ v
+            scores = (q.float() @ k_rep.float().transpose(-1, -2)) / math.sqrt(cfg.head_dim)
+            probs = scores.masked_fill(~attn_mask, -torch.inf).softmax(-1).nan_to_num(0.0)
+            out = probs.to(v_rep.dtype) @ v_rep
         else:
             raise ValueError(f"Unknown attention implementation: {implementation}")
         return self.o_proj(out.transpose(1, 2).reshape(batch, length, -1)), cache
@@ -259,9 +251,9 @@ class Layer(nn.Module):
         self.post_attention_layernorm = RMSNorm(cfg.hidden_size, cfg.rms_norm_eps)
         self.mlp = MLP(cfg, rank, alpha)
 
-    def forward(self, x, positions, mask, past, implementation):
+    def forward(self, x, rope, attn_mask, is_causal, past, implementation):
         attended, cache = self.self_attn(
-            self.input_layernorm(x), positions, mask, past, implementation
+            self.input_layernorm(x), rope, attn_mask, is_causal, past, implementation
         )
         x = x + attended
         return x + self.mlp(self.post_attention_layernorm(x)), cache
@@ -290,9 +282,21 @@ class Qwen3(nn.Module):
         self.model = Backbone(cfg, rank, alpha)
         self.lm_head = nn.Linear(cfg.hidden_size, cfg.vocab_size, bias=False)
         self.tie_weights()
+        self.register_buffer("inv_freq", torch.empty(cfg.head_dim // 2), persistent=False)
+        if self.inv_freq.device.type != "meta":
+            self.init_rope()
         self.gradient_checkpointing = False
         self.attention_impl = "sdpa"
         self.freeze_base()
+
+    def init_rope(self) -> None:
+        cfg = self.config
+        device = self.model.embed_tokens.weight.device
+        inv_freq = 1.0 / (
+            cfg.rope_theta
+            ** (torch.arange(0, cfg.head_dim, 2, device=device, dtype=torch.float32) / cfg.head_dim)
+        )
+        self.inv_freq = inv_freq
 
     def tie_weights(self):
         # 共享同一张矩阵：输入把 token 映射成向量，输出用同一张矩阵把向量映回词表分数。
@@ -319,14 +323,41 @@ class Qwen3(nn.Module):
         if logits_to_keep is not None and not 1 <= logits_to_keep <= length:
             raise ValueError("logits_to_keep must be within the input length")
         past_length = 0 if past_key_values is None else past_key_values[0][0].shape[2]
-        if attention_mask is None:
-            attention_mask = torch.ones(batch, past_length + length, device=input_ids.device)
-        if attention_mask.shape != (batch, past_length + length):
+        key_length = past_length + length
+        if attention_mask is not None and attention_mask.shape != (batch, key_length):
             raise ValueError("attention_mask must cover past and current tokens")
-        # 位置按“真实 token 数”编号，而不是按数组下标：
-        # 左 padding 时 pad 位不计入，第一个有效 token 的位置永远是 0，RoPE 才不会错位。
-        positions = (attention_mask.long().cumsum(-1) - 1).clamp_min(0)[:, -length:]
+        # 顶层一次性计算位置、RoPE 旋转角与注意力掩码，28 层直接复用，
+        # 避免每层重复分配 arange/cos/sin 与布尔因果矩阵。
+        if attention_mask is None:
+            positions = (
+                torch.arange(past_length, key_length, device=input_ids.device)
+                .unsqueeze(0)
+                .expand(batch, length)
+            )
+            if self.attention_impl == "sdpa" and length == 1:
+                attn_mask, is_causal = None, False
+            elif self.attention_impl == "sdpa" and past_length == 0:
+                attn_mask, is_causal = None, True
+            else:
+                causal = (
+                    torch.arange(key_length, device=input_ids.device)[None, :]
+                    <= torch.arange(past_length, key_length, device=input_ids.device)[:, None]
+                )
+                attn_mask, is_causal = causal[None, None], False
+        else:
+            # 左 padding 时 pad 位不计入，第一个有效 token 的位置永远是 0，RoPE 才不会错位。
+            positions = (attention_mask.long().cumsum(-1) - 1).clamp_min(0)[:, -length:]
+            causal = (
+                torch.arange(key_length, device=input_ids.device)[None, :]
+                <= torch.arange(past_length, key_length, device=input_ids.device)[:, None]
+            )
+            attn_mask = causal[None, None] & attention_mask[:, None, None, :].bool()
+            is_causal = False
+
         x = self.model.embed_tokens(input_ids)
+        angle = positions.float().unsqueeze(-1) * self.inv_freq
+        angle = torch.cat((angle, angle), -1).unsqueeze(1)
+        rope = (angle.cos().to(x.dtype), angle.sin().to(x.dtype))
         caches = []
         for index, layer in enumerate(self.model.layers):
             past = None if past_key_values is None else past_key_values[index]
@@ -336,11 +367,11 @@ class Qwen3(nn.Module):
                     raise ValueError("Gradient checkpointing is incompatible with KV cache")
 
                 def run(value, layer=layer):
-                    return layer(value, positions, attention_mask, None, self.attention_impl)[0]
+                    return layer(value, rope, attn_mask, is_causal, None, self.attention_impl)[0]
 
                 x = checkpoint(run, x, use_reentrant=False)
             else:
-                x, cache = layer(x, positions, attention_mask, past, self.attention_impl)
+                x, cache = layer(x, rope, attn_mask, is_causal, past, self.attention_impl)
                 if use_cache:
                     caches.append(cache)
         if logits_to_keep is not None:
@@ -381,9 +412,13 @@ class Qwen3(nn.Module):
 
         用途是 GRPO：同一时刻要同时算“当前策略”与“参考策略”的 logprob，
         但只能有一份参数在主模型上，于是用上下文管理器切开时间片。
-        用 try/finally 而不是只写两次 load，是为了让块内抛异常也能恢复。
+        临时快照留在当前设备，省去每步 MPS↔CPU 往返同步拷贝。
         """
-        saved = self.adapter_state()
+        saved = {
+            name: p.detach().clone()
+            for name, p in self.named_parameters()
+            if name.endswith((".A", ".B"))
+        }
         self.load_adapter(state)
         try:
             yield
@@ -442,6 +477,7 @@ def load_model(
     model.load_state_dict(state, strict=False, assign=True)
     del state, values
     model.tie_weights()
+    model.init_rope()
     # A/B 单独重建为 FP32：to_empty 之后它们是 meta 里的占位值；
     # 保持 FP32 才能让更新量在低精度基座上不丢信息
     for module in model.modules():

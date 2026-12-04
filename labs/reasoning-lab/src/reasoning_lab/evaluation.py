@@ -18,9 +18,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .data import read_jsonl, write_json, write_jsonl
-from .generation import answer_text, encode_prompt, generate
+from .generation import answer_text, encode_prompt, generate_batch
 from .logging import get_logger
-from .runtime import seed_all, synchronize
+from .runtime import empty_cache, synchronize
 from .tasks import digest, verify
 
 log = get_logger("eval")
@@ -91,28 +91,37 @@ def evaluate(
     )
     try:
         for index, task in enumerate(tasks, start=1):
+            if deadline is not None and time.monotonic() >= deadline:
+                log.warning("deadline reached before question %d/%d", index, len(tasks))
+                break
             prompt = encode_prompt(tokenizer, task["prompt"])
             # 题太长就直接报错，而不是跳过：跳过会让分母变化，成功率失去定义
             if len(prompt) + cfg.max_new_tokens > cfg.max_length:
                 raise ValueError(f"Evaluation question exceeds token budget: {task['task_id']}")
-            for candidate in range(sample_count):
-                if deadline is not None and time.monotonic() >= deadline:
-                    break
-                # seed 只由“哪道题 + 第几个候选”决定，与模型无关：
-                # 同一题同一候选换模型时，输出差异只来自权重。
-                # candidate 乘一个大素数，避免不同候选抽到同一串随机数
-                seed = (int(task["task_id"][:8], 16) + cfg.seed + candidate * 1000003) % 2**31
-                seed_all(seed)
-                # 计时前先同步：GPU/MPS 是异步的，不同步会把“排队时间”漏掉
-                synchronize(device)
-                started = time.perf_counter()
-                sample = generate(
-                    model, prompt, cfg.max_new_tokens, cfg.temperature, tokenizer.eos_token_id
-                )
-                synchronize(device)
-                seconds = time.perf_counter() - started
+            # seed 只由“哪道题 + 第几个候选”决定，与模型无关：
+            # 同一题的多个候选共享一次 prompt prefill，再为每个候选绑定独立 Generator 并行解码
+            seeds = [
+                (int(task["task_id"][:8], 16) + cfg.seed + candidate * 1000003) % 2**31
+                for candidate in range(sample_count)
+            ]
+            synchronize(device)
+            started = time.perf_counter()
+            batch_samples = generate_batch(
+                model,
+                prompt,
+                sample_count,
+                cfg.max_new_tokens,
+                cfg.temperature,
+                tokenizer.eos_token_id,
+                seeds=seeds,
+            )
+            synchronize(device)
+            batch_seconds = time.perf_counter() - started
+            total_gen_tokens = sum(len(s.token_ids) for s in batch_samples) or len(batch_samples)
+            for candidate, (seed, sample) in enumerate(zip(seeds, batch_samples)):
                 text = answer_text(tokenizer, sample.token_ids)
                 verdict = verify(task, text)
+                sample_seconds = batch_seconds * (len(sample.token_ids) / total_gen_tokens)
                 records.append(
                     {
                         "task_id": task["task_id"],
@@ -123,7 +132,7 @@ def evaluate(
                         "token_ids": sample.token_ids,
                         "seed": seed,
                         "candidate": candidate,
-                        "seconds": seconds,
+                        "seconds": sample_seconds,
                         "prompt_tokens": len(prompt),
                         "generated_tokens": len(sample.token_ids),
                         "finish_reason": sample.finish_reason,
@@ -144,6 +153,7 @@ def evaluate(
                 break
     finally:
         restore_rng(before_rng, device)
+        empty_cache(device)
         write_jsonl(directory / "responses.jsonl", records)
     report = summarize(records, len(tasks) * sample_count)
     report["protocol"] = {
@@ -172,7 +182,10 @@ def evaluate(
         report["truncated_samples"],
         report["failure_reasons"],
     )
-    print(json.dumps({"evaluation": str(directory), **report}, ensure_ascii=False), flush=True)
+    print(
+        json.dumps({"evaluation": str(directory), **report}, ensure_ascii=False, allow_nan=False),
+        flush=True,
+    )
     return report
 
 

@@ -5,7 +5,16 @@ import sqlite3
 import pytest
 
 from reasoning_lab.data import generate_dataset, load_dataset
-from reasoning_lab.tasks import countdown_verdict, make_task, solve, sql_result, verify
+from reasoning_lab.tasks import (
+    countdown_verdict,
+    make_task,
+    maze_paths,
+    maze_verdict,
+    solve,
+    sql_result,
+    sql_verdict,
+    verify,
+)
 
 
 @pytest.mark.parametrize(
@@ -71,3 +80,96 @@ def test_dataset_disjoint_immutable_and_checked(tmp_path):
     (directory / "train.jsonl").write_text("\n".join(json.dumps(row) for row in rows))
     with pytest.raises(ValueError, match="checksum"):
         load_dataset(directory, "train")
+
+
+def test_sql_verdict_multiline_cte_and_float_equivalence():
+    payload = {
+        "reference": "SELECT AVG(value) FROM items WHERE category = 'a' AND value > -5",
+        "fixtures": [11, 22, 33, 44],
+    }
+    assert sql_verdict(
+        payload,
+        "SELECT\n  SUM(value) * 1.0 / COUNT(value)\n"
+        "FROM items\nWHERE category = 'a' AND value > -5",
+    ).correct
+    assert sql_verdict(
+        payload,
+        "WITH sub AS (SELECT value FROM items WHERE category = 'a' AND value > -5) "
+        "SELECT AVG(value) FROM sub",
+    ).correct
+    assert sql_verdict(payload, "SELECTIVE FROM items").reason == "format"
+    assert sql_verdict(payload, "DELETE FROM items").reason == "format"
+
+
+def test_maze_paths_validation_and_early_termination():
+    for bad_grid in [[], [""], ["S.", "..."]]:
+        with pytest.raises(ValueError, match="grid"):
+            maze_paths(bad_grid)
+    with pytest.raises(ValueError, match="positive"):
+        maze_paths(["S.", ".G"], lengths=(), per_length=1)
+    with pytest.raises(ValueError, match="positive"):
+        maze_paths(["S.", ".G"], lengths=(2,), per_length=0)
+    open_5x5 = ["S....", ".....", ".....", ".....", "....G"]
+    found = maze_paths(open_5x5, lengths=(8, 10, 12), per_length=2)
+    assert set(found) == {8, 10, 12}
+    for length, paths in found.items():
+        assert len(paths) == 2
+        for path in paths:
+            assert len(path) == length
+            assert maze_verdict({"grid": open_5x5}, path).correct
+
+
+def test_dataset_curriculum_and_multi_answer_invariants(tmp_path):
+    from reasoning_lab.cli import main as cli_main
+
+    base_dir = tmp_path / "maze-base"
+    curr_dir = tmp_path / "maze-curr"
+    multi_dir = tmp_path / "maze-multi"
+    counts = {"train": 12, "dev": 4, "test": 4, "ood": 4}
+    base_manifest = generate_dataset(base_dir, "maze", 7, counts)
+    curr_manifest = generate_dataset(
+        curr_dir, "maze", 7, counts, extra_train={"size": 3, "count": 3, "every": 4}
+    )
+    multi_manifest = generate_dataset(
+        multi_dir, "maze", 7, counts, multi_answer={"lengths": [6, 8, 10], "per_length": 1}
+    )
+    for split in ["dev", "test", "ood", "dev-quick"]:
+        assert curr_manifest["splits"][split] == base_manifest["splits"][split]
+        assert multi_manifest["splits"][split] == base_manifest["splits"][split]
+    assert len(load_dataset(curr_dir, "train")) == 15
+    multi_train = load_dataset(multi_dir, "train")
+    assert len(multi_train) > 12
+    assert all(verify(row, row["answer"]).correct for row in multi_train)
+
+    with pytest.raises(ValueError, match="maze"):
+        generate_dataset(
+            tmp_path / "bad-curr", "countdown", 7, counts, extra_train={"size": 3, "count": 2}
+        )
+    with pytest.raises(ValueError, match="maze"):
+        generate_dataset(
+            tmp_path / "bad-multi",
+            "countdown",
+            7,
+            counts,
+            multi_answer={"lengths": [6], "per_length": 1},
+        )
+    with pytest.raises(ValueError, match="every >= 1"):
+        generate_dataset(
+            tmp_path / "bad-every",
+            "maze",
+            7,
+            counts,
+            extra_train={"size": 3, "count": 2, "every": 0},
+        )
+    with pytest.raises(ValueError, match="specified together"):
+        cli_main(
+            [
+                "data",
+                "--task",
+                "maze",
+                "--output",
+                str(tmp_path / "cli-bad"),
+                "--extra-maze-size",
+                "3",
+            ]
+        )

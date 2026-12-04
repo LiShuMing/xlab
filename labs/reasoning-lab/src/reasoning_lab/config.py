@@ -74,7 +74,7 @@ class Config:
     # LoRA 可训练参数很少，正则化收益低，默认不做权重衰减
     weight_decay: float = 0.0
     # AdamW 一阶/二阶动量的衰减系数
-    betas: tuple = (0.9, 0.999)
+    betas: tuple[float, float] = (0.9, 0.999)
     # 二阶矩的数值稳定项，防止除零
     eps: float = 1e-8
     # 梯度累积：攒 accumulation 个微批再 step，等价于放大 batch 而不涨显存
@@ -94,6 +94,14 @@ class Config:
     # 一致性门禁：采样时记的 logprob 与事后重算的 logprob 之差超过此值，
     # 说明温度/精度/位置对齐出了问题，直接中止而不是带着错误继续训练
     max_logprob_gap: float = 0.05
+    # 动态采样（DAPO 风格）：跳过整组全对或全错（标准差为 0）的同质组，
+    # 避免零优势组白跑前向/反向并通过 +beta*KL 把权重拉回参考策略
+    skip_zero_variance: bool = False
+    # 连续跳过同质组的上限：全零信号策略（如未预热的随机模型）达到上限即干净停机，绝不死循环
+    max_skip_groups: int = 128
+    # GRPO 损失长度归一化：sequence 按每条回答取均值，token 按组总 token 均摊消除长度偏置，
+    # max_tokens 按 group_size * max_new_tokens 常数分母归一化（Dr. GRPO）
+    loss_norm: str = "sequence"
     # 软显存上限（GiB）：超过就打告警，并据此判断是否降级
     memory_soft_limit_gib: float = 10
 
@@ -138,10 +146,14 @@ class Config:
             raise ValueError("Budgets and intervals must be positive")
         if self.temperature < 0 or self.group_size < 2 or self.learning_rate <= 0:
             raise ValueError("Invalid temperature, group_size or learning rate")
-        # GRPO 两个硬约束：温度必须为正（否则组内候选全相同，advantage 恒为 0），
-        # 累积必须为 1（否则同组候选会被拆进不同微批，组内比较失去意义）
-        if self.stage == "grpo" and (self.temperature <= 0 or self.accumulation != 1):
-            raise ValueError("GRPO requires positive temperature and accumulation=1")
+        # GRPO 硬约束：温度必须为正（否则组内候选全相同，advantage 恒为 0）；
+        # accumulation 表示每个优化步跨多少个完整题目组累积梯度
+        if self.stage == "grpo" and self.temperature <= 0:
+            raise ValueError("GRPO requires positive temperature")
+        if self.max_skip_groups < 1:
+            raise ValueError("max_skip_groups must be positive")
+        if self.loss_norm not in {"sequence", "token", "max_tokens"}:
+            raise ValueError("loss_norm must be sequence, token or max_tokens")
         # 选模只能用 dev：test/OOD 必须留作冻结审计，参与选模就不再独立
         if self.stage in {"sft", "grpo"} and self.split not in {"dev", "dev-quick"}:
             raise ValueError("Training may only use dev/dev-quick for checkpoint selection")
@@ -156,8 +168,15 @@ class Config:
             raise ValueError("Gradient, memory and alpha limits must be positive")
         if self.max_logprob_gap <= 0:
             raise ValueError("max_logprob_gap must be positive")
-        if len(self.betas) != 2 or not all(0 <= value < 1 for value in self.betas) or self.eps <= 0:
+        if (
+            not isinstance(self.betas, (list, tuple))
+            or len(self.betas) != 2
+            or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in self.betas)
+            or not all(0 <= float(value) < 1 for value in self.betas)
+            or self.eps <= 0
+        ):
             raise ValueError("Invalid AdamW betas/eps")
+        self.betas = (float(self.betas[0]), float(self.betas[1]))
         return self
 
     @classmethod
