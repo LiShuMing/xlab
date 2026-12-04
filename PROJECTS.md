@@ -31,6 +31,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | LLM 训练与推理实验 | [labs/llm/train/](labs/llm/train/) |
 | Ray Task/Actor、资源调度、Ray Data、shuffle、对象生命周期 | [labs/raylab/](labs/raylab/) |
 | 缓存淘汰与准入、FIFO/LRU/LFU/SLRU/W-TinyLFU/ARC | [labs/cache/](labs/cache/) |
+| 并行计数、perfbook 第 5 章、LL/SC vs LSE、缓存行伪共享 | [labs/counting/](labs/counting/) |
 | SlateDB、OpenDAL、阿里云 OSS、存算分离 LSM、Writer Fencing、Foyer 缓存 | [labs/slatedb-oss/](labs/slatedb-oss/)、[内核剖析](docs/systems/slatedb/slatedb-deep-dive.md) |
 | TypeScript 实验报告可视化、JSON 基准聚合对比面板 | [labs/lab-viewer/](labs/lab-viewer/) |
 | Qwen3 本机持续实验、LoRA、SFT、GRPO、凑数/迷宫/SQL 程序奖励 | [labs/reasoning-lab/](labs/reasoning-lab/) |
@@ -101,6 +102,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/slatedb-oss/](labs/slatedb-oss/) | SlateDB + OpenDAL 阿里云 OSS 存算分离 E2E、Foyer 缓存/Group Commit 基准、薄 HTTP KV 服务与 DuckDB 同桶对比 | [README](labs/slatedb-oss/README.md)、[Cargo.toml](labs/slatedb-oss/Cargo.toml) |
 | [labs/lab-viewer/](labs/lab-viewer/) | 零依赖 TypeScript 实验报告聚合器与离线 HTML/Markdown 对比面板 | [README](labs/lab-viewer/README.md)、[package.json](labs/lab-viewer/package.json) |
 | [labs/hashmap/](labs/hashmap/) | 哈希表策略、固定键 perfect hash 对照与离线性能报告 | [README](labs/hashmap/README.md)、[CMakeLists](labs/hashmap/CMakeLists.txt) |
+| [labs/counting/](labs/counting/) | 参考 `perfbook` 第 5 章的 7 种并行计数器实现与 ARM64 LL/SC vs LSE、128B 缓存行伪共享实测 | [README](labs/counting/README.md)、[Makefile](labs/counting/Makefile) |
 | [labs/lowlevel/](labs/lowlevel/) | 贴硬件的优化三件套：SIMD 的标量/SSE（Streaming SIMD Extensions）/AVX2（Advanced Vector Extensions 2）写法对照、NASM（Netwide Assembler）系统调用与 libc 链接教程、LLVM（Low Level Virtual Machine）18 的 IR（Intermediate Representation）四层实验 | [README](labs/lowlevel/README.md)、[Makefile](labs/lowlevel/Makefile)、[llvm](labs/lowlevel/llvm/README.md) |
 
 ## C、C++ 及扩展工具

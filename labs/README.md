@@ -20,6 +20,7 @@
 | `hashmap/` | 哈希表策略、固定键 perfect hash 对照与离线性能报告 | [hashmap/README.md](hashmap/README.md) |
 | `cache/` | 缓存淘汰与准入：确定性轨迹、策略行为、参数对照和离线报告 | [cache/README.md](cache/README.md) |
 | `raylab/` | Ray 资源调度、数据流水线、shuffle、故障恢复与对象生命周期 | [raylab/README.md](raylab/README.md) |
+| `counting/` | 参考 `perfbook` 第 5 章的 7 种并行计数器实现（原子加、Per-Thread 统计、近似/原子/信号窃取上限与 Striped 对照），以及 ARM64 LL/SC vs LSE、128B 缓存行伪共享实测 | [counting/README.md](counting/README.md) |
 | `daft/` | Daft 列式执行引擎的可复现实验 | [daft/README.md](daft/README.md) |
 | `interpreter/` | 源码到结果的三条路：树遍历解释、自举解释、LLVM（Low Level Virtual Machine）后端 JIT（Just-In-Time compilation，即时编译） | [interpreter/README.md](interpreter/README.md) |
 | `async-io/` | Linux 异步 I/O 的库与服务两层：io_uring 协程封装 + io_uring / kqueue 双后端服务器 | [async-io/README.md](async-io/README.md) |
@@ -61,6 +62,7 @@
 ```sh
 make -C labs/linux all          # 页表 / TLB 实验 + RCU 模拟
 make -C labs/linux run_rcu      # 跑 RCU 的三个场景
+make -C labs/counting test      # perfbook 7 种并行计数器正确性压测（支持 test-tsan / bench / disasm）
 cd labs/llm/bench && python -m pytest tests -q
 cd labs/llm/train && ./scripts/setup.sh
 cd labs/daft && ./env.sh
