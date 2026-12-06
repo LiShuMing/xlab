@@ -72,6 +72,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | 个人上下文、llm-wiki、Go API | [lyra/llm-wiki/](https://github.com/LiShuMing/lyra/tree/main/llm-wiki/) |
 | PyTorch、micrograd、自动求导 | [labs/llm/torch/](labs/llm/torch/) |
 | NumPy、pandas、Jupyter | [labs/llm/numpy-pandas/](labs/llm/numpy-pandas/) |
+| scikit-learn、表格预测、Pipeline、防数据泄漏、HistGB、概率校准、LLM 路由器 | [labs/sklearn/](labs/sklearn/)、[学习计划](labs/sklearn/STUDY_PLAN.md) |
 | GPU、CUDA/ROCm、本地模型 | [labs/llm/env/](labs/llm/env/) |
 | GPU Roofline、CUDA/Triton 融合算子、CUDA Graph、单卡共享干扰 | [labs/gpu-kernel/](labs/gpu-kernel/) |
 | 迷你推理引擎、Paged KV、Continuous Batching、Prefix Cache、投机解码 | [labs/infer-engine/](labs/infer-engine/) |
@@ -91,6 +92,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/mac-lens/](labs/mac-lens/) | Rust macOS 推理性能 TUI：整机 Apple GPU/CPU/内存压力、swap、磁盘/网络、候选进程及可选回环 vLLM Prometheus | [README](labs/mac-lens/README.md)、[Cargo.toml](labs/mac-lens/Cargo.toml) |
 | [labs/llm-observability/](labs/llm-observability/) | 本地 LLM 可观测性平台：原生 Prometheus/Jaeger、系统 exporter、流式 traces 与生命周期脚本 | [README](labs/llm-observability/README.md)、[pyproject.toml](labs/llm-observability/pyproject.toml) |
 | [labs/llm/](labs/llm/) | 大模型三阶段：GPU 环境与诊断、Tiny Transformer 训练、量化评测 | [README](labs/llm/README.md)、[train](labs/llm/train/README.md)、[bench](labs/llm/bench/README.md) |
+| [labs/sklearn/](labs/sklearn/) | LLM 时代 scikit-learn 四周学习计划与 8 组可复现实验：防泄漏 Pipeline、切分、正则化对拍、HistGB、概率校准/阈值、置换重要性、无监督异常与 LLM 路由 | [README](labs/sklearn/README.md)、[STUDY_PLAN](labs/sklearn/STUDY_PLAN.md)、[lab.py](labs/sklearn/lab.py) |
 | [labs/gpu-kernel/](labs/gpu-kernel/) | 单卡 GPU Roofline 标定、CUDA C++ / Triton 融合算子、CUDA Graph 与单卡多进程干扰实验 | [README](labs/gpu-kernel/README.md)、[Makefile](labs/gpu-kernel/Makefile)、[RESULTS](labs/gpu-kernel/RESULTS.md) |
 | [labs/infer-engine/](labs/infer-engine/) | 从零实现的单机迷你推理引擎（mini-vLLM）：Static/Paged KV、Continuous Batching、Prefix Cache 与投机解码 | [README](labs/infer-engine/README.md)、[Makefile](labs/infer-engine/Makefile)、[RESULTS](labs/infer-engine/RESULTS.md) |
 | [labs/reasoning-lab/](labs/reasoning-lab/) | 独立 Qwen3 CUDA/MPS/CPU 实验台：手写模型、LoRA、SFT/GRPO、可验证任务与配对评测 | [README](labs/reasoning-lab/README.md)、[pyproject.toml](labs/reasoning-lab/pyproject.toml) |

@@ -348,3 +348,5 @@ gpt2-124M.ckpt
 /labs/lowlevel/simd/bin/
 /labs/lowlevel/nasm/bin/
 /labs/lowlevel/llvm/bin/
+# roborev snapshots
+/.roborev/

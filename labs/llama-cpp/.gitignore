@@ -1,0 +1,5 @@
+.local/
+*.nsys-rep
+*.ncu-rep
+*.sqlite
+*.qdrep
