@@ -13,8 +13,9 @@ labs/llama-cpp/
 ├── README.md                  # 本文件：环境前提、目录导航与快速开始
 ├── RESULTS.md                 # 本机实测基线、实验记录表与证据边界
 ├── notes/
-│   ├── architecture.md        # 源码锚定架构剖析（decode / llama_memory_i / ggml-sched / CUDA 核）
-│   └── profiling-guide.md     # 本机编译避坑、模型选型与 Lab 1~5 分层剖析手册
+│   ├── architecture.md                 # 源码锚定架构剖析（decode / llama_memory_i / ggml-sched / CUDA 核）
+│   ├── db-optimizer-ivm-perspective.md # DB / Optimizer / IVM 视角映射、与 vLLM/SGLang 关系及六大借鉴
+│   └── profiling-guide.md              # 本机编译避坑、模型选型与 Lab 1~5 分层剖析手册
 └── scripts/
     └── inspect_gguf.py        # 零依赖 GGUF 头部元数据快速解析脚本（不 memmap，适合跨盘检查）
 ```
@@ -56,5 +57,6 @@ make profile-ncu  MODEL=/path/to/model.gguf
 ## 学习路径与文档索引
 
 - 深入理解核心架构与源码锚点：[notes/architecture.md](notes/architecture.md)
+- 从数据库 / Optimizer / IVM 视角梳理推理全链路与 `vLLM`/`SGLang` 对照：[notes/db-optimizer-ivm-perspective.md](notes/db-optimizer-ivm-perspective.md)
 - 按 Lab 1~5 系统开展编译、基准与硬件剖析：[notes/profiling-guide.md](notes/profiling-guide.md)
 - 查看和回填本机实测数据与结论：[RESULTS.md](RESULTS.md)

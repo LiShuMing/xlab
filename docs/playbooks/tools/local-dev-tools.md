@@ -197,3 +197,41 @@
 1. **第一批（立竿见影）**：`zoekt`（跨大库源码搜索）+ `qmd`（索引 `xlab/docs` 并接入 Agent MCP）+ `difftastic`（配合 `roborev` 做语义代码审阅）。
 2. **第二批（工程闭环深化）**：`ast-grep`（沉淀静态规则）+ `samply` / `hyperfine`（性能实证闭环）+ `kata` 或 `beads`（接通 `roborev` 任务流）。
 3. **第三批（工作流升级）**：`serena`（LSP MCP 辅助大仓库改造）+ `jj`（多方案并行实验）+ `atuin`（Shell 历史沉淀）+ `graphify`（跨文档/代码图谱）。
+
+---
+
+## 工具效果论证框架（基线对照 + 7 天淘汰制）
+
+避免凭“刚装完的新鲜感”判断工具好坏。遵循 **控制变量（每次只引入 1~2 个）→ 最小对照实验 → 7 天硬指标淘汰** 的闭环，并以本机已有的 `agentsview`（会话轮次 / Token / 耗时）和 `roborev report`（评审统计与成本）作为客观数据源。
+
+### 1. 分品类对照实验与量化指标
+
+| 工具品类 | 代表工具 | 最小对照实验（Baseline vs Treatment） | 核心量化指标 |
+| --- | --- | --- | --- |
+| **源码检索** | `zoekt`、`ast-grep`、`serena` | 选 5 个真实跨库/大库定位题（如对比 DuckDB / StarRocks / DataFusion 同类算子），对比 `rg`/盲搜 vs 新工具 | ① 首命中耗时（可用 `hyperfine` 测）<br>② `agentsview` 同类任务 Input Tokens 与 tool-call 轮次降幅<br>③ 误匹配噪音率 |
+| **知识检索** | `qmd`、`graphify` | 从 `xlab/docs` 挑 10 个已沉淀过结论的历史问题，对比不挂 vs 挂 MCP 检索 | ① Top-3 原笔记召回率（目标 ≥ 80%）<br>② 零手工粘贴即可复用历史结论的比例<br>③ 离线检索延迟 |
+| **评审与 Diff** | `roborev`、`difftastic` | 连续 20~30 个真实 commit 标注 `high/medium` finding（`Fix`/`Decline`/`Invalid`）；3 个重构 commit 对比 `git diff` vs `git dft` | ① 信噪比 `Fix / Total` ≥ 60%（`roborev export reviews`）<br>② 事后 `fix:` 补丁提交占比变化<br>③ `roborev report cost` vs 拦截真缺陷 ROI |
+| **任务与性能** | `kata`、`beads`、`samply`、`hyperfine` | 跨 2 天以上的多会话功能测上下文恢复；性能改动对比“凭直觉优化” vs “先看火焰图再优化” | ① 新会话恢复上下文轮数与漏项次数<br>② `hyperfine` 统计加速比与方差（是否砍掉了伪优化） |
+
+### 2. “学习深度”是否提升的 3 个可核查代理指标
+
+1. **一手源码引用密度**：新写的系统剖析笔记（`xlab/docs/systems/`）中，能实际核对并引用 2~3 个主流系统源码路径与数据结构差异的比例是否显著上升。
+2. **实证数据占比**：新写的设计方案（`xlab/docs/design/`）中，结论附带火焰图热点或 `hyperfine` 均值/标准差实测数据的比例是否提升。
+3. **经验资产固化率**：踩过的坑转化为可执行防线的数量——写入 `REVIEW.md`（由 `roborev` 拦截）、写成 `ast-grep` 静态规则，或在 `xlab/docs` 沉淀后被 `qmd` 实际检出复用 ≥ 1 次。
+
+### 3. 7 天去留评估标准
+
+| 检验维度 | 保留标准 | 淘汰 / 降级为按需信号 |
+| --- | --- | --- |
+| **自然使用频次** | 7 天内主动调用 **≥ 3 次**（查 shell 历史 / `agentsview`） | 仅安装当天跑过 demo，之后再未触发 |
+| **净时间 / Token 收益** | 省下的时间与 Token > 建索引 + 配规则 + 清误报开销 | 维护工具本身或处理误报的耗时反向消耗心流 |
+| **缺失感测试** | 停用 1 天明显觉得“少了件顺手兵器” | 停用一周毫无察觉 |
+
+### 4. 实测评估记录表
+
+| 工具 | 启用日期 | 7 天调用次数 | 对照实验结果（耗时 / Token / 命中率） | 维护成本（RAM / 磁盘 / 误报） | 结论（保留 / 按需 / 淘汰） | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `roborev` | 2026-12-05 | — | 待统计（`roborev report summary` & `cost`） | 待观察 | 试用中 | 已在 17 个个人 repo 执行 `init` |
+| `zoekt` | — | — | 待测 | 待测 | 待试用 | 建议第一批 |
+| `qmd` | — | — | 待测 | 待测 | 待试用 | 建议第一批 |
+| `difftastic` | — | — | 待测 | 待测 | 待试用 | 建议第一批 |
