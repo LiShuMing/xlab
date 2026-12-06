@@ -37,6 +37,24 @@ make run-03    # 实验 3：CO-RE RingBuffer + 3 个 Verifier 拒绝/修复对�
 make run-04    # 实验 4：TCP netem 观测 + XDP UDP 计数/限速/丢包
 ```
 
+### 交互式学习脚本（联动 [`bpf-developer-tutorial`](https://gitee.com/yunwei37/bpf-developer-tutorial)）
+
+[`scripts/learn.py`](scripts/learn.py) 把本实验台（`lab-01` ~ `lab-04`）与 `bpf-developer-tutorial` 精选课程按 **6 条学习路线** 融合编排（自动标注与本地实验的重合/互补关系），支持环境体检、Gitee 镜像一键拉取、按课编译运行与本地进度打卡：
+
+```bash
+cd labs/ebpf
+./scripts/learn.py doctor                                 # 检查 BTF / sched_ext / 工具链
+./scripts/learn.py tracks                                 # 查看 6 条融合路线（默认推荐 core）
+./scripts/learn.py bootstrap --source gitee               # 克隆 Gitee 镜像及子模块到 .tutorial/（可选 --with-eunomia --install-deps）
+./scripts/learn.py next                                   # 推荐下一课并给出命令
+./scripts/learn.py info tut-03                            # 查看课程详情、双仓对照与动手建议
+./scripts/learn.py run lab-03 --dry-run                   # 预览构建与运行命令（去掉 --dry-run 实机执行）
+./scripts/learn.py done lab-01 --note "对比了 /tmp 与 /var/tmp"
+./scripts/learn.py status                                 # 查看各路线进度条
+```
+
+> 也可以直接通过 `make doctor`、`make learn-tracks`、`make learn-next`、`make learn-status`、`make tutorial-bootstrap` 调用；若已手动克隆教程，可设置 `EBPF_TUTORIAL_DIR=~/bpf-developer-tutorial` 复用。
+
 ### 跨机联动（`dev1` → `dev2` 真实 `eth0` 验证）
 
 在云主机安全组仅放行 SSH (22) 和 ICMP 的环境下，实验 4 支持两种互补验证：

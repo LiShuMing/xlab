@@ -5,3 +5,5 @@ common/vmlinux.h
 **/*.o
 *.tmp
 *.log
+.tutorial/
+scripts/__pycache__/
