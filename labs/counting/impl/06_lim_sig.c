@@ -22,6 +22,13 @@
 #if OS_HAS_POSIX_SIGNALS
 #include <signal.h>
 
+/*
+ * 4 状态信号窃取状态机（仅在慢路径回收其他线程预留时触发）：
+ *   THEFT_IDLE  -> THEFT_REQ   (flusher 写 release 并发送 SIGUSR1)
+ *   THEFT_REQ   -> THEFT_ACK   (目标线程信号处理函数确认收到)
+ *   THEFT_ACK   -> THEFT_READY (若未在快路径则由信号处理函数直接推进；否则由快路径退出时推进)
+ *   THEFT_READY -> THEFT_IDLE  (flusher 回收并清零 counter/countermax 后写 release 恢复)
+ */
 enum {
     THEFT_IDLE = 0,
     THEFT_REQ = 1,
@@ -30,8 +37,8 @@ enum {
 };
 
 typedef struct {
-    ALIGN_CACHE _Atomic int theft;
-    _Atomic int counting;
+    ALIGN_CACHE _Atomic int theft; /* 跨核同步状态字：协调 flusher、信号处理函数与快路径 */
+    _Atomic int counting;          /* 同线程标记：1 表示当前处于快路径读写窗口内 */
     _Atomic uint64_t counter;
     _Atomic uint64_t countermax;
     pthread_t pthread_id;
@@ -46,6 +53,11 @@ static uint64_t g_globalreserve = 0;
 static uint64_t g_batch_max = 1024;
 static OS_TLS int tl_tid = -1;
 
+/*
+ * SIGUSR1 异步信号处理函数（仅使用 async-signal-safe 的原子操作）：
+ * 若打断时目标线程不在快路径（counting == 0），直接推进至 THEFT_READY 允许 flusher 回收；
+ * 若正在快路径内（counting == 1），停在 THEFT_ACK，交由 fastpath_exit() 完成更新后推进。
+ */
 static void flush_local_count_sig(int unused) {
     (void)unused;
     int tid = tl_tid;
@@ -63,6 +75,7 @@ static void flush_local_count_sig(int unused) {
     }
 }
 
+/* 将当前线程的局部计数与预留归还全局池；调用方须持有 g_gblcnt_mutex（此时本线程 theft 必为 IDLE）。 */
 static void globalize_count_locked(int tid) {
     uint64_t c = atomic_load_explicit(&g_slots[tid].counter, memory_order_relaxed);
     uint64_t cmax = atomic_load_explicit(&g_slots[tid].countermax, memory_order_relaxed);
@@ -72,6 +85,11 @@ static void globalize_count_locked(int tid) {
     atomic_store_explicit(&g_slots[tid].countermax, 0, memory_order_relaxed);
 }
 
+/*
+ * 慢路径精确回收：向所有持有预留（countermax > 0）的其他活跃线程发 SIGUSR1，
+ * 等待其状态机进入 THEFT_READY（acquire 同步边保证观测到最新 counter）后再清零并重置为 IDLE。
+ * 调用方须持有 g_gblcnt_mutex。
+ */
 static void flush_local_count_locked(int self_tid) {
     bool signaled[MAX_THREADS] = {false};
     int pending = 0;
@@ -121,6 +139,7 @@ static void flush_local_count_locked(int self_tid) {
     }
 }
 
+/* 分配本线程局部预算并居中初始化 counter，调用方须持有 g_gblcnt_mutex。 */
 static void balance_count_locked(int tid) {
     uint64_t avail = g_globalcountmax - g_globalcount - g_globalreserve;
     uint64_t new_max = avail / 2;
@@ -172,6 +191,10 @@ void counter_global_init(uint64_t limit, uint64_t batch_size) {
 
 void counter_global_destroy(void) {}
 
+/*
+ * 注册当前线程槽位：必须在加锁置 active = true 之前初始化 tl_tid，
+ * 确保首次收到 SIGUSR1 时本线程的 TLS 块已就绪，避免在信号上下文中触发惰性 TLS 分配。
+ */
 void counter_thread_register(int tid) {
     tl_tid = tid; /* Touch TLS before thread becomes visible to signals. */
     os_mutex_lock(&g_gblcnt_mutex);
@@ -194,6 +217,10 @@ void counter_thread_unregister(int tid) {
     tl_tid = -1;
 }
 
+/*
+ * 快路径统一出口：先以编译器屏障固定 counter 更新在 counting=0 之前，
+ * 再以第二次屏障保证先清 counting 再检查 THEFT_ACK，防止与本线程 SIGUSR1 处理函数错位导致 flusher 死等。
+ */
 static inline void fastpath_exit(lim_sig_slot_t *s) {
     atomic_signal_fence(memory_order_seq_cst);
     atomic_store_explicit(&s->counting, 0, memory_order_relaxed);
@@ -203,6 +230,12 @@ static inline void fastpath_exit(lim_sig_slot_t *s) {
     }
 }
 
+/*
+ * 零原子 RMW 快路径：
+ * 1. 先置 counting=1 + signal_fence 封锁信号处理函数直接进入 THEFT_READY；
+ * 2. 以 acquire 读取 theft（ARM64 编译为 ldapr），确保在看到 flusher 的 THEFT_IDLE(release)
+ *    之后再读 counter/countermax，防止乱序推测读拿到清零前的旧上限。
+ */
 bool counter_add(uint64_t delta) {
     int tid = tl_tid;
     lim_sig_slot_t *s = &g_slots[tid];
@@ -238,6 +271,7 @@ bool counter_add(uint64_t delta) {
     return true;
 }
 
+/* 与 counter_add 相同的非对称快/慢路径协议，保障下界 0 精确。 */
 bool counter_sub(uint64_t delta) {
     int tid = tl_tid;
     lim_sig_slot_t *s = &g_slots[tid];

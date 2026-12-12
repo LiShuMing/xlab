@@ -131,6 +131,8 @@
 /* =========================================================================
  * 6. CPU Relax & Monotonic High-Resolution Timer
  * ========================================================================= */
+
+/* 自旋等待提示：降低流水线空转能耗并减少对同核超线程/内存子系统的竞争。 */
 static inline void os_cpu_relax(void) {
 #if ARCH_ARM64
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -149,6 +151,7 @@ static inline void os_cpu_relax(void) {
 #endif
 }
 
+/* 返回单调递增纳秒时间戳（不受系统校时/NTP 跳变影响），用于微基准计时。 */
 static inline uint64_t os_monotonic_ns(void) {
 #if OS_MACOS
     return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
@@ -167,6 +170,7 @@ static inline uint64_t os_monotonic_ns(void) {
 #endif
 }
 
+/* 阻塞当前线程约 ms 毫秒，用于压测预热与采样窗口控制。 */
 static inline void os_sleep_ms(uint32_t ms) {
 #if OS_WINDOWS
     Sleep(ms);
@@ -178,6 +182,7 @@ static inline void os_sleep_ms(uint32_t ms) {
 #endif
 }
 
+/* 主动让出当前时间片，用于慢路径长时间自旋后的退避。 */
 static inline void os_thread_yield(void) {
 #if OS_WINDOWS
     SwitchToThread();
@@ -189,6 +194,8 @@ static inline void os_thread_yield(void) {
 /* =========================================================================
  * 7. CPU Topology & Worker Affinity / QoS
  * ========================================================================= */
+
+/* 返回当前系统在线逻辑 CPU 总数（失败时安全回退为 1）。 */
 static inline int os_cpu_count(void) {
 #if OS_WINDOWS
     DWORD n = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
@@ -199,6 +206,7 @@ static inline int os_cpu_count(void) {
 #endif
 }
 
+/* 返回性能核（P-core）数量；非异构平台或查询失败时退化为 os_cpu_count()。 */
 static inline int os_perf_core_count(void) {
 #if OS_MACOS
     int pcores = 0;
@@ -248,15 +256,18 @@ static inline void os_thread_tune_worker(int tid, int total_threads) {
 
 /* =========================================================================
  * 8. Cross-OS Mutex (static-initializable on POSIX and Windows)
+ * 约束：非可重入互斥锁；同一线程重复加锁将导致死锁。
  * ========================================================================= */
 #if OS_WINDOWS
 typedef SRWLOCK os_mutex_t;
 #define OS_MUTEX_INITIALIZER SRWLOCK_INIT
 
+/* 获取互斥锁（Windows SRWLOCK 独占模式，支持静态初始化）。 */
 static inline void os_mutex_lock(os_mutex_t *m) {
     AcquireSRWLockExclusive(m);
 }
 
+/* 释放互斥锁。 */
 static inline void os_mutex_unlock(os_mutex_t *m) {
     ReleaseSRWLockExclusive(m);
 }
@@ -264,10 +275,12 @@ static inline void os_mutex_unlock(os_mutex_t *m) {
 typedef pthread_mutex_t os_mutex_t;
 #define OS_MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
 
+/* 获取互斥锁。 */
 static inline void os_mutex_lock(os_mutex_t *m) {
     pthread_mutex_lock(m);
 }
 
+/* 释放互斥锁。 */
 static inline void os_mutex_unlock(os_mutex_t *m) {
     pthread_mutex_unlock(m);
 }
@@ -275,6 +288,8 @@ static inline void os_mutex_unlock(os_mutex_t *m) {
 
 /* =========================================================================
  * 9. Cross-OS Thread Wrapper
+ * 约定：os_thread_create 返回 0 表示成功、非 0 表示失败；成功创建的线程须由
+ * os_thread_join 回收句柄，避免资源泄漏。
  * ========================================================================= */
 typedef void *(*os_thread_fn_t)(void *);
 

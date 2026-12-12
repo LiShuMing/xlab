@@ -17,9 +17,10 @@ typedef struct {
 } end_slot_t;
 
 static end_slot_t g_slots[MAX_THREADS];
+/* g_slot_ptrs 与 g_finalcount 均由 g_final_mutex 保护，仅在注册/注销/读时访问。 */
 static _Atomic uint64_t *g_slot_ptrs[MAX_THREADS];
 static os_mutex_t g_final_mutex = OS_MUTEX_INITIALIZER;
-static uint64_t g_finalcount = 0;
+static uint64_t g_finalcount = 0; /* 已退出线程归并后的累计计数 */
 static OS_TLS int tl_tid = -1;
 
 counter_info_t counter_info(void) {
@@ -47,6 +48,7 @@ void counter_global_init(uint64_t limit, uint64_t batch_size) {
 
 void counter_global_destroy(void) {}
 
+/* 在锁保护下注册活跃槽位指针，使 counter_read() 仅累加当前存活线程。 */
 void counter_thread_register(int tid) {
     os_mutex_lock(&g_final_mutex);
     atomic_store_explicit(&g_slots[tid].value, 0, memory_order_relaxed);
@@ -55,6 +57,7 @@ void counter_thread_register(int tid) {
     tl_tid = tid;
 }
 
+/* 线程退出前在锁内将局部计数折叠入 g_finalcount 并摘除指针，防止退出丢数或重复累加。 */
 void counter_thread_unregister(int tid) {
     os_mutex_lock(&g_final_mutex);
     if (g_slot_ptrs[tid] != NULL) {
@@ -66,6 +69,7 @@ void counter_thread_unregister(int tid) {
     tl_tid = -1;
 }
 
+/* 单写者无锁快路径：无需获取 g_final_mutex，也无需原子 RMW。 */
 bool counter_add(uint64_t delta) {
     int tid = tl_tid;
     uint64_t cur = atomic_load_explicit(&g_slots[tid].value, memory_order_relaxed);
@@ -80,6 +84,7 @@ bool counter_sub(uint64_t delta) {
     return true;
 }
 
+/* 持锁汇总已退出线程的 g_finalcount 与全部存活线程槽位，防止与 unregister 并发丢数。 */
 uint64_t counter_read(void) {
     uint64_t sum;
     os_mutex_lock(&g_final_mutex);

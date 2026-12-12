@@ -12,8 +12,10 @@
 #include <stdbool.h>
 #include "counter.h"
 
+/* 局部打包字段单侧上限（留出最高位防 32 位算术溢出）。 */
 #define MAX_LOCAL_PACKED ((uint64_t)0x7FFFFFFFULL)
 
+/* 每线程将 (counter, countermax) 合并进单字 cm，使远端线程可原子整字窃取归零。 */
 typedef struct {
     ALIGN_CACHE _Atomic uint64_t cm;
     bool active;
@@ -27,15 +29,18 @@ static uint64_t g_globalreserve = 0;
 static uint64_t g_batch_max = 1024;
 static OS_TLS int tl_tid = -1;
 
+/* 将 32 位 (counter, countermax) 打包为低 32 位 / 高 32 位，避免字节序与严格别名问题。 */
 static inline uint64_t pack_cm(uint32_t c, uint32_t cmax) {
     return ((uint64_t)cmax << 32) | (uint64_t)c;
 }
 
+/* 解包单字 cm 中的局部计数 c 与局部上限 cmax。 */
 static inline void unpack_cm(uint64_t v, uint32_t *c, uint32_t *cmax) {
     *c = (uint32_t)(v & 0xFFFFFFFFULL);
     *cmax = (uint32_t)(v >> 32);
 }
 
+/* 原子清零本线程打包字并将 (c, cmax) 归还全局池；调用方须持有 g_gblcnt_mutex。 */
 static void globalize_count_locked(int tid) {
     uint64_t old = atomic_exchange_explicit(&g_slots[tid].cm, 0, memory_order_acq_rel);
     uint32_t c, cmax;
@@ -44,6 +49,11 @@ static void globalize_count_locked(int tid) {
     g_globalreserve -= cmax;
 }
 
+/*
+ * 精确上下界核心：通过 atomic_exchange(0, acq_rel) 原子“偷回”所有活跃线程的局部预留。
+ * 与目标线程快路径 CAS 互斥：谁先成功谁负责记账，保证计数严格守恒、零丢数。
+ * 调用方须持有 g_gblcnt_mutex。
+ */
 static void flush_local_count_locked(void) {
     for (int i = 0; i < MAX_THREADS; i++) {
         if (!g_slots[i].active) {
@@ -59,6 +69,7 @@ static void flush_local_count_locked(void) {
     }
 }
 
+/* 重新分配本线程打包预算；使用 release 写发布给后续可能发生窃取的慢路径线程。 */
 static void balance_count_locked(int tid) {
     uint64_t avail = g_globalcountmax - g_globalcount - g_globalreserve;
     uint64_t new_max = avail / 2;
@@ -126,6 +137,10 @@ void counter_thread_unregister(int tid) {
     tl_tid = -1;
 }
 
+/*
+ * 快路径：对本线程私有 cm 做本地无竞争 CAS（仅在被慢路径 flush 抢走时才重试/回退）。
+ * 慢路径：全局剩余不足时调用 flush_local_count_locked() 回收全部预留，保证精确上限。
+ */
 bool counter_add(uint64_t delta) {
     int tid = tl_tid;
     if (delta <= MAX_LOCAL_PACKED) {
@@ -160,6 +175,7 @@ bool counter_add(uint64_t delta) {
     return true;
 }
 
+/* 与 counter_add 对称：本地余额不足时进入慢路径，必要时回收全部线程计数以保证精确下界 0。 */
 bool counter_sub(uint64_t delta) {
     int tid = tl_tid;
     if (delta <= MAX_LOCAL_PACKED) {

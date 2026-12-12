@@ -1,3 +1,9 @@
+/*
+ * 统一并行计数器微基准驱动。
+ * 通过 phase 状态机（0=就绪等待 -> 1=预热 -> 2=计时采样 -> 3=停止）同步全部工作线程，
+ * 支持线程数、读写比例、batch 大小、多轮中位数采样（--repeats）与线程公平性（fair=min/max）统计。
+ */
+
 #include "os_platform.h"
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -11,23 +17,26 @@
 #define ARCH_TAG ARCH_NAME
 #endif
 
+/* 单个压测工作线程的运行配置与输出统计。 */
 typedef struct {
     int tid;
     int total_threads;
-    uint32_t read_threshold; /* out of 10000 */
-    _Atomic int *phase;      /* 0=wait, 1=warmup, 2=measure, 3=stop */
+    uint32_t read_threshold; /* 万分比读概率阈值（0..10000，例如 1% -> 100） */
+    _Atomic int *phase;      /* 全局阶段字：0=wait, 1=warmup, 2=measure, 3=stop */
     uint64_t ops;
-    uint64_t read_sink;
+    uint64_t read_sink;      /* 累加读结果，防止编译器死代码消除 counter_read() */
 } bench_worker_t;
 
+/* 单轮采样的聚合指标；多轮采样按 mops_s 排序取中位数以抑制抖动。 */
 typedef struct {
     uint64_t total_ops;
     double elapsed_ms;
     double mops_s;
     double ns_per_op;
-    double fairness_min_max; /* min(thread_ops) / max(thread_ops), 1.0 = ideal */
+    double fairness_min_max; /* min(thread_ops) / max(thread_ops)，越接近 1.0 越公平 */
 } sample_t;
 
+/* 极轻量每线程 PRNG，避免读写混合基准被 rand() 全局锁污染。 */
 static inline uint32_t xorshift32(uint32_t *state) {
     uint32_t x = *state;
     x ^= x << 13;
@@ -37,6 +46,11 @@ static inline uint32_t xorshift32(uint32_t *state) {
     return x;
 }
 
+/*
+ * 工作线程主循环：
+ * 内层以 64 次操作为一批摊薄 phase 原子检查开销；纯写模式单独拆分支，
+ * 避免在 read_pct == 0 时引入 PRNG 与分支预测噪声。
+ */
 static void *bench_thread(void *arg) {
     bench_worker_t *w = (bench_worker_t *)arg;
     os_thread_tune_worker(w->tid, w->total_threads);
@@ -83,6 +97,7 @@ static void *bench_thread(void *arg) {
     return NULL;
 }
 
+/* qsort 比较器：按总吞吐 mops_s 升序排列以选取中位数样本。 */
 static int cmp_sample_mops(const void *a, const void *b) {
     const sample_t *sa = (const sample_t *)a;
     const sample_t *sb = (const sample_t *)b;
@@ -91,6 +106,10 @@ static int cmp_sample_mops(const void *a, const void *b) {
     return 0;
 }
 
+/*
+ * 执行单轮完整压测（初始化 -> 预热 -> 定时采样 -> 汇总吞吐与公平性）。
+ * 注意：warmup_ms 默认 200ms，用于给 Apple Silicon DVFS 留出升频稳定窗口。
+ */
 static sample_t run_once(int nthreads, uint32_t duration_ms, uint32_t warmup_ms,
                          uint32_t read_threshold, uint64_t limit, uint64_t batch) {
     counter_global_init(limit, batch);

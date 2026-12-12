@@ -9,6 +9,7 @@
 #include <stdatomic.h>
 #include "counter.h"
 
+/* 条带数必须为 2 的幂，便于用位与替代取模映射线程槽位。 */
 #define NUM_STRIPES 64
 
 typedef struct {
@@ -16,6 +17,7 @@ typedef struct {
 } stripe_cell_t;
 
 static stripe_cell_t g_stripes[NUM_STRIPES];
+/* 已使用条带的最大下标，避免 counter_read() 扫描未使用的空条带。 */
 static _Atomic int g_max_stripe = -1;
 static OS_TLS int tl_stripe = 0;
 
@@ -41,6 +43,7 @@ void counter_global_init(uint64_t limit, uint64_t batch_size) {
 
 void counter_global_destroy(void) {}
 
+/* 将 tid 映射到固定条带并发布新的 g_max_stripe 上界（与 counter_read 的 acquire 配对）。 */
 void counter_thread_register(int tid) {
     int idx = tid & (NUM_STRIPES - 1);
     tl_stripe = idx;
@@ -56,6 +59,7 @@ void counter_thread_unregister(int tid) {
     (void)tid;
 }
 
+/* 对本线程专属条带执行无竞争原子加，用于与 01_atomic（跨核竞争）和 02_stat（非 RMW）做三层对照。 */
 bool counter_add(uint64_t delta) {
     atomic_fetch_add_explicit(&g_stripes[tl_stripe].value, delta, memory_order_relaxed);
     return true;
@@ -66,6 +70,7 @@ bool counter_sub(uint64_t delta) {
     return true;
 }
 
+/* 累加活跃条带前缀 [0, max_s]；并发写入期间返回近似快照。 */
 uint64_t counter_read(void) {
     int max_s = atomic_load_explicit(&g_max_stripe, memory_order_acquire);
     uint64_t sum = 0;

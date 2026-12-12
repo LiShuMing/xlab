@@ -11,6 +11,12 @@
 #include <stdbool.h>
 #include "counter.h"
 
+/*
+ * 核心不变量（在 g_gblcnt_mutex 保护下维护）：
+ *   1. g_globalcount + g_globalreserve <= g_globalcountmax
+ *   2. 任意活跃线程满足 0 <= counter <= countermax，且 sum(countermax) == g_globalreserve
+ * 因此真实总数 g_globalcount + sum(counter) 严格落在 [0, g_globalcountmax] 内。
+ */
 typedef struct {
     ALIGN_CACHE _Atomic uint64_t counter;
     _Atomic uint64_t countermax;
@@ -25,6 +31,7 @@ static uint64_t g_globalreserve = 0;
 static uint64_t g_batch_max = 1024;
 static OS_TLS int tl_tid = -1;
 
+/* 将本线程的局部计数与剩余预留全部归还全局池；调用方必须已持有 g_gblcnt_mutex。 */
 static void globalize_count_locked(int tid) {
     uint64_t c = atomic_load_explicit(&g_slots[tid].counter, memory_order_relaxed);
     uint64_t cmax = atomic_load_explicit(&g_slots[tid].countermax, memory_order_relaxed);
@@ -34,6 +41,11 @@ static void globalize_count_locked(int tid) {
     atomic_store_explicit(&g_slots[tid].countermax, 0, memory_order_relaxed);
 }
 
+/*
+ * 从全局剩余预算中批发最多一半（且不超过 g_batch_max）作为本线程局部上限，
+ * 并将初始局部计数置于 new_max/2（受 g_globalcount 约束），使后续 add/sub 均可走快路径。
+ * 调用方必须已持有 g_gblcnt_mutex 且此前已调用 globalize_count_locked(tid)。
+ */
 static void balance_count_locked(int tid) {
     uint64_t avail = g_globalcountmax - g_globalcount - g_globalreserve;
     uint64_t new_max = avail / 2;
@@ -96,6 +108,10 @@ void counter_thread_unregister(int tid) {
     tl_tid = -1;
 }
 
+/*
+ * 快路径：仅检查并更新本线程私有 counter（无锁、无 RMW）。
+ * 慢路径：持全局锁归还并检查全局剩余额度；不回收其他线程预留，因此上限为近似值。
+ */
 bool counter_add(uint64_t delta) {
     int tid = tl_tid;
     uint64_t c = atomic_load_explicit(&g_slots[tid].counter, memory_order_relaxed);
@@ -117,6 +133,7 @@ bool counter_add(uint64_t delta) {
     return true;
 }
 
+/* 快路径本地扣减；余额不足时走慢路径从 g_globalcount 扣减并重新平衡局部额度。 */
 bool counter_sub(uint64_t delta) {
     int tid = tl_tid;
     uint64_t c = atomic_load_explicit(&g_slots[tid].counter, memory_order_relaxed);
@@ -137,6 +154,7 @@ bool counter_sub(uint64_t delta) {
     return true;
 }
 
+/* 持全局锁汇总 g_globalcount 与全部活跃线程局部计数，避免与 globalize/balance 并发冲突。 */
 uint64_t counter_read(void) {
     uint64_t sum;
     os_mutex_lock(&g_gblcnt_mutex);

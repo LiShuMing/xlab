@@ -10,6 +10,7 @@
 #include <stdatomic.h>
 #include "counter.h"
 
+/* 独占单条缓存行，避免与邻近静态全局变量发生无关伪共享。 */
 typedef struct {
     ALIGN_CACHE _Atomic uint64_t value;
 } aligned_atomic_t;
@@ -37,6 +38,7 @@ void counter_global_destroy(void) {}
 void counter_thread_register(int tid) { (void)tid; }
 void counter_thread_unregister(int tid) { (void)tid; }
 
+/* 仅需保证计数原子性，无需跨地址可见序，使用 relaxed 避免额外屏障。 */
 bool counter_add(uint64_t delta) {
     atomic_fetch_add_explicit(&g_counter.value, delta, memory_order_relaxed);
     return true;
@@ -47,6 +49,7 @@ bool counter_sub(uint64_t delta) {
     return true;
 }
 
+/* 单点原子读取，无上限实现下直接返回瞬时精确值。 */
 uint64_t counter_read(void) {
     return atomic_load_explicit(&g_counter.value, memory_order_relaxed);
 }

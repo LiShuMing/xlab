@@ -1,3 +1,12 @@
+/*
+ * 并行计数器正确性与不变量压测套件。
+ * 覆盖四类核心性质：
+ *   1. 多线程纯写守恒性（无丢更新）；
+ *   2. 多波次线程动态启停归并（防退出丢数）；
+ *   3. 混合加减与并发读一致性；
+ *   4. 限额类实现多轮冲顶/抽干的上下界不变量（重点压测 ARM64 弱内存序窃取路径）。
+ */
+
 #include "os_platform.h"
 #include <assert.h>
 #include <stdatomic.h>
@@ -7,6 +16,7 @@
 #include <stdlib.h>
 #include "counter.h"
 
+/* 压测工作线程上下文：start_flag 充当起跑发令栅栏，放大并发撞车概率。 */
 typedef struct {
     int tid;
     uint64_t iters;
@@ -15,6 +25,7 @@ typedef struct {
     _Atomic int *start_flag;
 } worker_arg_t;
 
+/* 纯加压测工作线程：累计返回 true 的成功次数，用于校验总守恒与上限不越界。 */
 static void *worker_pure_add(void *arg) {
     worker_arg_t *w = (worker_arg_t *)arg;
     counter_thread_register(w->tid);
@@ -32,6 +43,7 @@ static void *worker_pure_add(void *arg) {
     return NULL;
 }
 
+/* 混合加减并周期性穿插 counter_read()，验证并发读不破坏写路径守恒性。 */
 static void *worker_add_and_sub(void *arg) {
     worker_arg_t *w = (worker_arg_t *)arg;
     counter_thread_register(w->tid);
@@ -56,6 +68,7 @@ static void *worker_add_and_sub(void *arg) {
     return NULL;
 }
 
+/* 抽干压测工作线程：持续尝试减 1，用于验证精确下界 0 与防下溢。 */
 static void *worker_drain_sub(void *arg) {
     worker_arg_t *w = (worker_arg_t *)arg;
     counter_thread_register(w->tid);
@@ -73,6 +86,7 @@ static void *worker_drain_sub(void *arg) {
     return NULL;
 }
 
+/* 验证无上限场景下多线程高并发 counter_add() 最终精确守恒。 */
 static void test_pure_add_conservation(int nthreads, uint64_t iters) {
     counter_global_init(0, 256);
     os_thread_t th[MAX_THREADS];
@@ -103,6 +117,7 @@ static void test_pure_add_conservation(int nthreads, uint64_t iters) {
     counter_global_destroy();
 }
 
+/* 模拟 5 波次线程重复复用相同 tid 并退出，检验 unregister 折叠不丢数也不重复计数。 */
 static void test_thread_lifecycle_churn(void) {
     counter_global_init(0, 128);
     uint64_t expected_total = 0;
@@ -132,6 +147,7 @@ static void test_thread_lifecycle_churn(void) {
     counter_global_destroy();
 }
 
+/* 验证并发 add/sub/read 混合执行后，最终读值严格等于 total_add - total_sub。 */
 static void test_mixed_add_sub_read(int nthreads, uint64_t iters) {
     counter_global_init(0, 128);
     os_thread_t th[MAX_THREADS];
@@ -161,6 +177,12 @@ static void test_mixed_add_sub_read(int nthreads, uint64_t iters) {
     counter_global_destroy();
 }
 
+/*
+ * 紧边界上下界压测：8 线程以 12000 次尝试冲击 limit=4000（batch=64），随后再抽干至 0，
+ * 连续 3 轮强迫高频触发 05_lim_atomic 的 swpal 窃取与 06_lim_sig 的 SIGUSR1 窃取。
+ *   - 所有 supports_limit 实现必须满足：永不超限（total_ok <= limit）且永不下溢；
+ *   - exact_limit 实现还必须满足：每轮精确填满至 limit 且精确抽干至 0。
+ */
 static void test_limit_enforcement(counter_info_t info) {
     if (!info.supports_limit) {
         return;
