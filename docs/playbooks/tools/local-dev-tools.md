@@ -229,9 +229,13 @@
 
 ### 4. 实测评估记录表
 
+> EL7 / glibc 2.17 Linux 开发环境上的 16 项工具完整安装、避坑与自动化 7 天频次监控见 [el7-llm-dev-tools-setup-and-ops-monitoring.md](el7-llm-dev-tools-setup-and-ops-monitoring.md)。
+
 | 工具 | 启用日期 | 7 天调用次数 | 对照实验结果（耗时 / Token / 命中率） | 维护成本（RAM / 磁盘 / 误报） | 结论（保留 / 按需 / 淘汰） | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `roborev` | 2026-12-05 | — | 待统计（`roborev report summary` & `cost`） | 待观察 | 试用中 | 已在 17 个个人 repo 执行 `init` |
-| `zoekt` | — | — | 待测 | 待测 | 待试用 | 建议第一批 |
-| `qmd` | — | — | 待测 | 待测 | 待试用 | 建议第一批 |
-| `difftastic` | — | — | 待测 | 待测 | 待试用 | 建议第一批 |
+| `roborev` | 2026-12-05 | 接入本地 `dev-ops` 实时统计 | 待统计（`make tools-status` & `roborev report summary`） | ~75 MiB daemon | 试用中 | 已覆盖主仓及全部 linked worktree |
+| `zoekt` + `zk` | 2026-12-06 | 接入本地 `dev-ops` 实时统计 | 符号查询 `0.0ms`（2,635 文件 / 26,117 符号） | ~62 MiB / 42 MiB 分片 | 试用中 | `127.0.0.1:6070`，`ionice/nice` 低优常驻 |
+| `qmd` | 2026-12-06 | 接入本地 `dev-ops` 实时统计 | BM25 索引 `xlab` + `ops`（120 篇，8.1 MiB） | 0 MiB 常驻 | 试用中 | `bun:sqlite` 零常驻 |
+| `difftastic` + `difft-json` | 2026-12-06 | 接入本地 `dev-ops` 实时统计 | `--summary` / `--check-only` 实测通过 | 0 MiB 常驻 | 试用中 | 已配安全别名 `git dft`/`dshow`/`dlog` |
+| `ast-grep` / `yq` / `fd` / `kata` | 2026-12-07 | 接入本地 `dev-ops` 实时统计 | 待观察（7 天 `make tools-status` 复盘） | 0 MiB 常驻 | 试用中 | 第一梯队（EL7 / glibc 2.17 源码编译通过） |
+| `hyperfine` / `serena` / `scc` / `fzf` | 2026-12-07 | 接入本地 `dev-ops` 实时统计 | 待观察（7 天 `make tools-status` 复盘） | 0 MiB 常驻（`serena` 按需单仓） | 试用中 | 第二梯队（`serena` 借 conda `libjpeg-turbo` 编译） |
