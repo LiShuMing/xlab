@@ -35,7 +35,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | 并行计数、perfbook 第 5 章、LL/SC vs LSE、缓存行伪共享 | [labs/counting/](labs/counting/) |
 | SlateDB、OpenDAL、阿里云 OSS、存算分离 LSM、Writer Fencing、Foyer 缓存 | [labs/slatedb-oss/](labs/slatedb-oss/)、[内核剖析](docs/systems/slatedb/slatedb-deep-dive.md) |
 | TypeScript 实验报告可视化、JSON 基准聚合对比面板 | [labs/lab-viewer/](labs/lab-viewer/) |
-| Qwen3 本机持续实验、LoRA、SFT、GRPO、凑数/迷宫/SQL 程序奖励 | [labs/reasoning-lab/](labs/reasoning-lab/) |
+| Qwen3 本机持续实验、LoRA、SFT、GRPO、凑数/迷宫/SQL 程序奖励 | [labs/llm-system/training/](labs/llm-system/training/) |
 | C++ 数据结构、并发、协程、COW、一致性哈希 | [cc/cclab/](cc/cclab/) |
 | LeetCode、LCR、面试题、基础算法 | [cc/algo/](cc/algo/)、[rust/rlab/tools/leetcode/](rust/rlab/tools/leetcode/)、[python/pylab/](python/pylab/) |
 | KV、MemTable、SkipList、Arena | [labs/tinykv/](labs/tinykv/) |
@@ -76,7 +76,8 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | scikit-learn、表格预测、Pipeline、防数据泄漏、HistGB、概率校准、LLM 路由器 | [labs/sklearn/](labs/sklearn/)、[学习计划](labs/sklearn/STUDY_PLAN.md) |
 | GPU、CUDA/ROCm、本地模型 | [labs/llm/env/](labs/llm/env/) |
 | GPU Roofline、CUDA/Triton 融合算子、CUDA Graph、单卡共享干扰 | [labs/gpu-kernel/](labs/gpu-kernel/) |
-| 迷你推理引擎、Paged KV、Continuous Batching、Prefix Cache、投机解码 | [labs/infer-engine/](labs/infer-engine/) |
+| 迷你推理引擎、Paged KV、Continuous Batching、Prefix Cache、投机解码、Metal/Triton PagedAttention、GRPO Rollout 桥接 | [labs/llm-system/](labs/llm-system/)（[engine](labs/llm-system/engine/) / [bridge](labs/llm-system/bridge/)） |
+| NanoJev、System-1 并行决策模型、boolean/choice/score 概率推理、Apple Silicon MPS | [labs/nanojev/](labs/nanojev/) |
 | Windows 构建、兼容性 | [tools/build-windows.ps1](tools/build-windows.ps1)、[WINDOWS.md](WINDOWS.md) |
 
 ## 主题实验室（labs/）
@@ -96,8 +97,8 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/llm/](labs/llm/) | 大模型三阶段：GPU 环境与诊断、Tiny Transformer 训练、量化评测 | [README](labs/llm/README.md)、[train](labs/llm/train/README.md)、[bench](labs/llm/bench/README.md) |
 | [labs/sklearn/](labs/sklearn/) | LLM 时代 scikit-learn 四周学习计划与 8 组可复现实验：防泄漏 Pipeline、切分、正则化对拍、HistGB、概率校准/阈值、置换重要性、无监督异常与 LLM 路由 | [README](labs/sklearn/README.md)、[STUDY_PLAN](labs/sklearn/STUDY_PLAN.md)、[lab.py](labs/sklearn/lab.py) |
 | [labs/gpu-kernel/](labs/gpu-kernel/) | 单卡 GPU Roofline 标定、CUDA C++ / Triton 融合算子、CUDA Graph 与单卡多进程干扰实验 | [README](labs/gpu-kernel/README.md)、[Makefile](labs/gpu-kernel/Makefile)、[RESULTS](labs/gpu-kernel/RESULTS.md) |
-| [labs/infer-engine/](labs/infer-engine/) | 从零实现的单机迷你推理引擎（mini-vLLM）：Static/Paged KV、Continuous Batching、Prefix Cache 与投机解码 | [README](labs/infer-engine/README.md)、[Makefile](labs/infer-engine/Makefile)、[RESULTS](labs/infer-engine/RESULTS.md) |
-| [labs/reasoning-lab/](labs/reasoning-lab/) | 独立 Qwen3 CUDA/MPS/CPU 实验台：手写模型、LoRA、SFT/GRPO、可验证任务与配对评测 | [README](labs/reasoning-lab/README.md)、[pyproject.toml](labs/reasoning-lab/pyproject.toml) |
+| [labs/llm-system/](labs/llm-system/) | 一体化 LLM 推理引擎与 RLVR 后训练实验室：mini-vLLM Serving 引擎（[engine/](labs/llm-system/engine/)）、真实 Qwen3 LoRA/SFT/GRPO 后训练（[training/](labs/llm-system/training/)）及零拷贝 Paged KV / COW / Metal MSL 桥接层（[bridge/](labs/llm-system/bridge/)） | [README](labs/llm-system/README.md)、[Makefile](labs/llm-system/Makefile)、[engine/RESULTS](labs/llm-system/engine/RESULTS.md) |
+| [labs/nanojev/](labs/nanojev/) | NanoJev（0.6B 并行 System-1 决策模型）跨平台构建、权重管理、三原语冒烟与本地服务调度环境 | [README](labs/nanojev/README.md)、[Makefile](labs/nanojev/Makefile)、[pyproject.toml](labs/nanojev/pyproject.toml) |
 | [labs/daft/](labs/daft/) | Daft native 列式执行、batch 与 UDF 可复现实验 | [README](labs/daft/README.md)、[实验入口](labs/daft/lab.py) |
 | [labs/raylab/](labs/raylab/) | Ray 调度、数据流水线、shuffle、故障恢复与对象生命周期实验 | [README](labs/raylab/README.md)、[启动器](labs/raylab/lab.py)、[依赖](labs/raylab/requirements.txt) |
 | [labs/cache/](labs/cache/) | 六种缓存策略的确定性轨迹重放、行为观测和离线报告 | [README](labs/cache/README.md)、[Makefile](labs/cache/Makefile)、[CMakeLists](labs/cache/CMakeLists.txt) |

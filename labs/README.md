@@ -17,9 +17,9 @@
 | `llm/` | 大语言模型（Large Language Model）：环境、训练、评测三阶段，外加 PyTorch 与 NumPy/pandas 基础 | [llm/README.md](llm/README.md) |
 | `sklearn/` | LLM 时代视角下的 scikit-learn 学习计划与 8 组确定性机制实验：零泄漏 Pipeline、切分语义、正则化对拍、HistGB、概率校准与代价阈值、Nested CV / 置换重要性、无监督异常与 LLM 路由 | [sklearn/README.md](sklearn/README.md) |
 | `gpu-kernel/` | 单卡 GPU Roofline 标定、CUDA C++ / Triton 融合算子（Fused RMSNorm / Online Softmax）与 CUDA Graph / 单卡共享实验 | [gpu-kernel/README.md](gpu-kernel/README.md) |
-| `infer-engine/` | 从零实现的单机迷你推理引擎（mini-vLLM）：Static/Paged KV、Continuous Batching、Chunked Prefill、Prefix Cache 与投机解码 | [infer-engine/README.md](infer-engine/README.md) |
+| `llm-system/` | 一体化 LLM 推理引擎与 RLVR 后训练实验台：`engine/`（mini-vLLM、Paged KV、投机解码、Metal MSL / Triton PagedAttention、Sparse MoE）、`training/`（真实 Qwen3 + LoRA + SFT/GRPO + 程序判题）与 `bridge/`（用引擎直接驱动真实 Qwen3 GRPO 组采样） | [llm-system/README.md](llm-system/README.md) |
 | `llama-cpp/` | `llama.cpp` 源码架构剖析、RTX 5070 Ti (`sm_120`) + AVX-512 编译基准、异构调度与 `nsys`/`ncu` 分层性能实验台 | [llama-cpp/README.md](llama-cpp/README.md) |
-| `reasoning-lab/` | Apple Silicon 上的 Qwen3、LoRA、SFT/GRPO、程序判题、实验恢复与成本评测 | [reasoning-lab/README.md](reasoning-lab/README.md) |
+| `nanojev/` | NanoJev（0.6B 并行 System-1 决策模型）的跨平台构建、权重下载、三原语冒烟与本地服务调度环境（支持 Apple Silicon MPS/CPU 与 CUDA） | [nanojev/README.md](nanojev/README.md) |
 | `hashmap/` | 哈希表策略、固定键 perfect hash 对照与离线性能报告 | [hashmap/README.md](hashmap/README.md) |
 | `cache/` | 缓存淘汰与准入：确定性轨迹、策略行为、参数对照和离线报告 | [cache/README.md](cache/README.md) |
 | `raylab/` | Ray 资源调度、数据流水线、shuffle、故障恢复与对象生命周期 | [raylab/README.md](raylab/README.md) |

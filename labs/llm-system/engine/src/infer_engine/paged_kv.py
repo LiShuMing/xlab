@@ -1,9 +1,10 @@
-"""M2.2: BlockManager and PagedKVCache (OS virtual-memory paging for LLM KV cache).
+"""M2.2 & M3.4: BlockManager and PagedKVCache (OS virtual-memory paging for LLM KV cache).
 
 Maintains strict conservation invariants:
   - len(free_blocks) + len(allocated_blocks) == num_blocks (where allocated = refcount > 0)
-  - Supports Copy-on-Write (COW) / shared prefix blocks via reference counts
-  - Supports CPU Swap-Out / Swap-In (CUDA <-> pinned/host RAM) for preemption benchmarks
+  - Supports true tail-block Copy-on-Write (COW) and zero-copy `fork_sequence` for
+    Pass@k / GRPO group rollouts and MCTS branching at arbitrary non-block-aligned offsets
+  - Supports CPU Swap-Out / Swap-In for preemption benchmarks
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ class BlockManager:
         self.page_tables: dict[int, list[int]] = {}
         # seq_id -> current number of logical tokens stored in KV
         self.seq_lens: dict[int, int] = {}
+        self.total_cow_copies = 0
 
     @property
     def num_free_blocks(self) -> int:
@@ -85,11 +87,24 @@ class BlockManager:
         return False
 
     def blocks_needed_for_append(self, seq_id: int, num_new_tokens: int) -> int:
-        """Return how many additional physical blocks are needed to append `num_new_tokens`."""
+        """Return how many additional physical blocks are needed to append `num_new_tokens`.
+
+        Accounts for +1 COW block when appending writes into an existing partially filled
+        tail block currently shared by multiple sequences (`refcount > 1`).
+        """
+        if num_new_tokens <= 0:
+            return 0
         cur_len = self.seq_lens.get(seq_id, 0)
-        cur_blocks = len(self.page_tables.get(seq_id, []))
+        table = self.page_tables.get(seq_id, [])
+        cur_blocks = len(table)
         target_blocks = (cur_len + num_new_tokens + self.block_size - 1) // self.block_size
-        return max(0, target_blocks - cur_blocks)
+        new_blocks = max(0, target_blocks - cur_blocks)
+        needs_tail_cow = (
+            cur_len % self.block_size != 0
+            and cur_blocks > 0
+            and self.refcounts[table[-1]] > 1
+        )
+        return new_blocks + (1 if needs_tail_cow else 0)
 
     def can_append(self, seq_id: int, num_new_tokens: int) -> bool:
         return self.blocks_needed_for_append(seq_id, num_new_tokens) <= self.num_free_blocks
@@ -103,11 +118,57 @@ class BlockManager:
         self.page_tables[seq_id] = list(shared_blocks)
         self.seq_lens[seq_id] = prefix_len
 
-    def allocate_slots(self, seq_id: int, num_new_tokens: int) -> list[tuple[int, int]]:
-        """Allocate physical (block_id, offset) slots for `num_new_tokens` appended to `seq_id`.
+    def fork_sequence(self, src_seq_id: int, dst_seq_id: int) -> None:
+        """Zero-copy fork `src_seq_id` into `dst_seq_id`, sharing all blocks including tail block."""
+        if src_seq_id not in self.page_tables:
+            raise KeyError(f"Unknown source sequence: {src_seq_id}")
+        if dst_seq_id in self.page_tables:
+            raise ValueError(f"Destination sequence {dst_seq_id} already exists")
+        src_table = self.page_tables[src_seq_id]
+        for bid in src_table:
+            self.inc_ref(bid)
+        self.page_tables[dst_seq_id] = list(src_table)
+        self.seq_lens[dst_seq_id] = self.seq_lens[src_seq_id]
 
-        Handles Copy-on-Write if the tail block is shared (refcount > 1) and partially filled.
+    def allocate_slots_with_cow(
+        self, seq_id: int, num_new_tokens: int
+    ) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+        """Allocate slots for `num_new_tokens`, performing tail-block COW when `refcount > 1`.
+
+        Returns `(slots, cow_copies)` where each `(old_bid, new_bid)` entry instructs
+        `PagedKVCache` to copy physical KV contents from `old_bid` to `new_bid`.
         """
+        if seq_id not in self.page_tables:
+            self.page_tables[seq_id] = []
+            self.seq_lens[seq_id] = 0
+
+        cur_len = self.seq_lens[seq_id]
+        table = self.page_tables[seq_id]
+        slots: list[tuple[int, int]] = []
+        cow_copies: list[tuple[int, int]] = []
+
+        for i in range(num_new_tokens):
+            pos = cur_len + i
+            logical_blk = pos // self.block_size
+            offset = pos % self.block_size
+            if logical_blk >= len(table):
+                table.append(self.alloc_block())
+            else:
+                old_bid = table[logical_blk]
+                if self.refcounts[old_bid] > 1:
+                    new_bid = self.alloc_block()
+                    table[logical_blk] = new_bid
+                    # old_bid had rc >= 2 so dec_ref keeps it pinned (rc >= 1) during copy.
+                    self.dec_ref(old_bid)
+                    cow_copies.append((old_bid, new_bid))
+                    self.total_cow_copies += 1
+            slots.append((table[logical_blk], offset))
+
+        self.seq_lens[seq_id] = cur_len + num_new_tokens
+        return slots, cow_copies
+
+    def allocate_slots(self, seq_id: int, num_new_tokens: int) -> list[tuple[int, int]]:
+        """Allocate physical (block_id, offset) slots; raises if physical COW copy is required."""
         if seq_id not in self.page_tables:
             self.page_tables[seq_id] = []
             self.seq_lens[seq_id] = 0
@@ -123,11 +184,11 @@ class BlockManager:
             if logical_blk >= len(table):
                 table.append(self.alloc_block())
             else:
-                # Copy-on-write safety: if tail block is somehow shared, never mutate in place.
                 bid = table[logical_blk]
                 if self.refcounts[bid] > 1:
                     raise RuntimeError(
-                        f"Attempted to write into shared block {bid} (rc={self.refcounts[bid]})"
+                        f"Attempted to write into shared block {bid} (rc={self.refcounts[bid]}); "
+                        "use PagedKVCache.allocate_slots_with_cow"
                     )
             slots.append((table[logical_blk], offset))
 
@@ -198,6 +259,21 @@ class PagedKVCache:
         one = self.k_pools[0].numel() * self.k_pools[0].element_size()
         return 2 * self.num_layers * one
 
+    def fork_sequence(self, src_seq_id: int, dst_seq_id: int) -> None:
+        """Fork `src_seq_id` to `dst_seq_id` with zero KV copies (deferred tail COW on write)."""
+        self.manager.fork_sequence(src_seq_id, dst_seq_id)
+
+    def allocate_slots_with_cow(
+        self, seq_id: int, num_new_tokens: int
+    ) -> list[tuple[int, int]]:
+        """Allocate slots and physically copy any COW-duplicated tail blocks across all layers."""
+        slots, cow_copies = self.manager.allocate_slots_with_cow(seq_id, num_new_tokens)
+        for old_bid, new_bid in cow_copies:
+            for layer_idx in range(self.num_layers):
+                self.k_pools[layer_idx][new_bid].copy_(self.k_pools[layer_idx][old_bid])
+                self.v_pools[layer_idx][new_bid].copy_(self.v_pools[layer_idx][old_bid])
+        return slots
+
     def write_layer_kv(
         self,
         layer_idx: int,
@@ -233,6 +309,18 @@ class PagedKVCache:
             .reshape(1, self.num_kv_heads, len(table) * self.block_size, self.head_dim)
         )
         return k[:, :, :seq_len, :], v[:, :, :seq_len, :]
+
+    def build_decode_block_tables(
+        self, seq_ids: list[int]
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Build padded int32 `[num_seqs, max_blocks]` block table and `[num_seqs]` context lens."""
+        tables = [self.manager.page_tables[sid] for sid in seq_ids]
+        lens = [self.manager.seq_lens[sid] for sid in seq_ids]
+        max_blocks = max(len(t) for t in tables)
+        padded = [t + [0] * (max_blocks - len(t)) for t in tables]
+        block_tables = torch.tensor(padded, device=self.device, dtype=torch.int32)
+        context_lens = torch.tensor(lens, device=self.device, dtype=torch.int32)
+        return block_tables, context_lens
 
     def swap_out_sequence(self, seq_id: int) -> SwapRecord:
         """Copy all KV blocks of `seq_id` from GPU to CPU host memory and free GPU blocks."""
