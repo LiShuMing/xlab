@@ -11,6 +11,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import psutil
 from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, generate_latest
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 
@@ -39,7 +40,7 @@ def parse_gpu(text: str) -> dict[str, float]:
 
 
 def parse_nvidia_smi(text: str) -> dict[str, float]:
-    """Parse `nvidia-smi --query-gpu=utilization.gpu,utilization.memory,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits`."""
+    """Parse one GPU row, allowing an unavailable power reading."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if not lines:
         raise ValueError("nvidia-smi returned no GPU rows")
@@ -74,24 +75,22 @@ def parse_nvidia_smi(text: str) -> dict[str, float]:
     return metrics
 
 
-def parse_cpu(text: str) -> dict[str, float]:
-    value = re.search(r"CPU usage:\s+([\d.]+)% user,\s+([\d.]+)% sys,\s+([\d.]+)% idle", text)
-    if value is None:
-        raise ValueError("System CPU utilization is unavailable")
+def cpu_ratios(previous, current) -> dict[str, float]:
+    """Difference cumulative Darwin CPU ticks, grouping nice with user time."""
+    if previous is None:
+        raise ValueError("CPU counters need a second sample")
+    user = current.user - previous.user
+    nice = current.nice - previous.nice
+    system = current.system - previous.system
+    idle = current.idle - previous.idle
+    total = user + nice + system + idle
+    if min(user, nice, system, idle) < 0 or total <= 0:
+        raise ValueError("CPU counters stalled or reset")
     return {
-        f"cpu_{name}_ratio": float(number) / 100
-        for name, number in zip(("user", "system", "idle"), value.groups(), strict=True)
+        "cpu_user_ratio": (user + nice) / total,
+        "cpu_system_ratio": system / total,
+        "cpu_idle_ratio": idle / total,
     }
-
-
-def cpu_seconds(value: str) -> float:
-    parts = value.split(":")
-    if len(parts) not in {2, 3}:
-        raise ValueError("Unexpected ps CPU time format")
-    result = float(parts[-1]) + 60 * int(parts[-2])
-    if len(parts) == 3:
-        result += 3600 * int(parts[0])
-    return result
 
 
 def command(arguments: list[str]) -> str:
@@ -100,12 +99,16 @@ def command(arguments: list[str]) -> str:
 
 class HostCollector:
     def __init__(self, interval: float = 1, state_file: Path | None = None) -> None:
+        if interval <= 0:
+            raise ValueError("Expected a positive sampling interval")
         self.interval = interval
         self.state_file = state_file
         self.stop = threading.Event()
         self.mutex = threading.Lock()
         self.probes: dict[str, dict] = {}
+        self.previous_cpu = None
         self.thread = threading.Thread(target=self.sample, daemon=True)
+        self.slow_thread = threading.Thread(target=self.sample_slow, daemon=True)
 
     def probe(self, name: str, function) -> None:
         started = time.monotonic()
@@ -113,7 +116,14 @@ class HostCollector:
             previous = self.probes.get(name, {})
         try:
             values = function()
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            RuntimeError,
+            psutil.Error,
+            subprocess.SubprocessError,
+        ):
             record = {"success": 0, "last_success": previous.get("last_success", 0), "values": {}}
         else:
             record = {"success": 1, "last_success": time.time(), "values": values}
@@ -138,31 +148,46 @@ class HostCollector:
             "page_size_bytes": page,
         }
 
+    def cpu(self) -> dict[str, float]:
+        previous = self.previous_cpu
+        self.previous_cpu = psutil.cpu_times()
+        return cpu_ratios(previous, self.previous_cpu)
+
     def processes(self) -> dict:
         roles = {os.getpid(): "exporter"}
         if self.state_file is not None and self.state_file.exists():
             state = json.loads(self.state_file.read_text())
             roles.update({int(p["pid"]): name for name, p in state["processes"].items()})
+            model = self.state_file.with_name("vllm-process.json")
+            if model.exists():
+                record = json.loads(model.read_text())
+                if record["model_url"] == state["model_url"]:
+                    from llm_observe.model import matches
+
+                    if matches(record["api"]):
+                        api = psutil.Process(record["api"]["pid"])
+                        roles[api.pid] = "vllm_api"
+                        for child in api.children(recursive=True):
+                            if child.name().startswith("VLLM::EngineCore"):
+                                roles[child.pid] = "vllm_engine_candidate"
         values = {}
-        for line in command(["ps", "-axo", "pid=,ppid=,time=,rss=,comm="]).splitlines():
-            pid, _, cpu, rss, name = line.strip().split(None, 4)
-            role = roles.get(int(pid))
-            if role is None and name.startswith("VLLM::EngineCore"):
-                role = "vllm_engine_candidate"
-            if role:
-                # Fixed roles only; never put command lines or arbitrary PID lists into labels.
-                cpu_key, rss_key = (
-                    ("process_cpu_seconds_total", role),
-                    ("process_resident_bytes", role),
-                )
-                values[cpu_key] = values.get(cpu_key, 0) + cpu_seconds(cpu)
-                values[rss_key] = values.get(rss_key, 0) + int(rss) * 1024
+        for pid, role in roles.items():
+            process = psutil.Process(pid)
+            with process.oneshot():
+                cpu = process.cpu_times()
+                rss = process.memory_info().rss
+            cpu_key = ("process_cpu_seconds_total", role)
+            rss_key = ("process_resident_bytes", role)
+            values[cpu_key] = values.get(cpu_key, 0) + cpu.user + cpu.system
+            values[rss_key] = values.get(rss_key, 0) + rss
         return values
 
     def system(self) -> dict[str, float]:
         values = {"load1": os.getloadavg()[0]}
         if os.uname().sysname == "Darwin":
-            values.update(parse_cpu(command(["top", "-l", "1", "-n", "0"])))
+            values["memory_pressure_level"] = int(
+                command(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"])
+            )
             swap = re.search(r"used\s*=\s*([\d.]+)M", command(["sysctl", "vm.swapusage"]))
             pressure = re.search(r"free percentage:\s*(\d+)%", command(["memory_pressure", "-Q"]))
             if swap is None or pressure is None:
@@ -171,12 +196,29 @@ class HostCollector:
             values["memory_pressure_free_ratio"] = int(pressure[1]) / 100
         return values
 
+    def wait_next(self, deadline: float, period: float) -> float:
+        # Skip missed deadlines instead of issuing a burst of catch-up probes.
+        deadline += period
+        now = time.monotonic()
+        if deadline < now:
+            deadline += (int((now - deadline) / period) + 1) * period
+        self.stop.wait(deadline - now)
+        return deadline
+
+    def sample_slow(self) -> None:
+        deadline = time.monotonic()
+        while not self.stop.is_set():
+            self.probe("process", self.processes)
+            self.probe("system", self.system)
+            deadline = self.wait_next(deadline, self.interval * 5)
+
     def sample(self) -> None:
-        cycle = 0
+        deadline = time.monotonic()
         sysname = os.uname().sysname
         while not self.stop.is_set():
             self.probe("vm_stat", self.vm)
             if sysname == "Darwin":
+                self.probe("cpu", self.cpu)
                 self.probe(
                     "ioreg",
                     lambda: parse_gpu(command(["ioreg", "-r", "-c", "AGXAccelerator", "-d", "1"])),
@@ -188,17 +230,14 @@ class HostCollector:
                         command(
                             [
                                 "nvidia-smi",
-                                "--query-gpu=utilization.gpu,utilization.memory,memory.used,memory.total,temperature.gpu,power.draw",
+                                "--query-gpu=utilization.gpu,utilization.memory,memory.used,"
+                                "memory.total,temperature.gpu,power.draw",
                                 "--format=csv,noheader,nounits",
                             ]
                         )
                     ),
                 )
-            if cycle % 5 == 0:
-                self.probe("process", self.processes)
-                self.probe("system", self.system)
-            cycle += 1
-            self.stop.wait(self.interval)
+            deadline = self.wait_next(deadline, self.interval)
 
     def collect(self):
         with self.mutex:
@@ -248,8 +287,15 @@ def main() -> None:
         def do_GET(self) -> None:
             if self.path == "/healthz":
                 with collector.mutex:
-                    vm = collector.probes.get("vm_stat", {})
-                healthy = vm.get("success") == 1 and time.time() - vm["last_success"] < 5
+                    required = ["vm_stat"]
+                    if os.uname().sysname == "Darwin":
+                        required.extend(["cpu", "process", "system"])
+                    healthy = all(
+                        (record := collector.probes.get(name, {})).get("success") == 1
+                        and time.time() - record["last_success"]
+                        < (5 if name in {"vm_stat", "cpu"} else 15)
+                        for name in required
+                    )
                 payload, content = b"ok\n" if healthy else b"not ready\n", "text/plain"
                 self.send_response(200 if healthy else 503)
             elif self.path == "/metrics":
@@ -271,6 +317,7 @@ def main() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: collector.stop.set())
     collector.thread.start()
+    collector.slow_thread.start()
     try:
         while not collector.stop.is_set():
             server.handle_request()
@@ -278,6 +325,7 @@ def main() -> None:
         server.server_close()
         collector.stop.set()
         collector.thread.join(timeout=10)
+        collector.slow_thread.join(timeout=15)
 
 
 if __name__ == "__main__":

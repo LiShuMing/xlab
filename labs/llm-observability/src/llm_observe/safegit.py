@@ -11,6 +11,7 @@ SOURCE_FILES = {
     "AGENTS.md",
     "README.md",
     "DESIGN.md",
+    "ROADMAP.md",
     "pyproject.toml",
     "requirements.lock",
     "releases.json",

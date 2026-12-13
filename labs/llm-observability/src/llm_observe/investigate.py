@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import statistics
 import threading
 import time
@@ -23,17 +24,36 @@ def tags(values) -> dict:
     return {value["key"]: value["value"] for value in values}
 
 
-def metric(text: str, name: str, **labels) -> float:
-    values = [
-        sample.value
-        for family in text_string_to_metric_families(text)
-        for sample in family.samples
-        if sample.name == name
-        and all(sample.labels.get(key) == value for key, value in labels.items())
-    ]
-    if not values:
-        raise ValueError(f"Missing investigation metric: {name}")
-    return sum(values)
+class Metrics:
+    """Parse a scrape once, retaining series for label-aware reductions."""
+
+    def __init__(self, text: str) -> None:
+        self.series = {}
+        for family in text_string_to_metric_families(text):
+            for sample in family.samples:
+                self.series.setdefault(sample.name, []).append(sample)
+
+    def value(self, name: str, **labels: str) -> float:
+        values = [
+            sample.value
+            for sample in self.series.get(name, ())
+            if all(sample.labels.get(key) == value for key, value in labels.items())
+        ]
+        if not values or not all(map(math.isfinite, values)):
+            raise ValueError(f"Missing or non-finite investigation metric: {name}")
+        return sum(values)
+
+
+def metric(text: str, name: str, **labels: str) -> float:
+    return Metrics(text).value(name, **labels)
+
+
+def metric_deltas(before: str, after: str, names: list[str]) -> dict[str, float]:
+    start, end = Metrics(before), Metrics(after)
+    deltas = {key: end.value(key) - start.value(key) for key in names}
+    if any(delta < 0 for delta in deltas.values()):
+        raise RuntimeError("Metric counter reset during measurement")
+    return deltas
 
 
 def elapsed(span) -> float:
@@ -306,9 +326,10 @@ def run(model: str) -> None:
             write_json(artifact / "requests.json", captured_requests)
             after = get(state["model_url"] + "/metrics").decode()
             (artifact / f"{index:02d}-metrics-after.txt").write_text(after)
-            deltas = {
-                name: metric(after, name) - metric(before, name)
-                for name in [
+            deltas = metric_deltas(
+                before,
+                after,
+                [
                     "vllm:request_success_total",
                     "vllm:prompt_tokens_total",
                     "vllm:generation_tokens_total",
@@ -316,8 +337,8 @@ def run(model: str) -> None:
                     "vllm:prefix_cache_queries_total",
                     "vllm:time_to_first_token_seconds_sum",
                     "vllm:request_prefill_time_seconds_sum",
-                ]
-            }
+                ],
+            )
             if deltas["vllm:request_success_total"] != concurrency:
                 raise RuntimeError("Request metric window is contaminated or unsettled")
             observations = [
@@ -401,21 +422,19 @@ def validate(artifact: Path) -> dict:
     return report
 
 
+def check_host_sample(metrics: Metrics, epoch: float) -> None:
+    for name in ("vm_stat", "ioreg", "cpu", "process", "system"):
+        age = epoch - metrics.value("metal_host_probe_last_success_timestamp_seconds", probe=name)
+        if metrics.value("metal_host_probe_success", probe=name) != 1 or not -1 <= age <= 15:
+            raise RuntimeError(f"Host observation is missing or stale: {name}")
+
+
 def validate_host_samples(artifact: Path) -> None:
-    samples = [
-        json.loads(line) for line in (artifact / "host-window.jsonl").read_text().splitlines()
-    ]
-    if not samples:
+    count = 0
+    with (artifact / "host-window.jsonl").open() as window:
+        for line in window:
+            sample = json.loads(line)
+            check_host_sample(Metrics(sample["metrics"]), sample["epoch_ns"] / 1e9)
+            count += 1
+    if not count:
         raise RuntimeError("Host observation is empty")
-    for sample in samples:
-        for probe_name in ("vm_stat", "ioreg", "process", "system"):
-            age = sample["epoch_ns"] / 1e9 - metric(
-                sample["metrics"],
-                "metal_host_probe_last_success_timestamp_seconds",
-                probe=probe_name,
-            )
-            if (
-                metric(sample["metrics"], "metal_host_probe_success", probe=probe_name) != 1
-                or age > 15
-            ):
-                raise RuntimeError("Host observation is missing or stale")

@@ -1,4 +1,5 @@
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from prometheus_client import CollectorRegistry, generate_latest
@@ -6,7 +7,7 @@ from prometheus_client import CollectorRegistry, generate_latest
 from llm_observe import manager
 from llm_observe.exporter import (
     HostCollector,
-    parse_cpu,
+    cpu_ratios,
     parse_gpu,
     parse_nvidia_smi,
     parse_vm,
@@ -38,9 +39,14 @@ Pages free: 6.
 
 
 def test_cpu_percentages_are_reported_as_fractions():
-    metrics = parse_cpu("CPU usage: 12.30% user, 4.50% sys, 83.20% idle")
-    assert metrics["cpu_user_ratio"] == pytest.approx(0.123)
-    assert metrics["cpu_idle_ratio"] == pytest.approx(0.832)
+    start = SimpleNamespace(user=10, nice=0, system=30, idle=50)
+    end = SimpleNamespace(user=22, nice=1, system=33, idle=134)
+    metrics = cpu_ratios(start, end)
+    assert metrics["cpu_user_ratio"] == pytest.approx(0.13)
+    assert metrics["cpu_idle_ratio"] == pytest.approx(0.84)
+    for previous, current in [(None, end), (end, end), (end, start)]:
+        with pytest.raises(ValueError):
+            cpu_ratios(previous, current)
 
 
 def test_stop_refuses_reused_pid(monkeypatch):
@@ -82,6 +88,8 @@ def test_model_origin_rejects_remote_or_credentialed_targets(origin):
         "logs/request.jsonl",
         "src/debug.log",
         "tests/trace.json",
+        "capture.md",
+        ".local/ROADMAP.md",
     ],
 )
 def test_commit_guard_rejects_runtime_or_vendored_content(path):
@@ -89,6 +97,7 @@ def test_commit_guard_rejects_runtime_or_vendored_content(path):
 
 
 def test_commit_guard_keeps_own_source_and_templates():
+    assert source_allowed(Path("ROADMAP.md"))
     assert source_allowed(Path("src/llm_observe/manager.py"))
     assert source_allowed(Path("config/jaeger.yml.in"))
 
@@ -109,3 +118,58 @@ def test_parse_nvidia_smi_tolerates_missing_power_and_rejects_empty():
     assert "gpu_power_draw_watts" not in metrics
     with pytest.raises(ValueError):
         parse_nvidia_smi("")
+
+
+def test_missed_deadlines_skip_backlog(monkeypatch):
+    from llm_observe import exporter
+
+    collector = HostCollector()
+    delays = []
+    monkeypatch.setattr(exporter.time, "monotonic", lambda: 13.7)
+    monkeypatch.setattr(collector.stop, "wait", delays.append)
+    assert collector.wait_next(10, 1) == 14
+    assert delays == [pytest.approx(0.3)]
+
+
+def test_darwin_host_compatibility_is_independent_of_model_install(monkeypatch):
+    from llm_observe import doctor
+
+    monkeypatch.setattr(doctor.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(doctor.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(doctor.platform, "mac_ver", lambda: ("14.8.9",))
+    assert not doctor.metal_host_supported()
+    monkeypatch.setattr(doctor.platform, "mac_ver", lambda: ("15.0",))
+    assert doctor.metal_host_supported()
+    assert doctor.model_environment(None)["status"] == "not_configured"
+
+
+def test_slow_probe_does_not_delay_fast_samples(monkeypatch):
+    import threading
+
+    collector = HostCollector(interval=0.01)
+    waiting = threading.Event()
+    fast = threading.Event()
+
+    def block():
+        waiting.set()
+        collector.stop.wait(2)
+        return {}
+
+    def sample():
+        if waiting.is_set():
+            fast.set()
+        return {}
+
+    monkeypatch.setattr(collector, "system", block)
+    monkeypatch.setattr(collector, "processes", lambda: {})
+    monkeypatch.setattr(collector, "vm", sample)
+    monkeypatch.setattr("llm_observe.exporter.command", lambda _: "")
+    collector.slow_thread.start()
+    collector.thread.start()
+    try:
+        assert fast.wait(1)
+    finally:
+        collector.stop.set()
+        collector.thread.join(2)
+        collector.slow_thread.join(2)
+    assert not collector.thread.is_alive() and not collector.slow_thread.is_alive()

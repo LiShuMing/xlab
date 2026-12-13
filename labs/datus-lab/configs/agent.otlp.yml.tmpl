@@ -1,0 +1,52 @@
+# Rendered by labs/datus-lab/src/datus_lab/config_render.py
+# Keep rendered configs inside gitignored .local/conf/. Never hardcode secrets here.
+
+agent:
+  home: __DATUS_HOME__
+  target: __TARGET_MODEL__
+
+  models:
+    env_llm:
+      type: __ENV_LLM_TYPE__
+      base_url: ${LLM_BASE_URL}
+      api_key: ${LLM_API_KEY}
+      model: ${LLM_MODEL}
+    local_openai:
+      type: openai
+      base_url: __LOCAL_MODEL_URL__
+      api_key: ${LOCAL_LLM_API_KEY}
+      model: __LOCAL_MODEL_NAME__
+
+  kb:
+    search:
+      mode: __KB_SEARCH_MODE__
+
+  permissions:
+    profile: normal
+
+  bash:
+    sandbox:
+      enabled: true
+      mode: __SANDBOX_MODE__
+
+  observability:
+    tracing:
+      enabled: __OTLP_ENABLED__
+      service_name: datus-agent-lab
+      environment: local-macos
+      capture_content: false
+      adapters:
+        - type: otlp
+          endpoint: __OTLP_ENDPOINT__
+
+  services:
+    datasources:
+      california_schools:
+        type: sqlite
+        uri: __CALIFORNIA_SCHOOLS_URI__
+      duckdb_demo:
+        type: duckdb
+        uri: __DUCKDB_DEMO_URI__
+      local_files:
+        type: duckdb
+        uri: __LOCAL_FILES_URI__

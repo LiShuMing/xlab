@@ -3,7 +3,11 @@
 原生 Prometheus + Jaeger v2 + macOS host exporter，配套单次 SSE 诊断客户端与可选 vLLM ASGI middleware。
 目标是把请求链路、推理指标与系统背景放在同一调查窗口中；host span 不冒充 GPU kernel 时间。
 
-环境：Python 3.11+；开发与单测环境为 Apple Silicon macOS，平台验收状态见下方。
+[观测契约与执行边界](DESIGN.md) · [优化路线图与验收方案](ROADMAP.md)
+
+环境为 Python 3.11+。`bootstrap.sh` 优先采用显式的 `PYTHON`，否则用 uv 查找已安装的
+兼容解释器。没有 uv 时检查 `python3`，版本不符会在创建环境前退出。开发与单测使用
+Apple Silicon macOS，平台验收状态见下方。
 下载器同时提供 Darwin/Linux 的
 arm64/amd64 固定版本资产，Linux 没有 Apple GPU 探针，其他平台尚未做运行验收。
 不依赖同仓库的其他 lab，也不下载模型或第三方源码 checkout。
@@ -102,7 +106,48 @@ releases.json              固定版本和官方发布的 SHA256
 路径被忽略；不改变暂存区或 hooks。`.gitignore` 不能阻止 `git add -f`，因此提交前必须
 运行检查并复核实际暂存内容。没有自动 commit/push，也没有修改已有 Git 身份或 hooks。
 仅检查提交边界时运行 `./scripts/check-git.sh`，不需要下载监控二进制。
-遇到执行问题时可运行 `./scripts/doctor.sh`，仅检查文件哈希和 macOS 评估，不修改系统设置。
+`./scripts/doctor.sh` 在下载前也能检查主机条件。可用 `--python MODEL_PYTHON` 指定模型
+解释器，默认依次读取 `VLLM_PYTHON` 和保存的模型 profile。诊断只读取包元数据，另行检查
+已安装监控二进制的哈希与 macOS 执行评估，不修改系统策略。`preflight_required` 表示仍需
+实际启动预检。深层埋点要求 Apple Silicon、macOS 15+，详见 [路线图](ROADMAP.md)。
+
+## 本地 SSE 基线与回归对照
+
+以下示例需要一个已启动的本地 OpenAI 兼容服务。将 URL 与 MODEL 换为实际值。
+`bare` 仅需 bootstrap，要求本实验的监控栈已停止。客户端不创建 OTLP provider 或发送
+trace headers，不启动或停止模型。每次默认发起 1 次生成，示例每组为 1 次预热和 5 次测量。
+
+```bash
+./scripts/benchmark.sh --condition bare --backend openai \
+  --model-url http://127.0.0.1:8000 --model MODEL --prompt '解释数据库索引' \
+  --warmups 1 --rounds 5
+
+# 已下载并检查监控二进制后，保持同一模型进程运行。
+./scripts/start.sh --model-url http://127.0.0.1:8000
+./scripts/benchmark.sh --condition monitored --backend openai \
+  --model-url http://127.0.0.1:8000 --model MODEL --prompt '解释数据库索引' \
+  --warmups 1 --rounds 5
+./scripts/stop.sh
+
+# 用上面两次输出的归档目录替换 BASELINE_DIR 和 CANDIDATE_DIR。预算可省略。
+./scripts/run.sh compare BASELINE_DIR CANDIDATE_DIR --max-e2e-regression-pct 10
+```
+
+`openai` 适用于支持 `/v1/chat/completions`、流式 usage 请求选项、自然结束与 SSE
+`[DONE]` 的本地服务（如兼容配置的 llama.cpp）。它不发送 vLLM 扩展参数。缺少 usage
+或 token IDs 时对应指标为 null，首段可见内容单独计时。`vllm` 严格检查 IDs 和 usage，
+并支持受管的 `base`、`off`、`compact`、`full` 条件，见 [条件矩阵](ROADMAP.md)。
+`base` 使用 `--no-instrument` 启动的模型，其余三组要求 `--instrument`。每个条件单独运行。
+
+`report.json` 按指标报告 n、p50、p95。TPOT 用首末含 token IDs 的事件间隔除以
+`输出 ID 数 − 1`，同一事件包含全部 ID 时留空。decode 速率取 TPOT 的倒数，端到端
+速率用 usage 除以请求至 DONE 的时间。客户端分块会影响这些估计。外部服务的 tracing
+状态无法自动验证，不能仅凭 `bare` 推断它已关闭全部观测。
+
+`compare` 离线检查模型、地址、输入、预热次数、轮数和生成上限。所有测量请求必须具有
+相同的输出 ID 哈希（vLLM）或可见文本哈希（openai）。只计算两组均齐全的指标，
+变化百分比为 `(候选 / 基线 − 1) × 100`。超过可选的 E2E 中位数回归预算时写报告并返回
+非零。报告保存在 `.local/artifacts/`，不重发请求，也不替代固定 KV 对照。
 
 ## 接入模型 tracing
 
@@ -224,6 +269,7 @@ batch 内的阶段先记录单调时钟与线程 CPU 数值，等请求终止后
 ```
 
 `off` 与原 `--minimal-trace` 等价；基础 client/API/vLLM tracing 和 host 监控仍存在。
+off 的服务端 SSE 解析只检查错误与 DONE，客户端仍完整归档并校验。
 full 用于完整 decode/deferred 路径调查，compact 用于 prefill/TTFT 的较低开销观察。
 当前对照不能证明 compact 零成本；完整模式与 compact 也不提供相同的逐 token 明细。
 compact 额外分开原生 `mx.async_eval` 调用、线程 CPU、进程 fault/switch 增量、MLX active/peak
@@ -242,7 +288,10 @@ compact 额外分开原生 `mx.async_eval` 调用、线程 CPU、进程 fault/sw
   --rounds 12 --kv-blocks 512 --queue-depth 2
 ```
 
-此入口不重启模型或清空缓存；要求 prefix cache 已关闭，先做 3 次相同形状的热身，再按
+此入口不重启模型或清空缓存。热身前间隔 5 秒读取两次主机快照，记录换入与换出总速率、
+系统压力级别。可传 `--max-swap-mib-s 1` 设定上限（示例值），超限在生成前退出。
+默认只记录速率。`acceptance.json` 保留中位数摘要并在 `distributions` 中增加分位数。
+要求 prefix cache 已关闭，先做 3 次相同形状的热身，再按
 模式的不同排列交错比较。它验证逐请求指标窗口、实际 KV/队列深度、相同输入/输出 IDs、
 原生 prefill 与事件边界、host 探针新鲜度，并保存原始数据。`--modes off compact` 可只比较
 两种模式。用于流水线对照时，显式重启为相同参数加 `--no-async-scheduling`，然后传
@@ -267,9 +316,12 @@ Prometheus 2 秒抓取；短请求可能完全落在两次 running/KV gauge 之�
 保存工作量。1 秒系统采样不能解释 6 ms 内的逐 token 活动。GPU 利用率是整机设备值；
 swap counters 是系统累计值，进程 RSS 也不代表完整 Metal/共享内存成本。
 
-进程指标中的 `vllm_engine_candidate` 只是通过进程名找到的候选；不要把它当作已完成请求关联。
+进程指标按 registry 中的 PID 查询，校验受管模型身份后在其子进程中识别
+`vllm_engine_candidate`。这个候选角色不能证明请求归属。
 探针失败时发布 success=0 和最近成功时间，失效用量被移除，不用 0 伪造空闲。scrape 不运行
-子进程；host 采样由后台线程缓存。进程、系统 CPU、swap 存量和内存压力每 5 轮采集一次。
+子进程；host 采样由后台线程缓存。macOS 每秒采集 VM、GPU 和 CPU，CPU 用
+psutil 累计时间差分，首样本和计数器回退时留空。进程、负载、swap 存量和内存压力每
+5 秒独立采集。两组均按 monotonic 时钟调度，错过周期后不补采。
 memory_pressure 的 free ratio 是系统压力口径，不等于物理空闲页比例。
 
 Prometheus 保留目标为 48h / 512MB；磁盘保留目标不限制 RSS。Jaeger 最多缓存 1000 traces，

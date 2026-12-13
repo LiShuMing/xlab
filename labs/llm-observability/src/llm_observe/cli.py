@@ -14,8 +14,9 @@ def main() -> int:
     start = sub.add_parser("start")
     start.add_argument("--model-url", default="http://127.0.0.1:8000")
     start.add_argument("--port-offset", type=int, default=0)
-    for command in ("stop", "status", "check", "check-git", "doctor", "smoke"):
+    for command in ("stop", "status", "check", "check-git", "smoke"):
         sub.add_parser(command)
+    sub.add_parser("doctor").add_argument("--python")
     for command in ("stop-vllm", "status-vllm"):
         sub.add_parser(command)
     restart = sub.add_parser("restart-vllm")
@@ -33,11 +34,29 @@ def main() -> int:
     probe_parser.add_argument("--require-server-traces", action="store_true")
     probe_parser.add_argument("--minimal-trace", action="store_true")
     probe_parser.add_argument("--trace-mode", choices=("full", "compact", "off"), default="compact")
+    bench = sub.add_parser("benchmark")
+    bench.add_argument("--model", required=True)
+    bench.add_argument("--prompt", required=True)
+    bench.add_argument("--model-url", required=True)
+    bench.add_argument("--backend", choices=("openai", "vllm"), default="openai")
+    bench.add_argument(
+        "--condition",
+        choices=("bare", "monitored", "base", "off", "compact", "full"),
+        required=True,
+    )
+    bench.add_argument("--rounds", type=int, default=1)
+    bench.add_argument("--warmups", type=int, default=0)
+    bench.add_argument("--max-tokens", type=int, default=256)
+    compare = sub.add_parser("compare")
+    compare.add_argument("baseline", type=str)
+    compare.add_argument("candidate", type=str)
+    compare.add_argument("--max-e2e-regression-pct", type=float)
     investigate = sub.add_parser("investigate")
     investigate.add_argument("--model", required=True)
     controlled = sub.add_parser("controlled")
     controlled.add_argument("--model", required=True)
     controlled.add_argument("--label", required=True)
+    controlled.add_argument("--max-swap-mib-s", type=float)
     controlled.add_argument("--rounds", type=int, default=12)
     controlled.add_argument(
         "--modes", nargs="+", choices=("off", "compact", "full"), default=["off", "compact", "full"]
@@ -69,7 +88,7 @@ def main() -> int:
             elif args.command == "doctor":
                 from llm_observe.doctor import doctor
 
-                doctor()
+                doctor(args.python)
             elif args.command == "smoke":
                 from llm_observe.smoke import smoke
 
@@ -96,6 +115,14 @@ def main() -> int:
                     model.stop()
                 else:
                     return model.status()
+            elif args.command == "benchmark":
+                from llm_observe.benchmark import benchmark
+
+                benchmark(args)
+            elif args.command == "compare":
+                from llm_observe.benchmark import compare
+
+                compare(args.baseline, args.candidate, args.max_e2e_regression_pct)
             elif args.command == "investigate":
                 from llm_observe.investigate import run
 
@@ -110,6 +137,7 @@ def main() -> int:
                     args.modes,
                     args.kv_blocks,
                     args.queue_depth,
+                    args.max_swap_mib_s,
                 )
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)

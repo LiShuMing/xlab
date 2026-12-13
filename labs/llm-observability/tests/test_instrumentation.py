@@ -10,6 +10,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from llm_observe import instrumentation as bridge
+from llm_observe import trace_metal, trace_runtime
 from llm_observe.telemetry import IndependentTracerProvider
 
 
@@ -96,18 +97,18 @@ def test_deferred_resolve_uses_pending_batch_not_current_batch(runtime):
     observed = []
 
     def original(self):
-        observed.append(bridge._batch.get().index)
+        observed.append(trace_runtime._batch.get().index)
         return "tokens unchanged"
 
-    wrapped = bridge.runner_phase(
-        "mlx.deferred.resolve.host", lambda self, _: self._pending.scheduler_output
+    wrapped = trace_metal.runner_phase(
+        runtime, "mlx.deferred.resolve.host", lambda self, _: self._pending.scheduler_output
     )(original)
-    token = bridge._batch.set(after)
+    token = trace_runtime._batch.set(after)
     try:
         assert wrapped(pipeline) == "tokens unchanged"
-        assert bridge._batch.get() is after
+        assert trace_runtime._batch.get() is after
     finally:
-        bridge._batch.reset(token)
+        trace_runtime._batch.reset(token)
     assert observed == [before.index]
     resolved = [s for s in output.get_finished_spans() if s.name == "mlx.deferred.resolve.host"][0]
     assert resolved.parent.span_id == before.span.get_span_context().span_id
@@ -178,14 +179,18 @@ def test_compact_buffers_first_output_phases_and_stops_tracing_decode(runtime):
 def test_clock_rebase_only_between_active_requests(runtime, monkeypatch):
     runtime, _, tracer = runtime
     before = runtime.offset_ns
-    monkeypatch.setattr(bridge.time, "time_ns", lambda: bridge.time.monotonic_ns() + before + 10**9)
+    monkeypatch.setattr(
+        trace_runtime.time, "time_ns", lambda: trace_runtime.time.monotonic_ns() + before + 10**9
+    )
     runtime.refresh_clock()
     assert runtime.offset_ns > before + 999_000_000
     req, root = request(tracer, "clock")
     runtime.ensure_request(req)
     held = runtime.offset_ns
     monkeypatch.setattr(
-        bridge.time, "time_ns", lambda: bridge.time.monotonic_ns() + before + 2 * 10**9
+        trace_runtime.time,
+        "time_ns",
+        lambda: trace_runtime.time.monotonic_ns() + before + 2 * 10**9,
     )
     runtime.refresh_clock()
     assert runtime.offset_ns == held

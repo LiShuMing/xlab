@@ -3,6 +3,6 @@
 import os
 
 if os.environ.get("LLM_OBSERVE_INSTRUMENT") == "1":
-    from llm_observe.instrumentation import install
+    from llm_observe.trace_hooks import install
 
     install()

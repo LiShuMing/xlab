@@ -26,6 +26,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | Linux 配置总览、容器监控、CPU/NUMA、网络/存储、perf/BPF、基准测试 | [kernel-lens](labs/linux/kernel-lens/README.md) |
 | macOS / Apple Silicon GPU、CPU、内存压力、推理进程、vLLM 性能 TUI | [mac-lens](labs/mac-lens/README.md) |
 | LLM 可观测性、Prometheus、OpenTelemetry、Jaeger、SSE 请求链路 | [llm-observability](labs/llm-observability/README.md) |
+| Datus-Agent、Data Agent、语义层 Dosi、EXPLAIN 熔断、OTLP 追踪、Cygnus 治理元数据 | [datus-lab](labs/datus-lab/README.md)、[验证方案](labs/datus-lab/PLAN.md)、[实测报告](labs/datus-lab/RESULTS.md) |
 | 工作日记、菜单栏、提醒、SwiftUI | [carina/apps/daylog](https://github.com/LiShuMing/carina/tree/main/apps/daylog)（刻白，已迁移） |
 | Kubernetes、控制面、MVCC、Informer | [labs/k8s-lab/](labs/k8s-lab/) |
 | LLM 训练与推理实验 | [labs/llm/train/](labs/llm/train/) |
@@ -91,6 +92,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/linux/kernel-lens/](labs/linux/kernel-lens/) | Rust 系统配置总览、容器资源观测、可选 CPU/内存/线程/TCP 回环/文件基准 | [README](labs/linux/kernel-lens/README.md)、[Cargo.toml](labs/linux/kernel-lens/Cargo.toml) |
 | [labs/mac-lens/](labs/mac-lens/) | Rust macOS 推理性能 TUI：整机 Apple GPU/CPU/内存压力、swap、磁盘/网络、候选进程及可选回环 vLLM Prometheus | [README](labs/mac-lens/README.md)、[Cargo.toml](labs/mac-lens/Cargo.toml) |
 | [labs/llm-observability/](labs/llm-observability/) | 本地 LLM 可观测性平台：原生 Prometheus/Jaeger、系统 exporter、流式 traces 与生命周期脚本 | [README](labs/llm-observability/README.md)、[pyproject.toml](labs/llm-observability/pyproject.toml) |
+| [labs/datus-lab/](labs/datus-lab/) | Datus-Agent 四阶段本地验证实验台：零拷贝环境体检、OTLP 追踪配置、四大机制确定性反例验证、实机 E2E 与 Cygnus 治理元数据脱敏导出 | [README](labs/datus-lab/README.md)、[PLAN](labs/datus-lab/PLAN.md)、[RESULTS](labs/datus-lab/RESULTS.md)、[Makefile](labs/datus-lab/Makefile) |
 | [labs/llm/](labs/llm/) | 大模型三阶段：GPU 环境与诊断、Tiny Transformer 训练、量化评测 | [README](labs/llm/README.md)、[train](labs/llm/train/README.md)、[bench](labs/llm/bench/README.md) |
 | [labs/sklearn/](labs/sklearn/) | LLM 时代 scikit-learn 四周学习计划与 8 组可复现实验：防泄漏 Pipeline、切分、正则化对拍、HistGB、概率校准/阈值、置换重要性、无监督异常与 LLM 路由 | [README](labs/sklearn/README.md)、[STUDY_PLAN](labs/sklearn/STUDY_PLAN.md)、[lab.py](labs/sklearn/lab.py) |
 | [labs/gpu-kernel/](labs/gpu-kernel/) | 单卡 GPU Roofline 标定、CUDA C++ / Triton 融合算子、CUDA Graph 与单卡多进程干扰实验 | [README](labs/gpu-kernel/README.md)、[Makefile](labs/gpu-kernel/Makefile)、[RESULTS](labs/gpu-kernel/RESULTS.md) |

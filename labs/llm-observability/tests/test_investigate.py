@@ -41,7 +41,7 @@ def test_only_matched_warm_conditions_require_same_output_ids(tmp_path, warm_mis
     metrics = "".join(
         f'metal_host_probe_success{{probe="{name}"}} 1\n'
         f'metal_host_probe_last_success_timestamp_seconds{{probe="{name}"}} 100\n'
-        for name in ("vm_stat", "ioreg", "process", "system")
+        for name in ("vm_stat", "ioreg", "cpu", "process", "system")
     )
     (tmp_path / "host-window.jsonl").write_text(
         json.dumps({"epoch_ns": 101_000_000_000, "metrics": metrics}) + "\n"
@@ -81,3 +81,50 @@ def test_control_rejects_wall_monotonic_divergence(tmp_path, monkeypatch):
             {"artifact_dir": str(tmp_path), "trace_id": "synthetic"}, "off", 1, 512, 2
         )
     assert (tmp_path / "clock-divergence.json").exists()
+
+
+def test_metric_deltas_parse_each_snapshot_once(monkeypatch):
+    from llm_observe import investigate
+
+    calls = []
+    original = investigate.text_string_to_metric_families
+
+    def parse(text):
+        calls.append(text)
+        return original(text)
+
+    monkeypatch.setattr(investigate, "text_string_to_metric_families", parse)
+    start = 'a{label="x"} 1\na{label="y"} 2\nb 2\n'
+    end = "a 4\nb 6\n"
+    assert investigate.metric_deltas(start, end, ["a", "b"]) == {"a": 1, "b": 4}
+    assert calls == [start, end]
+    with pytest.raises(RuntimeError, match="reset"):
+        investigate.metric_deltas(end, start, ["b"])
+    with pytest.raises(ValueError, match="non-finite"):
+        investigate.metric_deltas(start, "a NaN\n", ["a"])
+
+
+@pytest.mark.parametrize("limit", [None, 1.0, 0.5])
+def test_host_budget_records_both_directions(tmp_path, monkeypatch, limit):
+    def snapshot(stamp, incoming, outgoing):
+        text = "".join(
+            f'metal_host_probe_success{{probe="{name}"}} 1\n'
+            f'metal_host_probe_last_success_timestamp_seconds{{probe="{name}"}} {stamp}\n'
+            for name in ("vm_stat", "cpu", "ioreg", "process", "system")
+        )
+        return (
+            text + "metal_host_memory_pressure_level 1\n"
+            f"metal_host_swapin_bytes_total {incoming * 2**20}\n"
+            f"metal_host_swapout_bytes_total {outgoing * 2**20}\n"
+        ).encode()
+
+    samples = iter([snapshot(100, 0, 1), snapshot(105, 2, 4)])
+    monkeypatch.setattr(controlled, "get", lambda _: next(samples))
+    monkeypatch.setattr(controlled.time, "sleep", lambda _: None)
+    monkeypatch.setattr(controlled.time, "time", lambda: 105)
+    if limit == 0.5:
+        with pytest.raises(RuntimeError, match="budget"):
+            controlled.host_window("unused", tmp_path, limit)
+    else:
+        controlled.host_window("unused", tmp_path, limit)
+    assert json.loads((tmp_path / "host-preflight.json").read_text())["swap_mib_s"] == 1

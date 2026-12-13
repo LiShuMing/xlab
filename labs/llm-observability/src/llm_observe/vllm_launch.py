@@ -19,6 +19,11 @@ def validate_arguments(args: list[str]) -> None:
 
 
 def check_environment() -> str:
+    if os.environ.get("LLM_OBSERVE_INSTRUMENT") == "1":
+        from llm_observe.doctor import metal_host_supported
+
+        if not metal_host_supported():
+            raise RuntimeError("Metal tracing requires Apple Silicon and macOS >= 15")
     version = importlib.metadata.version("vllm")
     if version.split("+")[0] != "0.33.0":
         raise RuntimeError("Integration requires reviewed vLLM 0.33.0")
@@ -29,7 +34,7 @@ def check_environment() -> str:
     if not is_tracing_available() or TracingMiddleware is None:
         raise RuntimeError("vLLM tracing dependencies are unavailable")
     if os.environ.get("LLM_OBSERVE_INSTRUMENT") == "1":
-        from llm_observe.instrumentation import verify_sources
+        from llm_observe.trace_hooks import verify_sources
 
         verify_sources()
     return version

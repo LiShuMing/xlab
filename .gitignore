@@ -340,6 +340,7 @@ gpt2-124M.ckpt
 
 # Downloaded observability tools, environments, captures, logs and databases.
 /labs/llm-observability/.local/
+/labs/datus-lab/.local/
 /labs/gpu-kernel/.local/
 /labs/gpu-kernel/fused_ops/bin/
 /labs/infer-engine/.local/

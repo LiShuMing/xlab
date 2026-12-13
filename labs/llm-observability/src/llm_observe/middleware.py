@@ -37,6 +37,7 @@ class TracingMiddleware:
                 "llm.request_id": request_id,
             },
         )
+        minimal = span.get_span_context().trace_state.get("llmobs") == "off"
         parser = SSE()
         seen = set()
         finished = False
@@ -73,8 +74,8 @@ class TracingMiddleware:
                     event("sse.first_send")
                 if streaming:
                     try:
-                        flags = [event_flags(data) for data in parser.feed(body)]
-                    except (ValueError, UnicodeError):
+                        flags = [event_flags(data, minimal=minimal) for data in parser.feed(body)]
+                    except (ValueError, TypeError, AttributeError):
                         # Observability cannot break a response whose bytes were already sent.
                         event("observability.sse_parse_error")
                         span.set_attribute("llm.observability_complete", False)

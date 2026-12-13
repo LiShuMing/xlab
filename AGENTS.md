@@ -60,6 +60,7 @@ xlab/
 │   ├── tinykv/           # In-memory MemTable experiments
 │   ├── ivm/              # Incremental view maintenance and DBSP prototypes
 │   ├── slatedb-oss/      # SlateDB over Aliyun OSS via OpenDAL E2E verification
+│   ├── datus-lab/        # Datus-Agent local verification harness, OTLP tracing, and mechanism probes
 │   └── daft/             # Daft columnar execution experiments
 ├── rust/                 # Rust laboratory
 │   ├── rlab/             # Workspace-based Rust lab

@@ -3,14 +3,22 @@
 import hashlib
 import itertools
 import json
-import statistics
+import math
 import threading
 import time
 from pathlib import Path
 from uuid import uuid4
 
+from llm_observe.benchmark import distribution, measurements
 from llm_observe.client import probe
-from llm_observe.investigate import PROMPT, metric, tags, validate_host_samples
+from llm_observe.investigate import (
+    PROMPT,
+    Metrics,
+    check_host_sample,
+    metric_deltas,
+    tags,
+    validate_host_samples,
+)
 from llm_observe.manager import STATE, get
 from llm_observe.paths import LOCAL, write_json
 from llm_observe.smoke import query_trace
@@ -37,8 +45,7 @@ def timing(result: dict, mode: str, port: int, blocks: int, queue_depth: int) ->
     row = {
         **result,
         "mode": mode,
-        "ttft_ms": (summary["first_token_ns"] - summary["started_ns"]) / 1e6,
-        "e2e_ms": (summary["done_ns"] - summary["started_ns"]) / 1e6,
+        **measurements(summary),
         "prompt_hash": hashlib.sha256(json.dumps(prompt_ids).encode()).hexdigest(),
         "output_hash": hashlib.sha256(json.dumps(summary["output_token_ids"]).encode()).hexdigest(),
         "request_trace_span_count": len(spans),
@@ -144,9 +151,47 @@ def timing(result: dict, mode: str, port: int, blocks: int, queue_depth: int) ->
     return row
 
 
+def host_window(url: str, artifact: Path, limit: float | None) -> None:
+    """Measure whole-host swap traffic before generating the first warmup."""
+    samples = []
+    for index in range(2):
+        if index:
+            time.sleep(5)
+        metrics = Metrics(get(url).decode())
+        check_host_sample(metrics, time.time())
+        samples.append(
+            {
+                "stamp": metrics.value(
+                    "metal_host_probe_last_success_timestamp_seconds", probe="vm_stat"
+                ),
+                "pressure": metrics.value("metal_host_memory_pressure_level"),
+                "in": metrics.value("metal_host_swapin_bytes_total"),
+                "out": metrics.value("metal_host_swapout_bytes_total"),
+            }
+        )
+    elapsed = samples[1]["stamp"] - samples[0]["stamp"]
+    changes = [samples[1][name] - samples[0][name] for name in ("in", "out")]
+    if elapsed <= 0 or min(changes) < 0:
+        raise RuntimeError("Host samples stalled or swap counters reset")
+    rate = sum(changes) / elapsed / (1024**2)
+    report = {"samples": samples, "swap_mib_s": rate, "max_swap_mib_s": limit}
+    write_json(artifact / "host-preflight.json", report)
+    print(f"Host swap in + out: {rate:.2f} MiB/s, pressure level: {samples[-1]['pressure']}")
+    if limit is not None and rate > limit:
+        raise RuntimeError("Host swap traffic exceeded the configured preflight budget")
+
+
 def run(
-    model: str, label: str, rounds: int, modes: list[str], blocks: int, queue_depth: int
+    model: str,
+    label: str,
+    rounds: int,
+    modes: list[str],
+    blocks: int,
+    queue_depth: int,
+    max_swap_mib_s: float | None = None,
 ) -> None:
+    if max_swap_mib_s is not None and (not math.isfinite(max_swap_mib_s) or max_swap_mib_s < 0):
+        raise ValueError("Invalid host swap budget")
     if rounds < 2 or blocks < 1 or queue_depth not in {1, 2}:
         raise ValueError("Invalid controlled experiment size/configuration")
     if (
@@ -203,9 +248,12 @@ def run(
             errors.append(error)
 
     sampler = threading.Thread(target=sample, daemon=True)
-    sampler.start()
     rows = []
     try:
+        host_window(
+            f"http://127.0.0.1:{state['ports']['exporter']}/metrics", artifact, max_swap_mib_s
+        )
+        sampler.start()
         # Warm compilation/allocator state with exactly the same uncached prompt shape.
         warmups = [probe(model, PROMPT, 256, True, quiet=True, trace_mode="off") for _ in range(3)]
         write_json(artifact / "warmups.json", warmups)
@@ -219,9 +267,10 @@ def run(
                 (artifact / f"{index:03d}-metrics-before.txt").write_text(before)
                 (artifact / f"{index:03d}-metrics-after.txt").write_text(after)
                 write_json(artifact / "latest-request.json", result)
-                deltas = {
-                    name: metric(after, name) - metric(before, name)
-                    for name in (
+                deltas = metric_deltas(
+                    before,
+                    after,
+                    [
                         "vllm:request_success_total",
                         "vllm:prompt_tokens_total",
                         "vllm:generation_tokens_total",
@@ -231,8 +280,8 @@ def run(
                         "vllm:time_to_first_token_seconds_count",
                         "vllm:request_prefill_time_seconds_count",
                         "vllm:request_decode_time_seconds_sum",
-                    )
-                }
+                    ],
+                )
                 if (
                     deltas["vllm:request_success_total"] != 1
                     or deltas["vllm:prefix_cache_hits_total"] != 0
@@ -279,17 +328,31 @@ def run(
         raise
     finally:
         stop.set()
-        sampler.join(timeout=10)
-    if sampler.is_alive() or errors:
-        raise RuntimeError("Host sampler failed")
-    validate_host_samples(artifact)
+        if sampler.ident is not None:
+            sampler.join(timeout=10)
+    try:
+        if sampler.is_alive() or errors:
+            raise RuntimeError("Host sampler failed")
+        validate_host_samples(artifact)
+    except (RuntimeError, ValueError, OSError) as error:
+        write_json(
+            artifact / "failure.json",
+            {
+                "status": "failed",
+                "error": str(error),
+                "captured_requests": len(rows),
+                "automatic_generation_retry": False,
+            },
+        )
+        raise
     summary = {}
     for mode in modes:
-        keys = ["ttft_ms", "e2e_ms"]
+        keys = ["ttft_ms", "e2e_ms", "first_visible_ms", "tpot_ms", "decode_tokens_s"]
         if mode != "off":
             keys.append("batch_roots")
         summary[mode] = {
-            key: statistics.median(r[key] for r in rows if r["mode"] == mode) for key in keys
+            key: distribution([r[key] for r in rows if r["mode"] == mode and r[key] is not None])
+            for key in keys
         }
     write_json(
         artifact / "acceptance.json",
@@ -298,7 +361,11 @@ def run(
             "requests": len(rows),
             "same_input_output_ids": True,
             "same_process_and_kv": True,
-            "summary": summary,
+            "summary": {
+                name: {k: stats["p50"] for k, stats in values.items()}
+                for name, values in summary.items()
+            },
+            "distributions": summary,
         },
     )
     print(json.dumps({"artifact_dir": str(artifact), "summary": summary}, indent=2))
