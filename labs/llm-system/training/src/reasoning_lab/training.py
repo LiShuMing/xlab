@@ -18,7 +18,9 @@ from __future__ import annotations
 import json
 import shutil
 import statistics
+import sys
 import time
+from collections import deque
 from pathlib import Path
 
 import torch
@@ -37,6 +39,29 @@ from .runtime import empty_cache
 from .tasks import verify
 
 log = get_logger("train")
+
+
+def _create_paged_rollout_engine(model, cfg):
+    """Lazily load `PagedRolloutEngine` from sibling `bridge/` + `engine/` inside `llm-system`."""
+    system_root = Path(__file__).resolve().parents[3]
+    for sub in ("engine/src", "bridge/src"):
+        candidate = system_root / sub
+        if candidate.is_dir() and str(candidate) not in sys.path:
+            sys.path.insert(0, str(candidate))
+    from llm_system_bridge.grpo_rollout import PagedRolloutEngine
+
+    max_running = max(32, cfg.rollout_prompt_batch_size * cfg.group_size)
+    max_batched = max(512, cfg.rollout_prompt_batch_size * (cfg.max_length // 2))
+    return PagedRolloutEngine(
+        model,
+        num_kv_blocks=cfg.rollout_kv_blocks,
+        block_size=16,
+        max_seq_len=cfg.max_length,
+        max_num_batched_tokens=max_batched,
+        max_running_seqs=max_running,
+        enable_prefix_cache=True,
+        eviction_policy="lfu",
+    )
 
 
 def normalized_advantages(rewards: torch.Tensor) -> torch.Tensor:
@@ -262,6 +287,11 @@ def train(
         checkpoints.mkdir(parents=True, exist_ok=True)
         shutil.copy2(prior_best, checkpoints / "best.pt")
     evaluated_step = None
+    rollout_engine = (
+        _create_paged_rollout_engine(model, cfg)
+        if cfg.stage == "grpo" and cfg.rollout_backend == "paged"
+        else None
+    )
 
     def save(name):
         save_checkpoint(
@@ -354,11 +384,16 @@ def train(
                 step_group_rewards: list[list[float]] = []
                 step_details: list[dict] = []
                 step_gaps: list[torch.Tensor] = []
+                step_ratio_drifts: list[torch.Tensor] = []
+                step_peak_kv_blocks = 0
+                step_cow_copies = 0
+                step_prefix_hits = 0
                 total_loss = 0.0
                 generated_tokens = 0
                 mixed_groups = 0
                 step_skipped = 0
                 aborted_reason: str | None = None
+                prefetched: deque[tuple[dict, list[int], list]] = deque()
 
                 for _group_idx in range(cfg.accumulation):
                     consecutive_skips = 0
@@ -366,18 +401,47 @@ def train(
                         if time.monotonic() >= deadline:
                             aborted_reason = "time_budget"
                             break
-                        task, prompt, _answer = at(cursor)
-                        cursor += 1
+                        if rollout_engine is not None:
+                            if not prefetched:
+                                batch_n = max(1, cfg.rollout_prompt_batch_size)
+                                batch_tasks = []
+                                batch_prompts = []
+                                for _ in range(batch_n):
+                                    t_item, p_item, _ans = at(cursor)
+                                    cursor += 1
+                                    batch_tasks.append(t_item)
+                                    batch_prompts.append(p_item)
+                                with monitor.phase("rollout", metrics, step=step + 1):
+                                    sample_groups, r_metrics = rollout_engine.rollout_batch(
+                                        batch_prompts,
+                                        cfg.group_size,
+                                        cfg.max_new_tokens,
+                                        temperature=cfg.temperature,
+                                        eos_id=tokenizer.eos_token_id,
+                                    )
+                                step_peak_kv_blocks = max(
+                                    step_peak_kv_blocks, r_metrics.peak_kv_blocks
+                                )
+                                step_cow_copies += r_metrics.cow_copies
+                                step_prefix_hits += r_metrics.prefix_cache_hit_tokens
+                                for t_item, p_item, s_grp in zip(
+                                    batch_tasks, batch_prompts, sample_groups
+                                ):
+                                    prefetched.append((t_item, p_item, s_grp))
+                            task, prompt, samples = prefetched.popleft()
+                        else:
+                            task, prompt, _answer = at(cursor)
+                            cursor += 1
+                            with monitor.phase("rollout", metrics, step=step + 1):
+                                samples = generate_batch(
+                                    model,
+                                    prompt,
+                                    cfg.group_size,
+                                    cfg.max_new_tokens,
+                                    cfg.temperature,
+                                    tokenizer.eos_token_id,
+                                )
                         rewards = []
-                        with monitor.phase("rollout", metrics, step=step + 1):
-                            samples = generate_batch(
-                                model,
-                                prompt,
-                                cfg.group_size,
-                                cfg.max_new_tokens,
-                                cfg.temperature,
-                                tokenizer.eos_token_id,
-                            )
                         generated_tokens += sum(len(s.token_ids) for s in samples)
                         with monitor.phase("verification", metrics, step=step + 1):
                             for candidate, sample in enumerate(samples):
@@ -445,6 +509,9 @@ def train(
                         # 直接复用 current.detach() 免去每组一次冗余全量前向
                         old = [c.detach() for c in currents]
                         gaps = torch.cat([(o - s.log_probs).abs() for o, s in zip(old, samples)])
+                        ratio_drifts = torch.cat(
+                            [((o - s.log_probs).exp() - 1.0).abs() for o, s in zip(old, samples)]
+                        )
                         if gaps.max().item() > cfg.max_logprob_gap:
                             run.log(
                                 "metrics",
@@ -474,6 +541,12 @@ def train(
                         total_loss += scaled_loss.detach().item()
                         step_details.extend(details)
                         step_gaps.append(gaps)
+                        step_ratio_drifts.append(ratio_drifts)
+
+                if prefetched and aborted_reason is None:
+                    # Rewind cursor past any prefetched prompts not consumed in this step.
+                    cursor -= len(prefetched)
+                    prefetched.clear()
 
                 if aborted_reason is not None:
                     # 半步累积不是合法的检查点边界：清空未提交梯度并回退游标与随机源
@@ -487,8 +560,10 @@ def train(
                     break
 
                 all_gaps = torch.cat(step_gaps)
+                all_ratio_drifts = torch.cat(step_ratio_drifts)
                 metrics.update(
                     loss=total_loss,
+                    rollout_backend=cfg.rollout_backend,
                     reward_mean=statistics.mean(step_rewards),
                     rewards=step_group_rewards[0] if cfg.accumulation == 1 else step_group_rewards,
                     mixed_reward_group=mixed_groups > 0,
@@ -497,11 +572,19 @@ def train(
                     generated_tokens=generated_tokens,
                     cached_full_logprob_gap_mean=all_gaps.mean().item(),
                     cached_full_logprob_gap_max=all_gaps.max().item(),
+                    rollout_train_ratio_drift_mean=all_ratio_drifts.mean().item(),
+                    rollout_train_ratio_drift_max=all_ratio_drifts.max().item(),
                     kl=statistics.mean(d["kl"] for d in step_details),
                     ratio_min=min(d["ratio_min"] for d in step_details),
                     ratio_max=max(d["ratio_max"] for d in step_details),
                     clip_fraction=statistics.mean(d["clip_fraction"] for d in step_details),
                 )
+                if rollout_engine is not None:
+                    metrics.update(
+                        rollout_peak_kv_blocks=step_peak_kv_blocks,
+                        rollout_cow_copies=step_cow_copies,
+                        rollout_prefix_hit_tokens=step_prefix_hits,
+                    )
             finite = torch.stack(
                 [torch.isfinite(p.grad).all() for p in params if p.grad is not None]
             )
@@ -515,6 +598,9 @@ def train(
                 # 只传 params，因为只有它有梯度
                 grad_norm = torch.nn.utils.clip_grad_norm_(params, cfg.max_grad_norm)
                 optimizer.step()
+            if rollout_engine is not None:
+                # LoRA weights changed: invalidate cached prefix KV to stay on-policy.
+                rollout_engine.invalidate_prefix_cache()
             step += 1
             seconds = time.monotonic() - started
             work_tokens = max(

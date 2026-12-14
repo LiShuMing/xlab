@@ -38,7 +38,8 @@ numpy-pandas/
 ├── data/
 │   └── sales.csv
 ├── notebooks/
-│   └── 01_numpy_pandas_basics.ipynb
+│   ├── 01_numpy_pandas_basics.ipynb
+│   └── 02_numpy_internals_source.ipynb
 ├── scripts/
 │   └── start_jupyter.sh
 ├── requirements.txt

@@ -58,6 +58,7 @@ def parser() -> argparse.ArgumentParser:
         "adapter",
         "resume",
         "loss-norm",
+        "rollout-backend",
     ]:
         run.add_argument(f"--{name}")
     run.add_argument("--device", choices=devices)
@@ -70,12 +71,15 @@ def parser() -> argparse.ArgumentParser:
         "accumulation",
         "group-size",
         "max-skip-groups",
+        "rollout-prompt-batch-size",
+        "rollout-kv-blocks",
     ]:
         run.add_argument(f"--{name}", type=int)
     run.add_argument("--max-seconds", type=float)
     run.add_argument("--temperature", type=float)
     run.add_argument("--learning-rate", type=float)
     run.add_argument("--kl-beta", type=float)
+    run.add_argument("--max-logprob-gap", type=float)
     run.add_argument("--skip-zero-variance", action=argparse.BooleanOptionalAction, default=None)
     smoke = commands.add_parser("smoke", help="Offline tiny-model SFT + GRPO + checkpoint smoke")
     smoke.add_argument("--device", choices=devices, default="auto")

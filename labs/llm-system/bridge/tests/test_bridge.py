@@ -153,6 +153,69 @@ class BridgeTests(unittest.TestCase):
         )
         rollout.paged_kv.manager.check_invariants()
 
+    def test_grpo_train_loop_with_paged_rollout_backend(self) -> None:
+        """End-to-end 2-step GRPO training via `rollout_backend='paged'` + mismatch telemetry."""
+        import json
+        from pathlib import Path
+        import tempfile
+        import time
+
+        from reasoning_lab.config import Config
+        from reasoning_lab.experiments import ByteTokenizer, tiny_model
+        from reasoning_lab.runs import Run
+        from reasoning_lab.runtime import Monitor
+        from reasoning_lab.training import train
+
+        task = {
+            "task_id": "a" * 64,
+            "task": "countdown",
+            "difficulty": "L1",
+            "payload": {"numbers": [2, 3], "target": 5, "ops": "+-"},
+            "prompt": "Use 2, 3 to make 5.",
+            "answer": "2+3",
+        }
+        model = tiny_model(str(self.device))
+        tok = ByteTokenizer()
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "grpo_paged"
+            cfg = Config(
+                stage="grpo",
+                task="countdown",
+                device=str(self.device),
+                dtype="float32",
+                max_length=128,
+                max_new_tokens=6,
+                steps=2,
+                accumulation=2,
+                group_size=3,
+                temperature=0.8,
+                kl_beta=0.02,
+                eval_every=10,
+                save_every=10,
+                rollout_backend="paged",
+                rollout_prompt_batch_size=2,
+                rollout_kv_blocks=64,
+                output=str(out_dir),
+            ).validate()
+            run = Run(cfg, str(self.device), {"hash": "tiny"}, {"fixed": True})
+            with Monitor(run.path / "system.jsonl", str(self.device)) as mon:
+                result = train(
+                    model, tok, [task, task, task, task], [task], cfg, run, mon, time.monotonic()
+                )
+            self.assertEqual(result["updates"], 2)
+            rows = [
+                json.loads(line)
+                for line in (run.path / "metrics.jsonl").read_text().splitlines()
+                if line.strip()
+            ]
+            step_rows = [r for r in rows if "rollout_backend" in r]
+            self.assertEqual(len(step_rows), 2)
+            for row in step_rows:
+                self.assertEqual(row["rollout_backend"], "paged")
+                self.assertLess(row["cached_full_logprob_gap_max"], 1e-3)
+                self.assertLess(row["rollout_train_ratio_drift_max"], 1e-3)
+                self.assertGreater(row["rollout_peak_kv_blocks"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

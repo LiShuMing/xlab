@@ -30,6 +30,12 @@ torch/
 │   ├── 03_nn.py            # Neural networks
 │   ├── 04_training.py      # Training loops
 │   └── 05_cifar10.py       # Complete CIFAR-10 example
+├── notebooks/              # Interactive PyTorch internals & source-code notebooks
+│   ├── 01_tensor_storage_and_numpy_bridge.ipynb
+│   ├── 02_autograd_source_micrograd_vs_pytorch.ipynb
+│   └── 03_nn_module_optim_and_fx_source.ipynb
+├── scripts/
+│   └── run_jupyter.sh      # Launch JupyterLab rooted at labs/llm
 ├── tests/                  # Unit tests
 ├── examples/               # Demo scripts
 ├── ARCHITECTURE.md         # Implementation documentation

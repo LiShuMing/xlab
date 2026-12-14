@@ -102,6 +102,13 @@ class Config:
     # GRPO 损失长度归一化：sequence 按每条回答取均值，token 按组总 token 均摊消除长度偏置，
     # max_tokens 按 group_size * max_new_tokens 常数分母归一化（Dr. GRPO）
     loss_norm: str = "sequence"
+    # GRPO Rollout 后端：naive 走原生 generate_batch；paged 走 bridge/engine 的
+    # Continuous Batching + COW Fork + Metal MSL/Triton PagedAttention + RadixPrefixCache
+    rollout_backend: str = "naive"
+    # paged 后端每次并发采样的题目数（与 group_size 相乘构成并发轨迹数）
+    rollout_prompt_batch_size: int = 1
+    # paged 后端物理 KV 块池大小（block_size=16）
+    rollout_kv_blocks: int = 512
     # 软显存上限（GiB）：超过就打告警，并据此判断是否降级
     memory_soft_limit_gib: float = 10
 
@@ -154,6 +161,10 @@ class Config:
             raise ValueError("max_skip_groups must be positive")
         if self.loss_norm not in {"sequence", "token", "max_tokens"}:
             raise ValueError("loss_norm must be sequence, token or max_tokens")
+        if self.rollout_backend not in {"naive", "paged"}:
+            raise ValueError("rollout_backend must be naive or paged")
+        if self.rollout_prompt_batch_size < 1 or self.rollout_kv_blocks < 16:
+            raise ValueError("rollout_prompt_batch_size >= 1 and rollout_kv_blocks >= 16 required")
         # 选模只能用 dev：test/OOD 必须留作冻结审计，参与选模就不再独立
         if self.stage in {"sft", "grpo"} and self.split not in {"dev", "dev-quick"}:
             raise ValueError("Training may only use dev/dev-quick for checkpoint selection")
