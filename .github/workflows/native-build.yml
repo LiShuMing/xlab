@@ -13,6 +13,7 @@ on:
       - tools/build-windows.ps1
       - cc/cclab/**
       - labs/runtime/pool/**
+      - rustfmt.toml
       - rust/rlab/**
       - python/projects/py-toydb/**
       - .github/workflows/native-build.yml
@@ -27,6 +28,7 @@ on:
       - tools/build-windows.ps1
       - cc/cclab/**
       - labs/runtime/pool/**
+      - rustfmt.toml
       - rust/rlab/**
       - python/projects/py-toydb/**
       - .github/workflows/native-build.yml
@@ -94,11 +96,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: rustfmt, clippy
+      - name: Workspace rustfmt
+        run: cargo fmt --manifest-path rust/rlab/Cargo.toml --all -- --check
+      - name: Workspace Clippy
+        run: cargo clippy --manifest-path rust/rlab/Cargo.toml --workspace --all-targets --locked -- -D warnings
       - name: Workspace tests including doctests
         run: cargo test --manifest-path rust/rlab/Cargo.toml --workspace --locked --release
-      - name: Workspace Clippy
-        run: cargo clippy --manifest-path rust/rlab/Cargo.toml --workspace --all-targets --locked
 
   python:
     runs-on: windows-latest
