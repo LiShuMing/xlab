@@ -3,7 +3,9 @@
 _xlab_repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export XLAB_LEARNING_HOME="${XLAB_LEARNING_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/xlab-learning}"
 export ELAN_HOME="$XLAB_LEARNING_HOME/elan"
-export PATH="$XLAB_LEARNING_HOME/ocaml/$(<"$_xlab_repo_root/ocaml/.ocaml-version")/bin:$XLAB_LEARNING_HOME/bin:$ELAN_HOME/bin:$PATH"
+_xlab_ocaml_version="$(<"$_xlab_repo_root/ocaml/.ocaml-version")"
+export PATH="$XLAB_LEARNING_HOME/ocaml/$_xlab_ocaml_version/bin:$XLAB_LEARNING_HOME/bin:$ELAN_HOME/bin:$PATH"
+unset _xlab_ocaml_version
 # A source-built Lean embeds flags for its chosen C compiler. Lake otherwise
 # defaults to `cc`, which may be an incompatible GCC on this host. LEAN_CC is
 # Lean-specific: leave the user's global CC/CXX and explicit LEAN_CC untouched.

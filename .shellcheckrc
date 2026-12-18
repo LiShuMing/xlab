@@ -1,0 +1,4 @@
+# Repository ShellCheck defaults (aligned with CI `shellcheck -S warning`).
+shell=bash
+external-sources=true
+enable=add-default-case,avoid-nullary-conditions

@@ -11,12 +11,43 @@ SRV_IP="10.200.0.1"
 CLI_IP="10.200.0.2"
 PORT=19999
 
-cleanup() {
+TMP_DIR="$(mktemp -d)"
+BT_PID=""
+SRV_PID=""
+USRV_PID=""
+XDP_PID=""
+
+cleanup_net() {
     sudo ip netns del "$NS" 2>/dev/null || true
     sudo ip link del "$VETH_SRV" 2>/dev/null || true
 }
+
+cleanup() {
+    if [[ -n "$SRV_PID" ]]; then
+        kill -TERM "$SRV_PID" 2>/dev/null || true
+        wait "$SRV_PID" 2>/dev/null || true
+        SRV_PID=""
+    fi
+    if [[ -n "$USRV_PID" ]]; then
+        kill -TERM "$USRV_PID" 2>/dev/null || true
+        wait "$USRV_PID" 2>/dev/null || true
+        USRV_PID=""
+    fi
+    if [[ -n "$BT_PID" ]]; then
+        sudo kill -INT "$BT_PID" 2>/dev/null || true
+        wait "$BT_PID" 2>/dev/null || true
+        BT_PID=""
+    fi
+    if [[ -n "$XDP_PID" ]]; then
+        sudo kill -INT "$XDP_PID" 2>/dev/null || true
+        wait "$XDP_PID" 2>/dev/null || true
+        XDP_PID=""
+    fi
+    cleanup_net
+    rm -rf "$TMP_DIR"
+}
 trap cleanup EXIT
-cleanup
+cleanup_net
 
 sudo ip netns add "$NS"
 sudo ip link add "$VETH_SRV" type veth peer name "$VETH_CLI"
@@ -40,14 +71,17 @@ for scenario in clean netem; do
         echo "Applied tc netem on client veth: delay 20ms 5ms loss 1%"
     fi
 
-    sudo bpftrace -q -B line --no-warnings ./tcp_trace.bt "$PORT" >"/tmp/bt_tcp_${scenario}.log" 2>&1 &
+    bt_log="$TMP_DIR/bt_tcp_${scenario}.log"
+    tcp_srv_log="$TMP_DIR/tcp_srv.log"
+    : >"$bt_log"
+    sudo sh -c 'exec bpftrace -q -B line --no-warnings ./tcp_trace.bt "$1" >"$2" 2>&1' _ "$PORT" "$bt_log" &
     BT_PID=$!
     for _ in $(seq 1 60); do
-        grep -q "Tracing tcp:tcp_probe" "/tmp/bt_tcp_${scenario}.log" 2>/dev/null && break
+        grep -q "Tracing tcp:tcp_probe" "$bt_log" 2>/dev/null && break
         sleep 0.1
     done
 
-    python3 ./net_bench.py tcp-server --host "$SRV_IP" --port "$PORT" --duration 20 >/tmp/tcp_srv.log 2>&1 &
+    python3 ./net_bench.py tcp-server --host "$SRV_IP" --port "$PORT" --duration 20 >"$tcp_srv_log" 2>&1 &
     SRV_PID=$!
     sleep 0.2
 
@@ -55,14 +89,16 @@ for scenario in clean netem; do
     if [[ "$scenario" == "clean" ]]; then MB=32.0; fi
     sudo ip netns exec "$NS" python3 ./net_bench.py tcp-client --host "$SRV_IP" --port "$PORT" --mb "$MB"
     wait "$SRV_PID" || true
-    cat /tmp/tcp_srv.log
-    rm -f /tmp/tcp_srv.log
+    SRV_PID=""
+    cat "$tcp_srv_log"
+    rm -f "$tcp_srv_log"
 
     sleep 0.3
     sudo kill -INT "$BT_PID" 2>/dev/null || true
     wait "$BT_PID" 2>/dev/null || true
-    cat "/tmp/bt_tcp_${scenario}.log"
-    rm -f "/tmp/bt_tcp_${scenario}.log"
+    BT_PID=""
+    cat "$bt_log"
+    rm -f "$bt_log"
 done
 
 sudo ip netns exec "$NS" tc qdisc del dev "$VETH_CLI" root 2>/dev/null || true
@@ -75,19 +111,24 @@ echo "================================================================"
 for mode in count ratelimit drop; do
     echo ""
     echo "--- XDP Mode: $mode (1000 UDP pkts @ 1000 pps, max_pps=200) ---"
-    sudo ./bin/xdp_udp_guard --iface "$VETH_SRV" --mode "$mode" --port "$PORT" --max-pps 200 --duration 3 >"/tmp/xdp_${mode}.log" 2>&1 &
+    xdp_log="$TMP_DIR/xdp_${mode}.log"
+    udp_srv_log="$TMP_DIR/udp_srv.log"
+    : >"$xdp_log"
+    sudo sh -c 'exec ./bin/xdp_udp_guard --iface "$1" --mode "$2" --port "$3" --max-pps 200 --duration 3 >"$4" 2>&1' _ "$VETH_SRV" "$mode" "$PORT" "$xdp_log" &
     XDP_PID=$!
     sleep 0.4
 
-    python3 ./net_bench.py udp-server --host "$SRV_IP" --port "$PORT" --duration 2.2 >/tmp/udp_srv.log 2>&1 &
+    python3 ./net_bench.py udp-server --host "$SRV_IP" --port "$PORT" --duration 2.2 >"$udp_srv_log" 2>&1 &
     USRV_PID=$!
     sleep 0.2
 
     sudo ip netns exec "$NS" python3 ./net_bench.py udp-client --host "$SRV_IP" --port "$PORT" --count 1000 --pps 1000
     wait "$USRV_PID" || true
+    USRV_PID=""
     wait "$XDP_PID" || true
+    XDP_PID=""
 
-    cat /tmp/udp_srv.log
-    cat "/tmp/xdp_${mode}.log"
-    rm -f /tmp/udp_srv.log "/tmp/xdp_${mode}.log"
+    cat "$udp_srv_log"
+    cat "$xdp_log"
+    rm -f "$udp_srv_log" "$xdp_log"
 done

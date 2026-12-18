@@ -1,5 +1,5 @@
-#!/bin/bash
-set -e
+#!/usr/bin/env bash
+set -euo pipefail
 
 echo "=========================================="
 echo "      ROCm 驱动安装脚本"
@@ -50,7 +50,7 @@ sudo amdgpu-install -y --usecase=wsl,rocm --no-dkms 2>&1 || {
 
 # 5. 添加用户到组
 log_info "步骤 5/6: 配置用户权限..."
-sudo usermod -aG video,render $USER
+sudo usermod -aG video,render "$USER"
 log_info "用户已添加到 video 和 render 组"
 
 # 6. 设置环境变量
