@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <cstring>
+#include <system_error>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -20,7 +20,8 @@ public:
     }
     Status Init() override {
         epoll_fd_ = epoll_create1(EPOLL_CLOEXEC);
-        return epoll_fd_ < 0 ? Status::Unknown(std::strerror(errno)) : Status::Ok();
+        return epoll_fd_ < 0 ? Status::Unknown(std::system_category().message(errno))
+                             : Status::Ok();
     }
     Status SubmitAccept(int fd, int64_t token) override {
         return Register({OpKind::kAccept, fd, token, nullptr, nullptr, 0}, EPOLLIN);
@@ -46,7 +47,8 @@ public:
         ++stats.polls;
         int count = epoll_wait(epoll_fd_, events_.data(), events_.size(), timeout_ms);
         if (count < 0)
-            return errno == EINTR ? Status::Again() : Status::Unknown(std::strerror(errno));
+            return errno == EINTR ? Status::Again()
+                                  : Status::Unknown(std::system_category().message(errno));
         if (!count) ++stats.empty_polls;
         for (int i = 0; i < count; ++i) {
             const auto found = pending_.find(events_[i].data.fd);
@@ -55,7 +57,7 @@ public:
             // Match libkqueue's Linux disable/delete path before delivering readiness.
             if (recreate_) {
                 if (epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, operation.fd, nullptr) < 0)
-                    return Status::Unknown(std::strerror(errno));
+                    return Status::Unknown(std::system_category().message(errno));
             }
             int result;
             do {
@@ -97,7 +99,7 @@ private:
         // Keep the same user-space index in both arms: vary kernel registration only.
         const int command = !recreate_ && registered_.contains(fd) ? EPOLL_CTL_MOD : EPOLL_CTL_ADD;
         if (epoll_ctl(epoll_fd_, command, fd, &event) < 0)
-            return Status::Unknown(std::strerror(errno));
+            return Status::Unknown(std::system_category().message(errno));
         registered_.insert(fd);
         return Status::Ok();
     }

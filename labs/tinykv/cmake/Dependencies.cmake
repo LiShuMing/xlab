@@ -36,7 +36,7 @@ function(vela_require_benchmark)
         set(BENCHMARK_ENABLE_INSTALL OFF CACHE BOOL "Disable benchmark installation" FORCE)
         FetchContent_Declare(benchmark
             GIT_REPOSITORY https://github.com/google/benchmark.git
-            GIT_TAG 96afad55c79e02f5dfca1374e772c2be72ba631b
+            GIT_TAG c58e6d0710581e3a08d65c349664128a8d9a2461
             UPDATE_DISCONNECTED TRUE)
         FetchContent_MakeAvailable(benchmark)
     endif()

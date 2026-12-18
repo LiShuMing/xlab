@@ -1,17 +1,13 @@
-
 #pragma once
 
-#include <stdio.h>
-#include <time.h>
-
-#include <iostream>
-// #include <stdatomic.h>
-
 #include <atomic>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <ctime>
 #include <iostream>
 #include <string>
-
-using namespace std;
 
 template <typename T>
 class MpmcQueue {
