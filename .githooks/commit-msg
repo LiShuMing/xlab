@@ -54,3 +54,9 @@ if byte_len > 2048 or char_len > 2048:
     )
     sys.exit(1)
 PY
+
+# Optionally chain to a recorded global commit-msg hook when installed with --chain-global.
+CHAINED_DIR="$(git config --local --get xlab.chainedGlobalHooksPath || true)"
+if [[ -n "${CHAINED_DIR}" && -x "${CHAINED_DIR}/commit-msg" ]]; then
+  "${CHAINED_DIR}/commit-msg" "$@"
+fi

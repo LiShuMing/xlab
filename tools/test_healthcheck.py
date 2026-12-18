@@ -115,6 +115,21 @@ class HealthcheckTests(unittest.TestCase):
         self.assertNotIn("broken symlinks", result.stdout)
         self.assertNotIn("large files", result.stdout)
 
+    def test_fast_flag_skips_worktree_du(self):
+        result = subprocess.run(
+            ["bash", str(SCRIPT), "--fast"],
+            cwd=self.repo,
+            env={**os.environ, "LC_ALL": "C"},
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(result.stderr, "")
+        self.assertIn("worktree: skipped (--fast)", result.stdout)
+        self.assertNotIn("total:", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

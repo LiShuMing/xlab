@@ -17,6 +17,7 @@ class GitHooksTests(unittest.TestCase):
         shutil.copytree(ROOT / ".githooks", repo / ".githooks")
         (repo / "tools").mkdir()
         shutil.copy2(ROOT / "tools/check_formatting.py", repo / "tools/check_formatting.py")
+        shutil.copy2(ROOT / "tools/check_repo_hygiene.py", repo / "tools/check_repo_hygiene.py")
         shutil.copy2(ROOT / "tools/install-hooks.sh", repo / "tools/install-hooks.sh")
         subprocess.run(
             ["bash", "tools/install-hooks.sh"],
@@ -154,6 +155,37 @@ class GitHooksTests(unittest.TestCase):
             )
             self.assertNotEqual(res3.returncode, 0)
             self.assertIn("credential pattern", res3.stderr)
+
+    def test_chained_global_hook_is_invoked_when_configured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._init_repo(tmp)
+            global_hooks = Path(tmp) / "global-hooks"
+            global_hooks.mkdir()
+            marker = Path(tmp) / "chained.log"
+            for name in ("pre-commit", "commit-msg"):
+                hook = global_hooks / name
+                hook.write_text(f"#!/usr/bin/env bash\necho {name} >> '{marker}'\n", encoding="utf-8")
+                hook.chmod(0o755)
+
+            subprocess.run(
+                ["git", "config", "--local", "xlab.chainedGlobalHooksPath", str(global_hooks)],
+                cwd=repo,
+                check=True,
+                timeout=20,
+            )
+            (repo / "chained.txt").write_text("ok\n", encoding="utf-8")
+            subprocess.run(["git", "add", "chained.txt"], cwd=repo, check=True, timeout=20)
+            commit = subprocess.run(
+                ["git", "commit", "-m", "test: chained hooks"],
+                cwd=repo,
+                env=self._gmail_env(),
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=20,
+            )
+            self.assertEqual(commit.returncode, 0, commit.stderr)
+            self.assertEqual(marker.read_text(encoding="utf-8").splitlines(), ["pre-commit", "commit-msg"])
 
 
 if __name__ == "__main__":

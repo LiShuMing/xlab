@@ -209,20 +209,8 @@ labs/*/.local/
 labs/*/*/.local/
 labs/*/bin/
 labs/*/*/bin/
-/labs/async-io/uring/doc/sphinx/build/
-/labs/async-io/uring/docs/build/
-/labs/async-io/uring/docs/doxygen/
-/labs/async-io/uring/skiplist.xcodeproj/
 /labs/async-io/uring/**/.cache/
-/labs/async-io/uring/**/.eggs/
 /labs/async-io/server/**/.cache/
-/labs/async-io/uring/**/.project
-/labs/async-io/uring/**/.pydevproject
-/labs/async-io/uring/**/tmp/
-/labs/async-io/uring/**/.depend
-/labs/async-io/uring/**/.benchmarks/
-/labs/async-io/uring/**/benchmark_*.svg
-/labs/async-io/uring/**/orderedstructs.egg-info/
 /labs/interpreter/jit/**/*-build/
 /labs/interpreter/jit/Makefile
 /labs/interpreter/jit/**/Makefile
@@ -235,7 +223,6 @@ labs/*/*/bin/
 /labs/interpreter/self-hosting/**/*.hex
 /labs/interpreter/self-hosting/**/xc
 /labs/llm/bench/results/*
-!/labs/llm/bench/results/.gitkeep
 /labs/k8s-lab/coverage.out
 
 # Python project-specific generated output
@@ -253,6 +240,7 @@ labs/*/*/bin/
 /python/**/*.db.yml
 /python/**/site/
 /python/**/reports/
+# Historical python/ labs do not commit uv.lock; pinned labs under labs/ commit lockfiles explicitly.
 /python/**/uv.lock
 /python/pylab/.local/
 /python/pylab/tools/articles/

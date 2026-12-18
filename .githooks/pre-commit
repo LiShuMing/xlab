@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pre-commit guard: formatting check + staged hygiene/secret/path safety checks.
+# Pre-commit guard: formatting check + shared staged hygiene/secret/path safety checks.
 set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
@@ -8,109 +8,11 @@ cd "${REPO_ROOT}"
 # 1. Check first-party text formatting on staged files.
 python3 tools/check_formatting.py
 
-# 2. Check staged paths and staged content for common safety & portability hazards.
-python3 - <<'PY'
-from pathlib import PurePosixPath
-import os
-import re
-import subprocess
-import sys
+# 2. Check staged paths and staged content via the shared CI/hook hygiene checker.
+python3 tools/check_repo_hygiene.py
 
-MAX_NEW_BYTES = int(os.environ.get("XLAB_MAX_STAGED_BYTES", str(512 * 1024)))
-ALLOW_LARGE = os.environ.get("ALLOW_LARGE_FILES") == "1"
-
-WINDOWS_RESERVED = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)", re.I)
-WINDOWS_BAD_CHARS = set('<>:"\\|?*')
-
-SECRET_FILENAMES = frozenset({
-    ".env",
-    ".secrect_key",
-    "id_rsa",
-    "id_ed25519",
-    "id_ecdsa",
-    "id_dsa",
-})
-SECRET_SUFFIXES = frozenset({".pem", ".key", ".p12", ".pfx", ".jks"})
-
-CONTENT_PATTERNS = (
-    ("private key material", re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
-    ("AWS access key ID", re.compile(rb"\bAKIA[0-9A-Z]{16}\b")),
-    ("GitHub personal access token", re.compile(rb"\bghp_[A-Za-z0-9]{20,}\b")),
-    ("OpenAI/API secret key", re.compile(rb"\bsk-[A-Za-z0-9]{20,}\b")),
-)
-
-CONTENT_SCAN_SKIP = frozenset({
-    ".githooks/pre-commit",
-    "RULES.md",
-    "tools/test_hooks.py",
-})
-
-out = subprocess.check_output(
-    ["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR", "--"]
-)
-paths = [p for p in out.decode("utf-8", errors="surrogateescape").split("\0") if p]
-
-if not paths:
-    sys.exit(0)
-
-# Read staged index modes to skip gitlinks (160000).
-modes = {}
-ls_out = subprocess.check_output(["git", "ls-files", "-s", "-z", "--", *paths])
-for entry in ls_out.decode("utf-8", errors="surrogateescape").rstrip("\0").split("\0"):
-    if entry:
-        meta, name = entry.split("\t", 1)
-        modes[name] = meta.split()[0]
-
-errors: list[str] = []
-
-for path in paths:
-    posix = PurePosixPath(path)
-    parts = posix.parts
-    name = posix.name
-
-    # Forbidden runtime / IDE / secret paths
-    if ".obsidian" in parts:
-        errors.append(f"{path}: Obsidian IDE state (.obsidian/) must not be committed")
-    if ".local" in parts:
-        errors.append(f"{path}: local runtime directory (.local/) must not be committed")
-    if (
-        name in SECRET_FILENAMES
-        or (name.startswith(".env.") and name != ".env.example")
-        or posix.suffix.lower() in SECRET_SUFFIXES
-    ):
-        errors.append(f"{path}: secret/credential filename blocked by pre-commit")
-
-    # Windows checkout safety
-    for part in parts:
-        if (
-            part.endswith((" ", "."))
-            or any(ch in WINDOWS_BAD_CHARS for ch in part)
-            or WINDOWS_RESERVED.match(part)
-        ):
-            errors.append(f"{path}: Windows-incompatible path segment {part!r}")
-            break
-
-    if modes.get(path) == "160000":
-        continue
-
-    blob = subprocess.check_output(["git", "show", f":{path}"])
-
-    if not ALLOW_LARGE and len(blob) > MAX_NEW_BYTES:
-        errors.append(
-            f"{path}: staged size {len(blob)} bytes exceeds {MAX_NEW_BYTES} bytes "
-            "(set ALLOW_LARGE_FILES=1 to override if intentional)"
-        )
-
-    if path in CONTENT_SCAN_SKIP or b"\0" in blob:
-        continue
-
-    for label, pattern in CONTENT_PATTERNS:
-        if pattern.search(blob):
-            errors.append(f"{path}: matched blocked credential pattern ({label})")
-
-if errors:
-    print("pre-commit: blocked staged changes:", file=sys.stderr)
-    for err in errors:
-        print(f"  - {err}", file=sys.stderr)
-    sys.exit(1)
-PY
+# 3. Optionally chain to a recorded global pre-commit hook when installed with --chain-global.
+CHAINED_DIR="$(git config --local --get xlab.chainedGlobalHooksPath || true)"
+if [[ -n "${CHAINED_DIR}" && -x "${CHAINED_DIR}/pre-commit" ]]; then
+  "${CHAINED_DIR}/pre-commit" "$@"
+fi

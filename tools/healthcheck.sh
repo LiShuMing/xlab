@@ -6,6 +6,34 @@ set -euo pipefail
 
 warn_count=0
 fail_count=0
+FAST_MODE=0
+
+usage() {
+    cat <<'EOF'
+Usage: bash tools/healthcheck.sh [--fast]
+
+Checks tracked repository metadata (size, submodules, env/secret tracking, status).
+  --fast   Skip full working-tree `du` scan (reports Git object store size only).
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --fast)
+            FAST_MODE=1
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            printf 'FAIL: unknown argument: %s\n' "$1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
 
 section() {
     printf '\n== %s ==\n' "$1"
@@ -36,26 +64,41 @@ require_git_repo() {
     fi
 }
 
+format_kib() {
+    awk -v kib="$1" 'BEGIN {
+        if (kib >= 1048576) printf "%.1fG", kib / 1048576;
+        else if (kib >= 1024) printf "%.1fM", kib / 1024;
+        else printf "%dK", kib;
+    }'
+}
+
 print_repo_size() {
     section "Repository Size"
 
-    local root_kib metadata_kib git_dir root_size git_size worktree_size
-    # Separate du calls: GNU du deduplicates .git when . and .git share one call.
-    root_size="$(human_du .)"
-    root_kib="$(du -sk . | awk '{print $1}')"
-    metadata_kib=0
-    if [[ -e .git ]]; then
-        metadata_kib="$(du -sk .git | awk '{print $1}')"
-    fi
+    local git_dir git_size
     git_dir="$(git rev-parse --absolute-git-dir)"
     git_size="$(human_du "$git_dir")"
-    # In linked worktrees .git is a file; external Git objects are not in root.
-    worktree_size="$(awk -v root="$root_kib" -v meta="$metadata_kib" \
-        'BEGIN {if (root >= meta) printf "%.1fM", (root-meta)/1024; else print "n/a"}')"
 
-    printf 'total:    %s\n' "$root_size"
-    printf 'git metadata: %s\n' "$git_size"
-    printf 'worktree: %s\n' "$worktree_size"
+    if [[ "$FAST_MODE" -eq 1 ]]; then
+        printf 'git metadata: %s\n' "$git_size"
+        printf 'worktree: skipped (--fast)\n'
+    else
+        local root_kib metadata_kib root_size worktree_size
+        # Single du pass over `.` avoids scanning large untracked build trees twice.
+        root_kib="$(du -sk . | awk '{print $1}')"
+        root_size="$(format_kib "$root_kib")"
+        metadata_kib=0
+        if [[ -e .git ]]; then
+            metadata_kib="$(du -sk .git | awk '{print $1}')"
+        fi
+        # In linked worktrees .git is a file; external Git objects are not in root.
+        worktree_size="$(awk -v root="$root_kib" -v meta="$metadata_kib" \
+            'BEGIN {if (root >= meta) printf "%.1fM", (root-meta)/1024; else print "n/a"}')"
+
+        printf 'total:    %s\n' "$root_size"
+        printf 'git metadata: %s\n' "$git_size"
+        printf 'worktree: %s\n' "$worktree_size"
+    fi
 
     if git --git-dir="$(git rev-parse --git-common-dir)" count-objects -vH >/dev/null 2>&1; then
         git --git-dir="$(git rev-parse --git-common-dir)" count-objects -vH | awk '/^(count|size|in-pack|packs|size-pack|garbage|size-garbage):/ {print}'
