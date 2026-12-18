@@ -42,7 +42,7 @@ xlab/
 |-- lean4/              Functional programming and machine-checked correctness proofs
 |-- shell/              Shell utilities, Docker/MySQL/FIO helpers
 |-- tools/              Repository maintenance and local environment/registry check scripts
-`-- docs/               Six sections: design/ systems/ playbooks/ notes/ contracts/ archive/
+`-- docs/               Six sections: design/ systems/ playbooks/ qa/ notes/ archive/
 ```
 
 ### Migrated Projects
@@ -86,7 +86,7 @@ their build systems; a scaffold is explicitly marked and has no build command.
 | K8s Lab | `labs/k8s-lab/` | Go (stdlib only) | Mini Kubernetes control plane: MVCC store, apiserver, informers, workqueue, ReplicaSet controller, kubelet sim. |
 | SlateDB-OSS | [labs/slatedb-oss/](labs/slatedb-oss/) | Rust, OpenDAL | E2E verification of SlateDB over Aliyun OSS (`PutMode::Create` CAS, writer fencing, stateless reader, checkpoints). |
 | mac-lens | [labs/mac-lens/](labs/mac-lens/) | Rust | Read-only macOS / Apple Silicon inference performance observability TUI. |
-| LLM System | [labs/llm-system/](labs/llm-system/) | Python, Metal/Triton | Unified LLM serving + RLVR post-training lab: mini-vLLM (`engine/`), Qwen3 LoRA/SFT/GRPO (`training/`), and live Qwen3 paged-KV GRPO rollout (`bridge/`). |
+| LLM System | [labs/llm-system/](labs/llm-system/) | Python, Metal/Triton | Unified LLM serving + mechanisms + RLVR post-training lab: mini-vLLM (`engine/`), FlashAttention/RingAttention/SSM (`mechanisms/`), Qwen3 LoRA/SFT/GRPO (`training/`), and live paged-KV GRPO rollout (`bridge/`). |
 | Go LeetCode | `go/golab/` | Go | Standalone LeetCode solutions, one `main` per file; built and run with `make leetcode_<id>`. |
 | Linux Lab | [labs/linux/](labs/linux/) | C, C++ | Page faults, page-table walk, TLB and RCU grace-period demos. |
 | LLM Lab | [labs/llm/](labs/llm/) | Python | Three stages: GPU environment, tiny-transformer training, quantified evaluation. |
