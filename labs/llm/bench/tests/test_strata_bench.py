@@ -42,7 +42,7 @@ def test_legacy_metric_no_intermediate_or_symbolic_false_positive():
 
 
 def test_pass_k_never_invents_unavailable_samples():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"pass@k requires n >= k >= 1"):
         pass_at_k(1, 1, 5)
     assert compute_pass_at_k_scores([[True], [True, False]], [1, 5]) == {1: 0.75}
 
@@ -55,7 +55,7 @@ def test_selection_is_reproducible_and_references_not_in_prompt(tmp_path):
     assert rows[0]["question"] == "1+1?"
     assert provenance["population"] == 1
     assert len(provenance["sha256"]) == 64
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"max-samples must be between 1 and 1"):
         select_indices(1, 2, 42)
 
 

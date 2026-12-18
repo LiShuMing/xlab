@@ -134,7 +134,7 @@ class TestLLMClient:
             json={"error": {"message": "Bad request"}},
         )
 
-        with pytest.raises(httpx.HTTPStatusError):
+        with pytest.raises(httpx.HTTPStatusError, match="400"):
             await client.chat(
                 messages=[{"role": "user", "content": "test"}],
             )

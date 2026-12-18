@@ -222,10 +222,17 @@ def test_optgen_filter_and_generated_source(tmp_path):
     assert result[0].metadata["has_go_generated"]
 
 
-@pytest.mark.parametrize("data", [[], {}, {"engine_id": "missing"}])
-def test_bad_config_fails(tmp_path, data):
+@pytest.mark.parametrize(
+    ("data", "pattern"),
+    [
+        ([], "YAML mapping"),
+        ({}, "Missing engine configuration keys"),
+        ({"engine_id": "missing"}, "Missing engine configuration keys"),
+    ],
+)
+def test_bad_config_fails(tmp_path, data, pattern):
     path = write(tmp_path, "bad.yaml", yaml.safe_dump(data))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=pattern):
         RuleEnumerator(path, tmp_path)
 
 

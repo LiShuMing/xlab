@@ -21,7 +21,7 @@ def test_byte_roundtrip_and_validation():
     text = "你好，GPU! 🙂"
     assert decode([BOS] + encode(text) + [EOS, PAD]) == text
     assert encode("") == []
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Token IDs must be integers in \[0, 259\)"):
         decode([259])
 
 
@@ -34,7 +34,7 @@ def test_causality_and_gradient():
     assert output.shape == (1, 4, 259)
     output.sum().backward()
     assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in model.parameters())
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="context capacity"):
         model(torch.ones(1, 65, dtype=torch.long))
 
 
@@ -57,7 +57,7 @@ def test_document_split_is_repeatable(tmp_path: Path):
     assert torch.equal(a[0], c[0]) and torch.equal(b[0], d[0])
     bad = tmp_path / "bad.txt"
     bad.write_text("same\nsame\n")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="four distinct nonempty documents"):
         prepare(bad, 16, 42)
 
 
@@ -97,9 +97,9 @@ def test_training_reload_resume_and_generation(tmp_path: Path):
     output = generate(full / "last.pt", "Ada", 4, "cpu")
     assert len(output["token_ids"]) <= 4
     assert generate(full / "last.pt", "", 0, "cpu")["token_ids"] == []
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Prompt exceeds context capacity"):
         generate(full / "last.pt", "x" * 33, 1, "cpu")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="exceed checkpoint step"):
         train(config(6), resumed, "cpu", resume=part / "last.pt")
 
 
@@ -159,11 +159,11 @@ def test_resume_rejects_changed_data(tmp_path: Path):
 
 
 def test_configuration_rejects_invalid_shapes():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Invalid head dimensions"):
         ModelConfig(hidden_size=15, num_heads=4)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="num_layers must be a positive integer"):
         ModelConfig(num_layers=0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="layer_norm_eps must be finite and positive"):
         ModelConfig(layer_norm_eps=float("nan"))
 
 

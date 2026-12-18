@@ -101,5 +101,5 @@ class TestGetModelConfig:
         from llm_benchmark.config import get_model_config
 
         config = load_config()
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="No model configured"):
             get_model_config(config)

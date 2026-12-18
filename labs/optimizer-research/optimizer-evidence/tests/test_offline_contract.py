@@ -63,10 +63,13 @@ def test_default_run_is_offline_and_unknown(source, tmp_path, monkeypatch):
 
 
 def test_missing_empty_and_overlapping_roots_fail(tmp_path, source):
-    for missing in (tmp_path / "missing", tmp_path / "empty"):
+    for missing, pattern in (
+        (tmp_path / "missing", "not a directory"),
+        (tmp_path / "empty", "No readable Java source files"),
+    ):
         if missing.name == "empty":
             missing.mkdir()
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=pattern):
             analyze_engine("Synthetic", str(missing), str(tmp_path / "out"))
     with pytest.raises(ValueError, match="non-overlapping"):
         analyze_engine("Synthetic", str(source), str(source / "out"))

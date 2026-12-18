@@ -11,8 +11,10 @@ Measures on a single RTX 5070 Ti:
 
 from __future__ import annotations
 
+import argparse
 import json
 import multiprocessing as mp
+import random
 import statistics
 import sys
 import time
@@ -28,13 +30,22 @@ if str(LAB_ROOT) not in sys.path:
 from common.timing import create_run_dir, probe_gpu_env, write_json
 
 
+def seed_everything(seed: int) -> None:
+    """Initialize Python and PyTorch CPU/CUDA RNGs deterministically."""
+    random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
 def percentile(vals: list[float], p: float) -> float:
     s = sorted(vals)
     return s[min(len(s) - 1, int(p * (len(s) - 1)))]
 
 
-def bench_stream_priority() -> dict[str, Any]:
+def bench_stream_priority(seed: int = 42) -> dict[str, Any]:
     """Compare solo high-priority decode step vs concurrent background heavy GEMM stream."""
+    seed_everything(seed)
     a_dec = torch.randn((8, 4096), device="cuda", dtype=torch.bfloat16)
     w_dec = torch.randn((4096, 4096), device="cuda", dtype=torch.bfloat16)
 
@@ -94,8 +105,10 @@ def _worker_latency_probe(
     stop_evt,
     out_q,
     iters: int,
+    seed: int = 42,
 ) -> None:
     """Latency-sensitive process: runs repeated decode-like GEMVs and records per-step wall ms."""
+    seed_everything(seed)
     a = torch.randn((8, 4096), device="cuda", dtype=torch.bfloat16)
     w = torch.randn((4096, 4096), device="cuda", dtype=torch.bfloat16)
     for _ in range(10):
@@ -115,8 +128,9 @@ def _worker_latency_probe(
     out_q.put(times_ms)
 
 
-def _worker_noisy_neighbor(ready_evt, start_evt, stop_evt, out_q) -> None:
+def _worker_noisy_neighbor(ready_evt, start_evt, stop_evt, out_q, seed: int = 43) -> None:
     """Background batch process: saturates GPU with large 4096^3 BF16 GEMMs until stop_evt."""
+    seed_everything(seed)
     a = torch.randn((4096, 4096), device="cuda", dtype=torch.bfloat16)
     b = torch.randn((4096, 4096), device="cuda", dtype=torch.bfloat16)
     for _ in range(5):
@@ -135,14 +149,14 @@ def _worker_noisy_neighbor(ready_evt, start_evt, stop_evt, out_q) -> None:
     out_q.put({"bg_gemms": gemms, "bg_tflops": round((gemms * 2 * 4096**3) / max(dt_s, 1e-6) / 1e12, 1)})
 
 
-def bench_multiprocess_noisy_neighbor() -> dict[str, Any]:
+def bench_multiprocess_noisy_neighbor(seed: int = 42) -> dict[str, Any]:
     """Compare solo process latency vs 2-process concurrent GPU sharing (no hardware MIG)."""
     ctx = mp.get_context("spawn")
     iters = 50
 
     # 1. Solo latency-sensitive process
     r1, s1, stop1, q1 = ctx.Event(), ctx.Event(), ctx.Event(), ctx.Queue()
-    p_solo = ctx.Process(target=_worker_latency_probe, args=(r1, s1, stop1, q1, iters))
+    p_solo = ctx.Process(target=_worker_latency_probe, args=(r1, s1, stop1, q1, iters, seed + 1))
     p_solo.start()
     r1.wait()
     s1.set()
@@ -154,8 +168,12 @@ def bench_multiprocess_noisy_neighbor() -> dict[str, Any]:
     go_evt, stop_evt = ctx.Event(), ctx.Event()
     q_lat, q_bg = ctx.Queue(), ctx.Queue()
 
-    p_lat = ctx.Process(target=_worker_latency_probe, args=(r_lat, go_evt, stop_evt, q_lat, iters))
-    p_bg = ctx.Process(target=_worker_noisy_neighbor, args=(r_bg, go_evt, stop_evt, q_bg))
+    p_lat = ctx.Process(
+        target=_worker_latency_probe, args=(r_lat, go_evt, stop_evt, q_lat, iters, seed + 1)
+    )
+    p_bg = ctx.Process(
+        target=_worker_noisy_neighbor, args=(r_bg, go_evt, stop_evt, q_bg, seed + 2)
+    )
     p_lat.start()
     p_bg.start()
     r_lat.wait()
@@ -181,14 +199,26 @@ def bench_multiprocess_noisy_neighbor() -> dict[str, Any]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Single-GPU sharing and stream contention benchmark."
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Deterministic RNG seed for benchmark tensor generation (default: 42).",
+    )
+    args = parser.parse_args()
+    seed_everything(args.seed)
+
     env = probe_gpu_env()
     print(f"Device: {env['device_name']} (sm_{env['compute_capability'].replace('.', '')})")
 
-    stream_res = bench_stream_priority()
+    stream_res = bench_stream_priority(seed=args.seed)
     print("\n=== 1. CUDA Stream Priority (Hi-Priority Decode vs Lo-Priority Heavy GEMM) ===")
     print(json.dumps(stream_res, indent=2))
 
-    mp_res = bench_multiprocess_noisy_neighbor()
+    mp_res = bench_multiprocess_noisy_neighbor(seed=args.seed)
     print("\n=== 2. Multi-Process GPU Sharing (Noisy Neighbor Tail Latency) ===")
     print(json.dumps(mp_res, indent=2))
 
@@ -197,6 +227,7 @@ def main() -> None:
     write_json(
         out_path,
         {
+            "seed": args.seed,
             "environment": env,
             "stream_priority": stream_res,
             "multiprocess_noisy_neighbor": mp_res,

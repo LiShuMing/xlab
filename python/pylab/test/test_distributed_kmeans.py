@@ -116,35 +116,35 @@ def test_k_equals_n_and_final_evaluation_after_iteration_limit():
 )
 def test_invalid_inputs_fail_before_spawning(points, centers):
     before = {p.pid for p in mp.active_children()}
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="require finite"):
         fit_kmeans(points, centers, workers=2)
     assert before == {p.pid for p in mp.active_children()}
 
 
 @pytest.mark.parametrize(
-    "options",
+    ("options", "pattern"),
     [
-        {"workers": -1},
-        {"workers": 33},
-        {"workers": True},
-        {"workers": 1.5},
-        {"max_iter": 0},
-        {"tol": -1},
-        {"tol": float("nan")},
-        {"batch_size": 0},
-        {"round_timeout": 0},
-        {"round_timeout": float("inf")},
-        {"workers": 2, "shard_sizes": [1]},
-        {"workers": 2, "shard_sizes": [0, 0]},
-        {"workers": 2, "shard_sizes": [True, 0]},
-        {"fault": Fault()},
-        {"workers": 2, "fault": Fault(worker_id=2)},
-        {"workers": 2, "fault": Fault(action="retry")},
-        {"workers": 2, "fault": Fault(seconds=float("nan"))},
+        ({"workers": -1}, r"workers must be in \[0, 32\]"),
+        ({"workers": 33}, r"workers must be in \[0, 32\]"),
+        ({"workers": True}, "workers must be an integer"),
+        ({"workers": 1.5}, "workers must be an integer"),
+        ({"max_iter": 0}, r"max_iter must be in \[1, 10000\]"),
+        ({"tol": -1}, "tol must be finite and nonnegative"),
+        ({"tol": float("nan")}, "tol must be finite and nonnegative"),
+        ({"batch_size": 0}, r"batch_size must be in \[1, 65536\]"),
+        ({"round_timeout": 0}, "round_timeout must be finite and positive"),
+        ({"round_timeout": float("inf")}, "round_timeout must be finite and positive"),
+        ({"workers": 2, "shard_sizes": [1]}, "shard_sizes must assign every point"),
+        ({"workers": 2, "shard_sizes": [0, 0]}, "shard_sizes must assign every point"),
+        ({"workers": 2, "shard_sizes": [True, 0]}, "shard size must be an integer"),
+        ({"fault": Fault()}, "fault requires parallel workers"),
+        ({"workers": 2, "fault": Fault(worker_id=2)}, r"fault worker must be in \[0, 1\]"),
+        ({"workers": 2, "fault": Fault(action="retry")}, "fault requires parallel workers"),
+        ({"workers": 2, "fault": Fault(seconds=float("nan"))}, "fault.seconds must be finite"),
     ],
 )
-def test_invalid_options(options):
-    with pytest.raises(ValueError):
+def test_invalid_options(options, pattern):
+    with pytest.raises(ValueError, match=pattern):
         fit_kmeans([[0.0]], [[0.0]], **options)
 
 

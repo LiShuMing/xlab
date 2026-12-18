@@ -14,6 +14,7 @@ import argparse
 import functools
 import html
 import math
+import random
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -25,6 +26,14 @@ if str(LAB_ROOT) not in sys.path:
     sys.path.insert(0, str(LAB_ROOT))
 
 from common.timing import benchmark_cuda_fn, create_run_dir, probe_gpu_env, write_json
+
+
+def seed_everything(seed: int) -> None:
+    """Initialize Python and PyTorch CPU/CUDA RNGs deterministically."""
+    random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
 
 
 @dataclass(frozen=True)
@@ -306,7 +315,14 @@ def write_html_report(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Empirical GPU Roofline calibration.")
     parser.add_argument("--no-report", action="store_true", help="Skip writing HTML/JSON files.")
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Deterministic RNG seed for input tensor generation (default: 42).",
+    )
     args = parser.parse_args()
+    seed_everything(args.seed)
 
     env = probe_gpu_env()
     print(
@@ -350,6 +366,7 @@ def main() -> None:
         write_json(
             run_dir / "roofline.json",
             {
+                "seed": args.seed,
                 "environment": env,
                 "summary": {
                     "peak_vram_bw_gb_s": peak_bw_gb_s,

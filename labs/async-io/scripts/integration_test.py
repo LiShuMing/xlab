@@ -9,7 +9,51 @@ import socket
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, TypeVar
+
+T = TypeVar("T")
+
+
+def poll_until(
+    probe: Callable[[], T],
+    predicate: Callable[[T], bool],
+    *,
+    timeout: float = 3.0,
+    interval: float = 0.01,
+    description: str = "condition",
+) -> T:
+    """Repeatedly call probe() until predicate(value) holds or timeout elapses."""
+    deadline = time.monotonic() + timeout
+    last = probe()
+    while not predicate(last):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AssertionError(
+                f"{description} not satisfied within {timeout:.2f}s (last={last!r})"
+            )
+        time.sleep(min(interval, remaining))
+        last = probe()
+    return last
+
+
+def wait_for_snapshot(
+    process: subprocess.Popen[str],
+    predicate: Callable[[dict[str, Any]], bool],
+    *,
+    timeout: float = 3.0,
+    interval: float = 0.01,
+    description: str = "server snapshot",
+) -> dict[str, Any]:
+    """Poll server snapshots until predicate(result) holds or deadline expires."""
+    return poll_until(
+        lambda: snapshot(process),
+        predicate,
+        timeout=timeout,
+        interval=interval,
+        description=description,
+    )
 
 
 def read_json(process, timeout=8):
@@ -132,8 +176,11 @@ def check(binary, backend):
             connection = connect(port)
             connection.sendall(b"GET /")
             connection.close()
-        time.sleep(0.1)
-        result = snapshot(process)
+        result = wait_for_snapshot(
+            process,
+            lambda snap: snap["accepted"] >= 105 and snap["active"] == 0,
+            description="FD churn connections drained",
+        )
         assert result["success"] == 4 and result["short_writes"] > 0, result
         assert result["errors"] == 4, result
     with server(binary, backend, "-c", 2) as (process, port):
@@ -155,8 +202,11 @@ def check(binary, backend):
     try:
         with server(binary, backend) as (process, port):
             idle = [connect(port) for _ in range(32)]
-            time.sleep(0.05)
-            assert snapshot(process)["active"] == 32
+            wait_for_snapshot(
+                process,
+                lambda snap: snap["active"] == 32,
+                description="32 idle connections active",
+            )
     finally:
         for connection in idle:
             connection.close()

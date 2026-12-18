@@ -66,7 +66,7 @@ def test_fixed_window_at_most_m_types_edge_cases():
         max_sum_fixed_window_at_most_m_types([-3, -1, -2, -4], [1, 1, 2, 2], 2, 1)
         == -4
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="same length"):
         max_sum_fixed_window_at_most_m_types([1, 2], [1], 1, 1)
 
 
@@ -83,7 +83,7 @@ def test_var_window_with_negatives_and_all_negatives():
     )
     assert max_sum_var_window_at_most_m_types([1, 2], [1, 1], 0) is None
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="non-negative elements"):
         max_sum_var_window_non_negative([-5, 4], [1, 1], 1)
 
 

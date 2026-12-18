@@ -1,4 +1,6 @@
 """Ray 把一串 UDF 变成算子图：读四段计划、找融合边界、量算子级并行度与流水线重叠。"""
+import argparse
+import random
 import re
 import time
 
@@ -7,6 +9,23 @@ import ray
 import ray.data
 from common import RUN_DIR, run, session
 from ray.data._internal.util import explain_plan
+
+
+def seed_everything(seed: int) -> None:
+    """Initialize Python and NumPy RNGs deterministically."""
+    random.seed(seed)
+    np.random.seed(seed)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Deterministic RNG seed for experiment reproducibility (default: 42).",
+    )
+    return parser.parse_args(argv)
 
 # 两种 stats 行格式：
 #   Operator 1 ReadRange: 8 tasks executed, 8 blocks produced in 0.94s
@@ -304,7 +323,8 @@ def section_pipeline_overlap():
     }
 
 
-def experiment():
+def experiment(seed: int = 42):
+    seed_everything(seed)
     with session():
         report = {
             "four_stage_plan": section_four_stage_plan(),
@@ -315,6 +335,7 @@ def experiment():
         }
         print(__import__("json").dumps(report, ensure_ascii=False, indent=2), flush=True)
         return {
+            "seed": seed,
             "scope": (
                 "真实 CPU Ray Data 计划与执行；只看单机 4 CPU、内存数据源。"
                 "不做跨节点、不对比真实 SQL 执行器。"
@@ -338,4 +359,5 @@ def experiment():
 
 
 if __name__ == "__main__":
-    run(experiment)
+    cli_args = parse_args()
+    run(lambda: experiment(seed=cli_args.seed))

@@ -1,4 +1,6 @@
 """Ray Data 的五条 shuffle 路径：算子名、分区数、task 粒度与倾斜在数据上长什么样。"""
+import argparse
+import random
 import re
 
 import numpy as np
@@ -6,6 +8,23 @@ import ray
 import ray.data
 from common import RUN_DIR, run, session
 from ray.data._internal.util import explain_plan
+
+
+def seed_everything(seed: int) -> None:
+    """Initialize Python and NumPy RNGs deterministically."""
+    random.seed(seed)
+    np.random.seed(seed)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Deterministic RNG seed for shuffle reproducibility (default: 42).",
+    )
+    return parser.parse_args(argv)
 
 STATS_LINE = re.compile(
     r"^Operator (\d+) (.+?): "
@@ -71,7 +90,7 @@ def block_row_counts(ds):
     return [int(row["rows"]) for row in counts]
 
 
-def section_shuffle_paths():
+def section_shuffle_paths(seed: int = 42):
     """五条路径分别落到哪个物理算子。"""
     cases = {
         "repartition_by_key": lambda: with_group(
@@ -86,7 +105,7 @@ def section_shuffle_paths():
         "sort": lambda: ray.data.range(128, override_num_blocks=8).sort("id"),
         "random_shuffle": lambda: ray.data.range(
             128, override_num_blocks=8
-        ).random_shuffle(),
+        ).random_shuffle(seed=seed),
     }
     report = {}
     for label, build in cases.items():
@@ -215,17 +234,20 @@ def section_hash_vs_all_to_all_cost():
     return report
 
 
-def experiment():
+def experiment(seed: int = 42):
+    seed_everything(seed)
     with session():
-        paths = section_shuffle_paths()
+        paths = section_shuffle_paths(seed=seed)
         arity = section_partition_arity()
         skew = section_skew()
         cost = section_hash_vs_all_to_all_cost()
         import json
         print(json.dumps({
+            "seed": seed,
             "paths": paths, "arity": arity, "skew": skew, "cost": cost,
         }, ensure_ascii=False, indent=2), flush=True)
         return {
+            "seed": seed,
             "scope": (
                 "真实 CPU Ray Data shuffle 计划与执行；单机 4 CPU、内存数据源、64~512 行。"
                 "不测跨节点网络搬运，也不与真实 SQL 引擎的 shuffle 做基准对比。"
@@ -255,4 +277,5 @@ def experiment():
 
 
 if __name__ == "__main__":
-    run(experiment)
+    cli_args = parse_args()
+    run(lambda: experiment(seed=cli_args.seed))

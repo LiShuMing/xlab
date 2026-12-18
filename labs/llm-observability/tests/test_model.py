@@ -29,9 +29,16 @@ def test_saved_profile_reuses_arguments_and_does_not_store_environment(monkeypat
     assert set(result) == {"python", "cwd", "args", "offline", "instrument"}
 
 
-@pytest.mark.parametrize("args", [["model", "--port=1234"], ["model", "--middleware", "other"], []])
-def test_model_arguments_cannot_override_tracing_or_origin(args):
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize(
+    ("args", "pattern"),
+    [
+        (["model", "--port=1234"], "managed by this launcher"),
+        (["model", "--middleware", "other"], "managed by this launcher"),
+        ([], "Supply MODEL"),
+    ],
+)
+def test_model_arguments_cannot_override_tracing_or_origin(args, pattern):
+    with pytest.raises(ValueError, match=pattern):
         validate_arguments(args)
 
 

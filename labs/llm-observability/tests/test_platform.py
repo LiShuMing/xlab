@@ -44,8 +44,12 @@ def test_cpu_percentages_are_reported_as_fractions():
     metrics = cpu_ratios(start, end)
     assert metrics["cpu_user_ratio"] == pytest.approx(0.13)
     assert metrics["cpu_idle_ratio"] == pytest.approx(0.84)
-    for previous, current in [(None, end), (end, end), (end, start)]:
-        with pytest.raises(ValueError):
+    for previous, current, pattern in [
+        (None, end, "second sample"),
+        (end, end, "stalled or reset"),
+        (end, start, "stalled or reset"),
+    ]:
+        with pytest.raises(ValueError, match=pattern):
             cpu_ratios(previous, current)
 
 
@@ -75,7 +79,7 @@ def test_stop_is_idempotent_when_stack_was_not_started(monkeypatch, tmp_path):
     ],
 )
 def test_model_origin_rejects_remote_or_credentialed_targets(origin):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="localhost HTTP origin"):
         local_origin(origin)
 
 
@@ -116,7 +120,7 @@ def test_parse_nvidia_smi_tolerates_missing_power_and_rejects_empty():
     metrics = parse_nvidia_smi("10, 5, 512, 16303, 41, [N/A]\n")
     assert metrics["gpu_device_utilization_ratio"] == pytest.approx(0.10)
     assert "gpu_power_draw_watts" not in metrics
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="no GPU rows"):
         parse_nvidia_smi("")
 
 
