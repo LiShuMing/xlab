@@ -130,6 +130,14 @@ def compute_systems_quality(changed: list[str], run_all: bool, manifest: dict) -
         if _any_match(changed, run_all, ("labs/cache/", "labs/libs/", "docs/contracts/"))
         else "false",
         "counting_lab": "true" if _any_match(changed, run_all, ("labs/counting/",)) else "false",
+        "tinykv_lab": "true"
+        if _any_match(
+            changed,
+            run_all,
+            ("labs/tinykv/",),
+            exact=(".gitmodules", "cc/thirdparty/googletest"),
+        )
+        else "false",
     }
 
 

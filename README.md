@@ -168,8 +168,8 @@ IVM, `labs/libs` and `docs/contracts` checks, `labs/cache` tools, `labs/query-op
 `labs/lab-viewer`, `labs/slatedb-oss`, and portable C++ ASAN/UBSAN.
 [Systems quality](.github/workflows/systems-quality.yml) runs Go `golangci-lint`
 and 3x race tests for `labs/k8s-lab`, strict Rust checks for `kernel-lens`/`mac-lens`,
-ThreadSanitizer for `labs/runtime/pool`, Release + ASAN/UBSAN CTest for `labs/cache`,
-and C11 invariant tests for `labs/counting`.
+ThreadSanitizer for `labs/runtime/pool`, Release + ASAN/UBSAN CTest for `labs/cache`
+and `labs/tinykv`, and C11 invariant tests for `labs/counting`.
 [Hashmap lab](.github/workflows/hashmap-lab.yml) and
 [IVM SQL verifier](.github/workflows/ivm-sql-verifier.yml) test their dedicated
 C++/Sanitizer and SQL/Iceberg verifier pipelines.

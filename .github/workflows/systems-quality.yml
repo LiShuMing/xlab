@@ -16,6 +16,7 @@ on:
       - 'labs/libs/**'
       - 'docs/contracts/**'
       - 'labs/counting/**'
+      - 'labs/tinykv/**'
       - 'cmake/**'
       - 'CMakeLists.txt'
       - '.gitmodules'
@@ -36,6 +37,7 @@ on:
       - 'labs/libs/**'
       - 'docs/contracts/**'
       - 'labs/counting/**'
+      - 'labs/tinykv/**'
       - 'cmake/**'
       - 'CMakeLists.txt'
       - '.gitmodules'
@@ -56,6 +58,7 @@ jobs:
       runtime_pool_tsan: ${{ steps.filter.outputs.runtime_pool_tsan }}
       cache_lab: ${{ steps.filter.outputs.cache_lab }}
       counting_lab: ${{ steps.filter.outputs.counting_lab }}
+      tinykv_lab: ${{ steps.filter.outputs.tinykv_lab }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -182,3 +185,32 @@ jobs:
         run: |
           make -C labs/counting test
           python3 -m unittest labs/counting/tests/test_report.py -v
+
+  tinykv-lab-cpp:
+    needs: changes
+    if: needs.changes.outputs.tinykv_lab == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize pinned GoogleTest submodule
+        run: git submodule update --init -- cc/thirdparty/googletest
+      - name: Build and test Release offline core
+        run: |
+          cmake -S labs/tinykv -B labs/tinykv/.local/build-rel \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DVELA_FETCH_DEPENDENCIES=OFF \
+            -DVELA_GTEST_SOURCE_DIR="$PWD/cc/thirdparty/googletest"
+          cmake --build labs/tinykv/.local/build-rel --parallel 2
+          ctest --test-dir labs/tinykv/.local/build-rel --output-on-failure --no-tests=error --timeout 60
+      - name: Build and test Debug with ASAN and UBSAN
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          cmake -S labs/tinykv -B labs/tinykv/.local/build-san \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DTINYKV_SANITIZE=ON \
+            -DVELA_FETCH_DEPENDENCIES=OFF \
+            -DVELA_GTEST_SOURCE_DIR="$PWD/cc/thirdparty/googletest"
+          cmake --build labs/tinykv/.local/build-san --parallel 2
+          ctest --test-dir labs/tinykv/.local/build-san --output-on-failure --no-tests=error --timeout 120

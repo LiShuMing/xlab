@@ -105,22 +105,36 @@ class CiScopeTests(unittest.TestCase):
         self.assertEqual(out["cpp_sanitizers"], "true")
 
         sys_out = ci_scope.compute_systems_quality(["tools/ci_scope.py"], False, self.manifest)
-        for key in ("k8s_lab", "kernel_lens", "mac_lens", "runtime_pool_tsan", "cache_lab", "counting_lab"):
+        for key in (
+            "k8s_lab",
+            "kernel_lens",
+            "mac_lens",
+            "runtime_pool_tsan",
+            "cache_lab",
+            "counting_lab",
+            "tinykv_lab",
+        ):
             self.assertEqual(sys_out[key], "true", f"expected {key}=true on ci_scope change")
 
     def test_systems_quality_path_scoping(self):
         out = ci_scope.compute_systems_quality(["labs/mac-lens/src/main.rs"], False, self.manifest)
         self.assertEqual(out["mac_lens"], "true")
-        for key in ("kernel_lens", "k8s_lab", "runtime_pool_tsan", "cache_lab", "counting_lab"):
+        for key in ("kernel_lens", "k8s_lab", "runtime_pool_tsan", "cache_lab", "counting_lab", "tinykv_lab"):
             self.assertEqual(out[key], "false")
 
         cache_out = ci_scope.compute_systems_quality(["labs/cache/bench.cc"], False, self.manifest)
         self.assertEqual(cache_out["cache_lab"], "true")
         self.assertEqual(cache_out["counting_lab"], "false")
+        self.assertEqual(cache_out["tinykv_lab"], "false")
 
         counting_out = ci_scope.compute_systems_quality(["labs/counting/impl/01_atomic.c"], False, self.manifest)
         self.assertEqual(counting_out["counting_lab"], "true")
         self.assertEqual(counting_out["cache_lab"], "false")
+        self.assertEqual(counting_out["tinykv_lab"], "false")
+
+        tinykv_out = ci_scope.compute_systems_quality(["labs/tinykv/src/memtable/arena.cpp"], False, self.manifest)
+        self.assertEqual(tinykv_out["tinykv_lab"], "true")
+        self.assertEqual(tinykv_out["cache_lab"], "false")
 
     def test_workflow_push_and_pr_paths_stay_symmetric_and_cover_scopes(self):
         core_wf = ROOT / ".github/workflows/core-quality.yml"
@@ -152,6 +166,7 @@ class CiScopeTests(unittest.TestCase):
             "runtime_pool_tsan": "labs/runtime/pool/src/pool.cc",
             "cache_lab": "labs/cache/bench.cc",
             "counting_lab": "labs/counting/impl/01_atomic.c",
+            "tinykv_lab": "labs/tinykv/src/memtable/arena.cpp",
         }
         for output_key, sample in sys_samples.items():
             with self.subTest(systems_job=output_key):

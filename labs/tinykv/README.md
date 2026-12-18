@@ -15,7 +15,9 @@ cmake --build build-storage --parallel
 ctest --test-dir build-storage --output-on-failure --no-tests=error
 ```
 
-GoogleTest can be installed instead of fetched. Optional microbenchmark:
+GoogleTest can be installed instead of fetched, or supplied offline via
+`-DVELA_GTEST_SOURCE_DIR=<path>`. Enable AddressSanitizer + UBSan with
+`-DTINYKV_SANITIZE=ON` (or `make test-san`). Optional microbenchmark:
 `-DVELA_BUILD_BENCHMARKS=ON`, then run `build-storage/tinykv_memtable_bench`.
 No performance claims are implied by the presence of a benchmark.
 
