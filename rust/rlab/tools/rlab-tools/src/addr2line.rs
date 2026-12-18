@@ -6,7 +6,7 @@
 use memmap2::Mmap;
 use object::{Object, ObjectSymbol};
 use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// A resolved source location
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,9 +34,6 @@ pub enum Error {
     InvalidFormat(String),
     /// DWARF parsing error
     Dwarf(String),
-    /// Address not found
-    #[allow(dead_code)]
-    NotFound,
 }
 
 impl std::fmt::Display for Error {
@@ -45,7 +42,6 @@ impl std::fmt::Display for Error {
             Error::Io(e) => write!(f, "IO error: {}", e),
             Error::InvalidFormat(s) => write!(f, "invalid format: {}", s),
             Error::Dwarf(s) => write!(f, "DWARF error: {}", s),
-            Error::NotFound => write!(f, "address not found"),
         }
     }
 }
@@ -72,14 +68,11 @@ impl From<gimli::Error> for Error {
 }
 
 /// Address-to-line resolver
-/// 
+///
 /// Note: The full DWARF parsing implementation requires complex gimli API usage.
 /// This struct provides the foundation with symbol table lookup as a fallback.
 pub struct Addr2Line {
-    #[allow(dead_code)]
     mmap: Mmap,
-    #[allow(dead_code)]
-    path: PathBuf,
 }
 
 impl Addr2Line {
@@ -94,16 +87,15 @@ impl Addr2Line {
     /// Returns an error if the file cannot be opened or is not a valid object file.
     pub fn new<P: AsRef<Path>>(path: P) -> Result<Self, Error> {
         let file = File::open(&path)?;
+        // SAFETY: The target binary is opened read-only for symbol inspection. The caller
+        // must ensure no concurrent process modifies or truncates the mapped executable file
+        // while this `Addr2Line` instance is alive (external truncation would raise SIGBUS).
         let mmap = unsafe { Mmap::map(&file)? };
-        
+
         // Verify it's a valid object file
-        let _obj = object::File::parse(&*mmap)
-            .map_err(|e| Error::InvalidFormat(e.to_string()))?;
-        
-        Ok(Addr2Line {
-            mmap,
-            path: path.as_ref().to_path_buf(),
-        })
+        let _obj = object::File::parse(&*mmap).map_err(|e| Error::InvalidFormat(e.to_string()))?;
+
+        Ok(Addr2Line { mmap })
     }
 
     /// Resolves an address to a source location
@@ -124,7 +116,7 @@ impl Addr2Line {
     /// line number parsing is complex and requires careful implementation
     /// with the gimli crate's API.
     pub fn resolve(&self, addr: u64) -> Result<Option<Location>, Error> {
-        // For now, return NotFound to allow fallback to symbol lookup
+        // For now, return None to allow fallback to symbol lookup
         // Full DWARF implementation requires more complex gimli usage
         let _ = addr;
         Ok(None)
@@ -134,11 +126,11 @@ impl Addr2Line {
     ///
     /// This is used as a fallback when detailed line information is not available.
     pub fn nearest_symbol(&self, addr: u64) -> Result<Option<String>, Error> {
-        let obj = object::File::parse(&*self.mmap)
-            .map_err(|e| Error::InvalidFormat(e.to_string()))?;
-        
+        let obj =
+            object::File::parse(&*self.mmap).map_err(|e| Error::InvalidFormat(e.to_string()))?;
+
         let mut best: Option<(u64, String)> = None;
-        
+
         for sym in obj.symbols() {
             let sym_addr = sym.address();
             if sym_addr <= addr {
@@ -153,14 +145,8 @@ impl Addr2Line {
                 }
             }
         }
-        
-        Ok(best.map(|(_, name)| name))
-    }
 
-    /// Returns the path of the loaded binary
-    #[allow(dead_code)]
-    pub fn path(&self) -> &Path {
-        &self.path
+        Ok(best.map(|(_, name)| name))
     }
 }
 
@@ -182,8 +168,11 @@ mod tests {
     fn test_error_display() {
         let io_err = Error::Io(std::io::Error::new(std::io::ErrorKind::NotFound, "test"));
         assert!(io_err.to_string().contains("IO error"));
-        
-        let not_found = Error::NotFound;
-        assert_eq!(not_found.to_string(), "address not found");
+
+        let fmt_err = Error::InvalidFormat("bad elf".to_string());
+        assert_eq!(fmt_err.to_string(), "invalid format: bad elf");
+
+        let dwarf_err = Error::Dwarf("bad unit".to_string());
+        assert_eq!(dwarf_err.to_string(), "DWARF error: bad unit");
     }
 }

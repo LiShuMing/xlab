@@ -2899,6 +2899,7 @@ dependencies = [
  "serde_json",
  "slatedb",
  "tokio",
+ "tracing",
  "uuid",
 ]
 

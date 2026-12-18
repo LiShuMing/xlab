@@ -23,6 +23,9 @@ use std::sync::{Arc, Mutex};
 fn main() {
     println!("Welcome to leetcode-rust system.\n");
     let mut initialized_ids = get_initialized_ids();
+    let random_pattern = Regex::new(r"^random$").expect("valid static regex");
+    let solving_pattern = Regex::new(r"^solve (\d+)$").expect("valid static regex");
+    let all_pattern = Regex::new(r"^all$").expect("valid static regex");
     loop {
         println!(
             "Please enter a frontend problem id, \n\
@@ -37,32 +40,24 @@ fn main() {
             .expect("Failed to read line");
         let id_arg = id_arg.trim();
 
-        let random_pattern = Regex::new(r"^random$").unwrap();
-        let solving_pattern = Regex::new(r"^solve (\d+)$").unwrap();
-        let all_pattern = Regex::new(r"^all$").unwrap();
-
         if random_pattern.is_match(id_arg) {
             println!("You select random mode.");
             id = generate_random_id(&initialized_ids);
-            println!("Generate random problem: {}", &id);
-        } else if solving_pattern.is_match(id_arg) {
+            println!("Generate random problem: {}", id);
+        } else if let Some(caps) = solving_pattern.captures(id_arg) {
             // solve a problem
             // move it from problem/ to solution/
-            id = solving_pattern
-                .captures(id_arg)
-                .unwrap()
-                .get(1)
-                .unwrap()
-                .as_str()
-                .parse()
-                .unwrap();
+            id = caps[1].parse().expect("regex digit group is valid u32");
             deal_solving(&id);
             break;
         } else if all_pattern.is_match(id_arg) {
             // deal all problems
-            let pool = ThreadPool::new().unwrap();
+            let pool = ThreadPool::new().expect("failed to create thread pool");
             let mut tasks = vec![];
-            let problems = fetcher::get_problems().unwrap();
+            let Some(problems) = fetcher::get_problems() else {
+                eprintln!("Error: failed to fetch problem list");
+                break;
+            };
             let mod_file_addon = Arc::new(Mutex::new(vec![]));
             for problem_stat in problems.stat_status_pairs {
                 if initialized_ids.contains(&problem_stat.stat.frontend_question_id) {
@@ -71,43 +66,37 @@ fn main() {
                 let mod_file_addon = mod_file_addon.clone();
                 tasks.push(
                     pool.spawn_with_handle(async move {
-                        let problem = fetcher::get_problem_async(problem_stat).await;
-                        if problem.is_none() {
+                        let Some(problem) = fetcher::get_problem_async(problem_stat).await else {
                             return;
-                        }
-                        let problem = problem.unwrap();
-                        let code = problem
+                        };
+                        let Some(code) = problem
                             .code_definition
                             .iter()
-                            .find(|&d| d.value == "rust".to_string());
-                        if code.is_none() {
+                            .find(|&d| d.value == "rust")
+                        else {
                             println!("Problem {} has no rust version.", problem.question_id);
                             return;
-                        }
-                        // not sure this can be async
-                        async {
-                            mod_file_addon.lock().unwrap().push(format!(
+                        };
+                        if let Ok(mut addons) = mod_file_addon.lock() {
+                            addons.push(format!(
                                 "mod p{:04}_{};",
                                 problem.question_id,
-                                problem.title_slug.replace("-", "_")
+                                problem.title_slug.replace('-', "_")
                             ));
                         }
-                        .await;
-                        let code = code.unwrap();
-                        // not sure this can be async
-                        // maybe should use async-std io
-                        async { deal_problem(&problem, &code, false) }.await
+                        deal_problem(&problem, code, false);
                     })
-                    .unwrap(),
+                    .expect("failed to spawn task"),
                 );
             }
             block_on(join_all(tasks));
             let mut lib_file = fs::OpenOptions::new()
-                .write(true)
                 .append(true)
                 .open("./src/problem/mod.rs")
-                .unwrap();
-            let _ = writeln!(lib_file, "{}", mod_file_addon.lock().unwrap().join("\n"));
+                .expect("failed to open ./src/problem/mod.rs");
+            if let Ok(addons) = mod_file_addon.lock() {
+                let _ = writeln!(lib_file, "{}", addons.join("\n"));
+            }
             break;
         } else {
             id = id_arg
@@ -126,17 +115,12 @@ fn main() {
                 id
             )
         });
-        let code = problem
-            .code_definition
-            .iter()
-            .find(|&d| d.value == "rust".to_string());
-        if code.is_none() {
-            println!("Problem {} has no rust version.", &id);
+        let Some(code) = problem.code_definition.iter().find(|&d| d.value == "rust") else {
+            println!("Problem {} has no rust version.", id);
             initialized_ids.push(problem.question_id);
             continue;
-        }
-        let code = code.unwrap();
-        deal_problem(&problem, &code, true);
+        };
+        deal_problem(&problem, code, true);
         break;
     }
 }
@@ -194,43 +178,28 @@ fn parse_discuss_link(problem: &Problem) -> String {
 }
 
 fn insert_return_in_code(return_type: &str, code: &str) -> String {
-    let re = Regex::new(r"\{[ \n]+}").unwrap();
+    let re = Regex::new(r"\{[ \n]+}").expect("valid static regex");
     match return_type {
         "ListNode" => re
-            .replace(&code, "{\n        Some(Box::new(ListNode::new(0)))\n    }")
+            .replace(code, "{\n        Some(Box::new(ListNode::new(0)))\n    }")
             .to_string(),
-        "ListNode[]" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
         "TreeNode" => re
             .replace(
-                &code,
+                code,
                 "{\n        Some(Rc::new(RefCell::new(TreeNode::new(0))))\n    }",
             )
             .to_string(),
-        "boolean" => re.replace(&code, "{\n        false\n    }").to_string(),
-        "character" => re.replace(&code, "{\n        '0'\n    }").to_string(),
-        "character[][]" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "double" => re.replace(&code, "{\n        0f64\n    }").to_string(),
-        "double[]" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "int[]" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "integer" => re.replace(&code, "{\n        0\n    }").to_string(),
-        "integer[]" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "integer[][]" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "list<String>" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "list<TreeNode>" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "list<boolean>" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "list<double>" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "list<integer>" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "list<list<integer>>" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "list<list<string>>" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "list<string>" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "null" => code.to_string(),
+        "boolean" => re.replace(code, "{\n        false\n    }").to_string(),
+        "character" => re.replace(code, "{\n        '0'\n    }").to_string(),
+        "double" => re.replace(code, "{\n        0f64\n    }").to_string(),
+        "integer" => re.replace(code, "{\n        0\n    }").to_string(),
         "string" => re
-            .replace(&code, "{\n        String::new()\n    }")
+            .replace(code, "{\n        String::new()\n    }")
             .to_string(),
-        "string[]" => re.replace(&code, "{\n        vec![]\n    }").to_string(),
-        "void" => code.to_string(),
-        "NestedInteger" => code.to_string(),
-        "Node" => code.to_string(),
+        "ListNode[]" | "character[][]" | "double[]" | "int[]" | "integer[]" | "integer[][]"
+        | "list<String>" | "list<TreeNode>" | "list<boolean>" | "list<double>"
+        | "list<integer>" | "list<list<integer>>" | "list<list<string>>" | "list<string>"
+        | "string[]" => re.replace(code, "{\n        vec![]\n    }").to_string(),
         _ => code.to_string(),
     }
 }
@@ -347,10 +316,9 @@ fn deal_problem(problem: &Problem, code: &CodeDefinition, write_mod_file: bool) 
 
     if write_mod_file {
         let mut lib_file = fs::OpenOptions::new()
-            .write(true)
             .append(true)
             .open("./src/problem/mod.rs")
-            .unwrap();
+            .expect("failed to open ./src/problem/mod.rs");
         let _ = writeln!(lib_file, "mod {};", file_name);
     }
 }

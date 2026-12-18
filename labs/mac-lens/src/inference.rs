@@ -2,8 +2,26 @@
 //! We never collect prompts, request bodies, model labels or authentication data.
 use crate::model::{Inference, Rates};
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InferenceError {
+    InvalidUrl(&'static str),
+    Parse(&'static str),
+    Overflow(&'static str),
+}
+
+impl fmt::Display for InferenceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidUrl(msg) | Self::Parse(msg) | Self::Overflow(msg) => f.write_str(msg),
+        }
+    }
+}
+
+impl std::error::Error for InferenceError {}
 
 const METRICS: &[&str] = &[
     "vllm:num_requests_running",
@@ -24,21 +42,27 @@ const METRICS: &[&str] = &[
 
 type Series = HashMap<String, Vec<(String, f64)>>;
 
-pub fn validate_url(url: &str) -> Result<(), String> {
-    let uri: ureq::http::Uri = url.parse().map_err(|_| "invalid metrics URL")?;
+pub fn validate_url(url: &str) -> Result<(), InferenceError> {
+    let uri: ureq::http::Uri = url
+        .parse()
+        .map_err(|_| InferenceError::InvalidUrl("invalid metrics URL"))?;
     if uri.scheme_str() != Some("http")
         || uri.authority().is_none_or(|a| a.as_str().contains('@'))
         || uri.path_and_query().is_some_and(|p| p.query().is_some())
         || url.contains('#')
     {
-        return Err("use a plain http loopback URL without credentials, query or fragment".into());
+        return Err(InferenceError::InvalidUrl(
+            "use a plain http loopback URL without credentials, query or fragment",
+        ));
     }
     let host = uri.host().unwrap_or("").trim_matches(['[', ']']);
-    let address: IpAddr = host
-        .parse()
-        .map_err(|_| "use a literal loopback IP, e.g. 127.0.0.1 (not DNS)")?;
+    let address: IpAddr = host.parse().map_err(|_| {
+        InferenceError::InvalidUrl("use a literal loopback IP, e.g. 127.0.0.1 (not DNS)")
+    })?;
     if !address.is_loopback() {
-        return Err("metrics URL must point to this machine's loopback interface".into());
+        return Err(InferenceError::InvalidUrl(
+            "metrics URL must point to this machine's loopback interface",
+        ));
     }
     Ok(())
 }
@@ -156,7 +180,7 @@ mod transport_tests {
     }
 }
 
-fn parse(text: &str) -> Result<Series, String> {
+fn parse(text: &str) -> Result<Series, InferenceError> {
     let mut result: Series = HashMap::new();
     for line in text
         .lines()
@@ -190,7 +214,9 @@ fn parse(text: &str) -> Result<Series, String> {
                     break;
                 }
             }
-            let close = close.ok_or("malformed recognized Prometheus labels")?;
+            let close = close.ok_or(InferenceError::Parse(
+                "malformed recognized Prometheus labels",
+            ))?;
             (format!("{name}{}", &rest[..=close]), &rest[close + 1..])
         } else {
             (name.to_string(), rest)
@@ -198,23 +224,27 @@ fn parse(text: &str) -> Result<Series, String> {
         let value: f64 = value_text
             .split_whitespace()
             .next()
-            .ok_or("missing metric value")?
+            .ok_or(InferenceError::Parse("missing metric value"))?
             .parse()
-            .map_err(|_| "invalid metric value")?;
+            .map_err(|_| InferenceError::Parse("invalid metric value"))?;
         if !value.is_finite() || value < 0.0 {
-            return Err("nonfinite/negative recognized metric".into());
+            return Err(InferenceError::Parse(
+                "nonfinite/negative recognized metric",
+            ));
         }
         if name.ends_with("usage_perc") && value > 1.0 {
-            return Err("KV cache gauge is outside [0,1]".into());
+            return Err(InferenceError::Parse("KV cache gauge is outside [0,1]"));
         }
         let entries = result.entry(name.to_string()).or_default();
         if entries.iter().any(|(key, _)| key == &identity) {
-            return Err("duplicate metric series".into());
+            return Err(InferenceError::Parse("duplicate metric series"));
         }
         entries.push((identity, value));
     }
     if result.is_empty() {
-        return Err("endpoint has no supported vLLM metrics".into());
+        return Err(InferenceError::Parse(
+            "endpoint has no supported vLLM metrics",
+        ));
     }
     Ok(result)
 }
@@ -226,7 +256,7 @@ pub struct Reader {
 }
 
 impl Reader {
-    pub fn new(url: Option<String>) -> Result<Self, String> {
+    pub fn new(url: Option<String>) -> Result<Self, InferenceError> {
         if let Some(url) = &url {
             validate_url(url)?;
         }
@@ -264,10 +294,10 @@ impl Reader {
         match response {
             Ok(text) => match self.update_from_text(&text, Instant::now()) {
                 Ok(sample) => sample,
-                Err(reason) => {
+                Err(error) => {
                     self.rates.clear();
                     Inference {
-                        reason,
+                        reason: error.to_string(),
                         ..Default::default()
                     }
                 }
@@ -283,7 +313,7 @@ impl Reader {
         }
     }
 
-    fn update_from_text(&mut self, text: &str, now: Instant) -> Result<Inference, String> {
+    fn update_from_text(&mut self, text: &str, now: Instant) -> Result<Inference, InferenceError> {
         let metrics = parse(text)?;
         let gauge = |key: &str| {
             metrics
@@ -360,7 +390,7 @@ impl Reader {
         .flatten()
         .any(|v| !v.is_finite())
         {
-            return Err("metric aggregation overflow".into());
+            return Err(InferenceError::Overflow("metric aggregation overflow"));
         }
         Ok(sample)
     }

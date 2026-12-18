@@ -1,8 +1,40 @@
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use mac_lens::collect::{Completed, Config, Worker};
-use mac_lens::{inference, ui};
+use mac_lens::inference::{self, InferenceError};
+use mac_lens::ui;
+use std::fmt;
 use std::io::{self, IsTerminal, Write};
 use std::time::{Duration, Instant};
+
+#[derive(Debug)]
+enum CliError {
+    InvalidOption(&'static str),
+    MetricsUrl(InferenceError),
+}
+
+impl fmt::Display for CliError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidOption(msg) => f.write_str(msg),
+            Self::MetricsUrl(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+impl std::error::Error for CliError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::MetricsUrl(err) => Some(err),
+            Self::InvalidOption(_) => None,
+        }
+    }
+}
+
+impl From<InferenceError> for CliError {
+    fn from(err: InferenceError) -> Self {
+        Self::MetricsUrl(err)
+    }
+}
 
 struct Options {
     config: Config,
@@ -10,7 +42,7 @@ struct Options {
     samples: u32,
 }
 
-fn options(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, String> {
+fn options(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, CliError> {
     let mut options = Options {
         config: Config::default(),
         snapshot: false,
@@ -29,53 +61,59 @@ fn options(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, St
             "--interval-ms" => {
                 let value = args
                     .next()
-                    .ok_or("missing interval")?
+                    .ok_or(CliError::InvalidOption("missing interval"))?
                     .parse::<u64>()
-                    .map_err(|_| "invalid interval")?;
+                    .map_err(|_| CliError::InvalidOption("invalid interval"))?;
                 if !(500..=5000).contains(&value) {
-                    return Err("interval must be 500..5000ms".into());
+                    return Err(CliError::InvalidOption("interval must be 500..5000ms"));
                 }
                 options.config.interval = Duration::from_millis(value);
             }
             "--samples" => {
                 options.samples = args
                     .next()
-                    .ok_or("missing samples")?
+                    .ok_or(CliError::InvalidOption("missing samples"))?
                     .parse()
-                    .map_err(|_| "invalid samples")?;
+                    .map_err(|_| CliError::InvalidOption("invalid samples"))?;
                 if !(1..=120).contains(&options.samples) {
-                    return Err("samples must be 1..120".into());
+                    return Err(CliError::InvalidOption("samples must be 1..120"));
                 }
                 samples_given = true;
             }
             "--pid" => {
                 let pid = args
                     .next()
-                    .ok_or("missing PID")?
+                    .ok_or(CliError::InvalidOption("missing PID"))?
                     .parse::<u32>()
-                    .map_err(|_| "invalid PID")?;
+                    .map_err(|_| CliError::InvalidOption("invalid PID"))?;
                 if pid == 0 {
-                    return Err("PID must be positive".into());
+                    return Err(CliError::InvalidOption("PID must be positive"));
                 }
                 options.config.pid = Some(pid);
             }
             "--process" => {
-                let filter = args.next().ok_or("missing process filter")?;
+                let filter = args
+                    .next()
+                    .ok_or(CliError::InvalidOption("missing process filter"))?;
                 if filter.len() > 200 || filter.split(',').all(|s| s.trim().is_empty()) {
-                    return Err("process filter must be nonempty and <=200 bytes".into());
+                    return Err(CliError::InvalidOption(
+                        "process filter must be nonempty and <=200 bytes",
+                    ));
                 }
                 options.config.process_filter = filter;
             }
             "--metrics-url" => {
-                let url = args.next().ok_or("missing metrics URL")?;
+                let url = args
+                    .next()
+                    .ok_or(CliError::InvalidOption("missing metrics URL"))?;
                 inference::validate_url(&url)?;
                 options.config.metrics_url = Some(url);
             }
-            _ => return Err("unknown argument; use --help".into()),
+            _ => return Err(CliError::InvalidOption("unknown argument; use --help")),
         }
     }
     if samples_given && !options.snapshot {
-        return Err("--samples requires --snapshot".into());
+        return Err(CliError::InvalidOption("--samples requires --snapshot"));
     }
     Ok(Some(options))
 }
@@ -175,7 +213,7 @@ fn tui(config: Config) -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() {
     let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-        let Some(options) = options(std::env::args().skip(1)).map_err(io::Error::other)? else {
+        let Some(options) = options(std::env::args().skip(1))? else {
             return Ok(());
         };
         if options.snapshot {

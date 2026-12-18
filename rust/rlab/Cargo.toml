@@ -14,12 +14,18 @@ resolver = "2"
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-authors = ["ming.moriarty@gmail.com"]
+authors = ["shuming.li <ming.moriarty@gmail.com>"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LiShuMing/xlab"
 
 [workspace.dependencies]
-# Common dependencies that might be shared
+# Common dependencies shared across workspace members
 fastrand = "2.0"
 anyhow = "1.0"
+criterion = { version = "0.5", features = ["html_reports"] }
+rlab = { path = "lib/rlab" }
 spill-io = { path = "lib/spill-io" }
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"

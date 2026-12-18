@@ -1,13 +1,14 @@
 [package]
 name = "leetcode"
-version = "0.1.0"
-edition = "2021"
-authors = ["Your Name <you@example.com>"]
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
 description = "LeetCode problem solutions in Rust"
-license = "Apache-2.0"
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
-rlab = { path = "../../lib/rlab" }
+rlab.workspace = true
 reqwest = "0.9.8"
 serde = "1.0"
 serde_json = "1.0"
@@ -21,3 +22,6 @@ futures = { version = "0.3.3", features = ["thread-pool"] }
 [lib]
 doctest = false
 test = true
+
+[lints]
+workspace = true

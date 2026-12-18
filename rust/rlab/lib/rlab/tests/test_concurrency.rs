@@ -21,7 +21,7 @@ fn test_basic_thread() {
 
 #[test]
 fn test_thread_with_move() {
-    let v = vec![1, 2, 3];
+    let v = [1, 2, 3];
     
     let handle = thread::spawn(move || {
         let sum: i32 = v.iter().sum();

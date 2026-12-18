@@ -15,6 +15,7 @@
 //! rlab ./my_program 0x401234
 //! ```
 
+use anyhow::{anyhow, Context, Result};
 use std::env;
 use std::process;
 
@@ -246,9 +247,9 @@ fn parse_distributions(s: &str) -> Vec<DataDistribution> {
 }
 
 /// Run addr2line functionality
-fn run_addr2line(elf_path: &str, addr_str: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn run_addr2line(elf_path: &str, addr_str: &str) -> Result<()> {
     // Parse address
-    let addr = parse_address(addr_str)?;
+    let addr = parse_address(addr_str).map_err(|msg| anyhow!(msg))?;
 
     if addr < MIN_VALID_ADDR {
         eprintln!(
@@ -258,8 +259,8 @@ fn run_addr2line(elf_path: &str, addr_str: &str) -> Result<(), Box<dyn std::erro
     }
 
     // Create resolver
-    let resolver = addr2line::Addr2Line::new(elf_path)
-        .map_err(|e| format!("Failed to open '{}': {}", elf_path, e))?;
+    let resolver =
+        addr2line::Addr2Line::new(elf_path).with_context(|| format!("Failed to open '{}'", elf_path))?;
 
     // Try to resolve address
     match resolver.resolve(addr)? {

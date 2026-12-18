@@ -46,7 +46,7 @@ fn test_reference_borrowing() {
     assert_eq!(s2, "hello");
     
     // Modify through the reference
-    s2.push_str("!");
+    s2.push('!');
     assert_eq!(s2, "hello!");
 }
 
@@ -116,7 +116,7 @@ impl Drop for Y<'_> {
 
 #[test]
 fn test_drop_order() {
-    let data = vec![1, 2, 3];
+    let data = [1, 2, 3];
     {
         let x = X(&data[0]);
         let y = Y(&data[1]);
@@ -136,11 +136,11 @@ fn test_drop_order() {
 struct Foo;
 
 impl Foo {
-    fn mut_and_share<'a>(&'a mut self) -> &'a mut Self {
-        &mut *self
+    fn mut_and_share(&mut self) -> &mut Self {
+        self
     }
-    
-    fn share<'a>(&'a self) -> &'a Self {
+
+    fn share(&self) -> &Self {
         self
     }
 }

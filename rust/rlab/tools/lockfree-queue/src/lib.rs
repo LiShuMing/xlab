@@ -11,8 +11,7 @@
 //! - [`MpmcQueue`]: Multi-Producer Multi-Consumer queue
 //! - [`MpscQueue`]: Multi-Producer Single-Consumer queue (optimized)
 
-use std::ptr::null_mut;
-use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub mod mpmc;
 pub mod mpsc;
@@ -42,37 +41,6 @@ impl std::fmt::Display for QueueError {
 }
 
 impl std::error::Error for QueueError {}
-
-/// A node in the linked-list based queue.
-///
-/// Scaffolding for the queue implementations: `mpmc`/`mpsc` currently define their own
-/// node types, so these fields are written but never read here yet.
-#[allow(dead_code)]
-#[repr(align(64))] // Prevent false sharing
-pub struct Node<T> {
-    /// The data stored in this node
-    data: Option<T>,
-    /// Pointer to the next node
-    next: AtomicPtr<Node<T>>,
-}
-
-impl<T> Node<T> {
-    /// Create a new node
-    pub fn new(data: T) -> Self {
-        Self {
-            data: Some(data),
-            next: AtomicPtr::new(null_mut()),
-        }
-    }
-
-    /// Create a dummy node (for head/tail initialization)
-    pub fn dummy() -> Self {
-        Self {
-            data: None,
-            next: AtomicPtr::new(null_mut()),
-        }
-    }
-}
 
 /// Memory ordering helpers
 pub mod ordering {

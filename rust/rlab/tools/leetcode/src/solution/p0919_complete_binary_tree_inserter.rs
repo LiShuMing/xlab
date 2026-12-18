@@ -1,15 +1,14 @@
-/**
+/*
  * [919] Complete Binary Tree Inserter
  *
  * A complete binary tree is a binary tree in which every level, except possibly the last, is completely filled, and all nodes are as far left as possible.
  * Design an algorithm to insert a new node to a complete binary tree keeping it complete after the insertion.
  * Implement the CBTInserter class:
  *
- * 	CBTInserter(TreeNode root) Initializes the data structure with the root of the complete binary tree.
- * 	int insert(int v) Inserts a TreeNode into the tree with value Node.val == val so that the tree remains complete, and returns the value of the parent of the inserted TreeNode.
- * 	TreeNode get_root() Returns the root node of the tree.
+ *     CBTInserter(TreeNode root) Initializes the data structure with the root of the complete binary tree.
+ *     int insert(int v) Inserts a TreeNode into the tree with value Node.val == val so that the tree remains complete, and returns the value of the parent of the inserted TreeNode.
+ *     TreeNode get_root() Returns the root node of the tree.
  *
- *  
  * <strong class="example">Example 1:
  * <img alt="" src="https://assets.leetcode.com/uploads/2021/08/03/lc-treeinsert.jpg" style="width: 500px; height: 143px;" />
  * Input
@@ -23,21 +22,17 @@
  * cBTInserter.insert(4);  // return 2
  * cBTInserter.get_root(); // return [1, 2, 3, 4]
  *
- *  
  * Constraints:
  *
- * 	The number of nodes in the tree will be in the range [1, 1000].
- * 	0 <= Node.val <= 5000
- * 	root is a complete binary tree.
- * 	0 <= val <= 5000
- * 	At most 10^4 calls will be made to insert and get_root.
- *
+ *     The number of nodes in the tree will be in the range [1, 1000].
+ *     0 <= Node.val <= 5000
+ *     root is a complete binary tree.
+ *     0 <= val <= 5000
+ *     At most 10^4 calls will be made to insert and get_root.
  */
 use crate::util::tree::TreeNode;
 use std::cell::RefCell;
 use std::rc::Rc;
-
-pub struct Solution {}
 
 // problem: https://leetcode.com/problems/complete-binary-tree-inserter/
 // discuss: https://leetcode.com/problems/complete-binary-tree-inserter/discuss/?currentPage=1&orderBy=most_votes&query=
@@ -62,18 +57,16 @@ pub struct Solution {}
 //     }
 //   }
 // }
-struct CBTInserter {
+/// Complete binary tree inserter maintaining level-order completeness.
+pub struct CBTInserter {
     // fields
     root: Option<Rc<RefCell<TreeNode>>>,
     deque: Vec<Rc<RefCell<TreeNode>>>,
 }
 
-/**
- * `&self` means the method takes an immutable reference.
- * If you need a mutable reference, change it to `&mut self` instead.
- */
 impl CBTInserter {
-    fn new(root: Option<Rc<RefCell<TreeNode>>>) -> Self {
+    /// Initializes the inserter with the root of a complete binary tree.
+    pub fn new(root: Option<Rc<RefCell<TreeNode>>>) -> Self {
         // initialize fields
         let mut deque = Vec::new();
         if let Some(r) = root.clone() {
@@ -97,7 +90,8 @@ impl CBTInserter {
         Self { root, deque }
     }
 
-    fn insert(&mut self, val: i32) -> i32 {
+    /// Inserts a node with value `val` and returns its parent's value.
+    pub fn insert(&mut self, val: i32) -> i32 {
         // insert val into the tree
         let new_node = Rc::new(RefCell::new(TreeNode::new(val)));
         let parent = self.deque[0].clone();
@@ -112,13 +106,14 @@ impl CBTInserter {
         ans
     }
 
-    fn get_root(&self) -> Option<Rc<RefCell<TreeNode>>> {
+    /// Returns the root node of the tree.
+    pub fn get_root(&self) -> Option<Rc<RefCell<TreeNode>>> {
         // return the root of the tree
         self.root.clone()
     }
 }
 
-/**
+/*
  * Your CBTInserter object will be instantiated and called as such:
  * let obj = CBTInserter::new(root);
  * let ret_1: i32 = obj.insert(val);

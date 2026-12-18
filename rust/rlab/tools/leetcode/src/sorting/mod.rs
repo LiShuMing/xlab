@@ -14,7 +14,7 @@ pub fn sort_array(nums: Vec<i32>) -> Vec<i32> {
 /// LeetCode 88: Merge Sorted Array
 ///
 /// Merge two sorted arrays into one sorted array (in-place for nums1).
-pub fn merge(nums1: &mut Vec<i32>, m: i32, nums2: &mut Vec<i32>, n: i32) {
+pub fn merge(nums1: &mut [i32], m: i32, nums2: &mut [i32], n: i32) {
     let (mut m, mut n) = (m as usize, n as usize);
     let mut k = m + n;
     
@@ -112,7 +112,7 @@ pub fn top_k_frequent(nums: Vec<i32>, k: i32) -> Vec<i32> {
     }
     
     let mut pairs: Vec<(i32, i32)> = freq.into_iter().collect();
-    pairs.sort_by(|a, b| b.1.cmp(&a.1));
+    pairs.sort_by_key(|pair| std::cmp::Reverse(pair.1));
     
     pairs.into_iter().take(k as usize).map(|(num, _)| num).collect()
 }

@@ -267,6 +267,7 @@ fn draw_bench(
                 }
                 Err(error) => lines.push(Line::from(
                     error
+                        .to_string()
                         .chars()
                         .map(|c| if c.is_control() { ' ' } else { c })
                         .collect::<String>(),
@@ -379,6 +380,7 @@ fn draw_bench(
                 "{}: {}",
                 kind.id(),
                 error
+                    .to_string()
                     .chars()
                     .map(|c| if c.is_control() { ' ' } else { c })
                     .collect::<String>()

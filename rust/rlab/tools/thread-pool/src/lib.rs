@@ -6,7 +6,7 @@
 //! - Graceful shutdown
 //! - Basic error handling
 
-use std::sync::{mpsc, Arc, Mutex};
+use crossbeam::channel::{self, Sender};
 
 pub mod builder;
 pub mod worker;
@@ -48,12 +48,6 @@ type Task = Box<dyn FnOnce() + Send + 'static>;
 enum Message {
     /// Execute this task
     Work(Task),
-    /// Stop the worker.
-    ///
-    /// Not sent by the pool itself: `ThreadPool::shutdown_internal` closes the channel by
-    /// dropping the sender instead. Kept because the worker's unit tests drive this path.
-    #[allow(dead_code)]
-    Terminate,
 }
 
 /// A simple thread pool for executing tasks concurrently
@@ -73,7 +67,7 @@ enum Message {
 /// ```
 pub struct ThreadPool {
     /// Sender for dispatching tasks to workers
-    sender: Option<mpsc::Sender<Message>>,
+    sender: Option<Sender<Message>>,
     /// Worker threads
     workers: Vec<Worker>,
     /// Thread pool configuration
@@ -154,7 +148,9 @@ impl ThreadPool {
         // Wait for all workers to finish
         for worker in &mut self.workers {
             if let Some(thread) = worker.thread.take() {
-                let _ = thread.join();
+                if let Err(err) = thread.join() {
+                    eprintln!("Worker {} panicked during shutdown: {:?}", worker.id, err);
+                }
             }
         }
     }
@@ -168,48 +164,82 @@ impl Drop for ThreadPool {
     }
 }
 
-/// Creates workers and returns them along with the sender
+/// Creates workers and returns them along with the channel sender.
+///
+/// If spawning any worker fails, closes the channel and joins all workers
+/// spawned so far before returning the error.
 pub(crate) fn create_workers(
     config: &PoolConfig,
-    receiver: Arc<Mutex<mpsc::Receiver<Message>>>,
-) -> Result<Vec<Worker>, PoolError> {
+) -> Result<(Sender<Message>, Vec<Worker>), PoolError> {
+    let (sender, receiver) = channel::unbounded();
     let mut workers = Vec::with_capacity(config.num_threads);
 
     for id in 0..config.num_threads {
-        let worker = Worker::spawn(
-            id,
-            Arc::clone(&receiver),
-            &config.name_prefix,
-            config.stack_size,
-        )?;
-        workers.push(worker);
+        match Worker::spawn(id, receiver.clone(), &config.name_prefix, config.stack_size) {
+            Ok(worker) => workers.push(worker),
+            Err(err) => {
+                drop(sender);
+                drop(receiver);
+                for mut worker in workers {
+                    if let Some(thread) = worker.thread.take() {
+                        let _ = thread.join();
+                    }
+                }
+                return Err(err);
+            }
+        }
     }
 
-    Ok(workers)
+    Ok((sender, workers))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
 
     #[test]
     fn test_basic_execution() {
         let pool = ThreadPool::new(2).unwrap();
         let counter = Arc::new(AtomicUsize::new(0));
+        let (done_tx, done_rx) = channel::bounded(10);
 
         for _ in 0..10 {
             let counter = Arc::clone(&counter);
+            let done_tx = done_tx.clone();
             pool.execute(move || {
                 counter.fetch_add(1, Ordering::SeqCst);
+                let _ = done_tx.send(());
             })
             .unwrap();
         }
 
-        // Give time for tasks to complete
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        for _ in 0..10 {
+            done_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        }
 
         assert_eq!(counter.load(Ordering::SeqCst), 10);
+    }
+
+    #[test]
+    fn test_worker_survives_task_panic() {
+        let pool = ThreadPool::new(1).unwrap();
+        let (done_tx, done_rx) = channel::bounded(1);
+
+        pool.execute(|| {
+            panic!("intentional task panic");
+        })
+        .unwrap();
+
+        pool.execute(move || {
+            done_tx.send(42_usize).unwrap();
+        })
+        .unwrap();
+
+        assert_eq!(done_rx.recv_timeout(Duration::from_secs(2)).unwrap(), 42);
+        pool.shutdown();
     }
 
     #[test]
@@ -220,7 +250,7 @@ mod tests {
         for _ in 0..5 {
             let counter = Arc::clone(&counter);
             pool.execute(move || {
-                std::thread::sleep(std::time::Duration::from_millis(10));
+                std::thread::sleep(Duration::from_millis(10));
                 counter.fetch_add(1, Ordering::SeqCst);
             })
             .unwrap();

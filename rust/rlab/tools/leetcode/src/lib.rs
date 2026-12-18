@@ -13,7 +13,6 @@
 //! - `misc/` - Miscellaneous problems
 
 #![warn(missing_docs)]
-#![allow(dead_code)]
 
 /// Shared helper types (linked list, tree, point, string literals).
 #[macro_use]
