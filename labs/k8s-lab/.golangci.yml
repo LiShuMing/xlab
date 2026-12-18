@@ -1,3 +1,7 @@
+# Repository Go lint baseline for `labs/k8s-lab` (Go 1.26.2, Effective Go).
+# Formatting: `gofmt -l .` must be empty.
+# Comments: every exported package/type/func carries a `// Name ...` godoc comment.
+# Concurrency: all tests must pass `go test -race ./...`.
 version: "2"
 
 linters:

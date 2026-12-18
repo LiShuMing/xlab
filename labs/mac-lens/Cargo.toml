@@ -21,3 +21,7 @@ mach2 = "=0.7.0"
 
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
 macmon = { version = "=0.11.0", default-features = false }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"

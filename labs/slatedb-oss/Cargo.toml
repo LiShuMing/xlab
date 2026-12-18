@@ -2,6 +2,7 @@
 name = "slatedb-oss"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.94"
 description = "End-to-end verification, benchmarks, and thin KV service for SlateDB over Alibaba Cloud OSS via OpenDAL"
 license = "Apache-2.0"
 publish = false
@@ -23,3 +24,7 @@ slatedb = "0.18.1"
 tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"

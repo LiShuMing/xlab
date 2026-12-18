@@ -1,4 +1,7 @@
-# Repository-wide Rust formatting baseline (stable options only).
+# Repository-wide Rust formatting baseline (stable rustfmt options only).
+# Companion static rules live in each Cargo.toml's `[lints.clippy]` / `[workspace.lints.clippy]`:
+#   - undocumented_unsafe_blocks = "warn" (every `unsafe` requires a `// SAFETY:` comment)
+#   - dbg_macro = "warn"
 edition = "2021"
 max_width = 100
 tab_spaces = 4
