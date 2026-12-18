@@ -1,7 +1,7 @@
 ---
 created: 2026-11-21
 topics: [llm, inference, gpu, cuda, triton, scheduling, roofline]
-projects: [labs/gpu-kernel, labs/infer-engine, labs/llm-observability, labs/raylab, labs/k8s-lab]
+projects: [labs/gpu-kernel, labs/llm-system, labs/llm-observability, labs/raylab, labs/k8s-lab]
 stage: active
 ---
 
@@ -46,7 +46,7 @@ stage: active
 │
 ├─ 单卡并发吞吐上不去 / 显存早早 OOM / 尾延迟（TTFT 或 P99 ITL）失控
 │   ├─ 显存碎片高、并发数受限于最大序列长度预留
-│   │   └─ Paged KV Cache + Block Manager → 主线 B（labs/infer-engine/）
+│   │   └─ Paged KV Cache + Block Manager → 主线 B（labs/llm-system/engine/）
 │   ├─ 长 prompt 涌入阻塞正在 decode 的请求
 │   │   └─ Continuous Batching + Chunked Prefill + Preemption → 主线 B
 │   ├─ 多轮对话 / 共享 system prompt 重复计算 prefill
@@ -103,9 +103,9 @@ stage: active
 
 ---
 
-### 主线 B：`labs/infer-engine/` — 从零实现的单机迷你推理引擎（mini-vLLM）
+### 主线 B：`labs/llm-system/engine/` — 从零实现的单机迷你推理引擎（mini-vLLM）
 
-**解决的问题**：打通「请求入队 → 批调度 → 页式 KV 显存管理 → 前向计算 → 采样 → 抢占/前缀复用」全链路，避免停留在调用现成引擎的 API 层。优先复用 [labs/reasoning-lab/](../../labs/reasoning-lab/README.md) 已验证的手写 Qwen3 权重加载思路，但面向 **CUDA + 并发服务** 独立实现。
+**解决的问题**：打通「请求入队 → 批调度 → 页式 KV 显存管理 → 前向计算 → 采样 → 抢占/前缀复用」全链路，避免停留在调用现成引擎的 API 层。优先复用 [labs/llm-system/training/](../../labs/llm-system/training/README.md) 已验证的手写 Qwen3 权重加载思路，但面向 **CUDA + 并发服务** 独立实现。
 
 | 阶段 | 实验内容 | 关键代价与权衡 | 适用与不适用边界 |
 | --- | --- | --- | --- |
@@ -143,8 +143,8 @@ stage: active
 
 | 调度层次 | 载体 | 核心实验内容 | 权衡与边界 |
 | --- | --- | --- | --- |
-| **D1 硬件 / 驱动层** | `labs/gpu-kernel/` 或 `labs/infer-engine/` 配套脚本 | 1) CUDA Stream 优先级抢占行为实测<br>2) 开启/关闭 **NVIDIA MPS**（`cuda-mps-control`）双进程并发，测总吞吐提升与高优进程 P99 尾延迟劣化（noisy neighbor） | RTX 5070 Ti **不支持硬件 MIG**；MPS 仅共享计算与部分显存配额，不提供故障隔离与带宽硬隔离 |
-| **D2 单机引擎层** | `labs/infer-engine/`（与主线 B3 合并） | Prefill-first vs Decode-first vs Chunked Prefill；基于队列深度与剩余 KV 块的 SLO 准入控制 | 过度保守的准入控制降低利用率；过度激进触发频繁抢占与尾延迟雪崩 |
+| **D1 硬件 / 驱动层** | `labs/gpu-kernel/` 或 `labs/llm-system/engine/` 配套脚本 | 1) CUDA Stream 优先级抢占行为实测<br>2) 开启/关闭 **NVIDIA MPS**（`cuda-mps-control`）双进程并发，测总吞吐提升与高优进程 P99 尾延迟劣化（noisy neighbor） | RTX 5070 Ti **不支持硬件 MIG**；MPS 仅共享计算与部分显存配额，不提供故障隔离与带宽硬隔离 |
+| **D2 单机引擎层** | `labs/llm-system/engine/`（与主线 B3 合并） | Prefill-first vs Decode-first vs Chunked Prefill；基于队列深度与剩余 KV 块的 SLO 准入控制 | 过度保守的准入控制降低利用率；过度激进触发频繁抢占与尾延迟雪崩 |
 | **D3 Ray 分布式运行时层** | 扩展 [labs/raylab/](../../labs/raylab/README.md) | 1) 将 `02_logical_gpu` 升级为真实 RTX 5070 Ti 的 fractional GPU（`num_gpus=0.5`）实测，验证**逻辑配额 ≠ 显存硬隔离**及 OOM 触发条件<br>2) 增加 Ray Serve 动态批处理、反压与副本扩缩容延迟实验 | 单机单卡只能验证逻辑记账与同卡争用；跨节点弹性扩容仍以 `06_autoscaler` 状态机仿真为主 |
 | **D4 K8s 集群调度层** | 扩展 [labs/k8s-lab/](../../labs/k8s-lab/README.md) | 补齐 `internal/scheduler`（纯 Go，零外部依赖）：<br>1) **多卡节点与拓扑建模**：卡数、显存、NVLink/PCIe 拓扑、碎片指标<br>2) **Filter / Score 插件**：Bin-packing（减少整卡碎片）vs Spread、拓扑亲和<br>3) **Gang Scheduling（Coscheduling）**：PodGroup 原子预留，复现部分占位死锁并验证回滚/排队解法<br>4) **PD 分离 + KV-Cache-Aware Routing 模拟器**：沿用 `labs/cache/` 的确定性轨迹重放，对比 Round-Robin、Least-Loaded、Prefix-Aware 路由 | 纯进程内仿真，不声称代表真实网络延迟或真实 kubelet 设备插件（DRA/Device Plugin）开销；重点验证算法正确性、公平性、碎片率与并发竞态 |
 
@@ -180,9 +180,9 @@ stage: active
 - [x] **M1.3** 固化 PyTorch Profiler Chrome Trace 流水线与 CUDA Graph 基准（`cuda_graph/bench_cuda_graph.py`），实测 24 层 decode 将 289 次 host launch 压至 1 次 `cudaGraphLaunch`，`qwen_0.6b_like B=1` 墙钟耗时 `14.05 ms → 1.60 ms`（**8.76×**），`qwen_4b_like B=1` `15.86 ms → 5.49 ms`（**2.89×**），全部 M1.1–M1.3 数据已聚合进统一离线交互报告（`make -C labs/gpu-kernel report`）
 
 ### Phase 2：单机迷你推理引擎闭环（预计 3–4 周）
-- [x] **M2.1** 建立 [labs/infer-engine/](../../labs/infer-engine/README.md)，跑通 Qwen3 架构 Static KV vs Concat KV（7 条路径 100% FP32 token parity）
+- [x] **M2.1** 建立 [labs/llm-system/engine/](../../labs/llm-system/engine/README.md)（原 `labs/infer-engine/`），跑通 Qwen3 架构 Static KV vs Concat KV（7 条路径 100% FP32 token parity）
 - [x] **M2.2** 实现 Paged KV Cache + Block Manager，实测并发上限提升 **4.75×**（8 → 38）、碎片率 **89.0% → 1.74%**，并通过全步块守恒不变量测试
-- [x] **M2.3** 实现 Continuous Batching + Chunked Prefill + Preemption（Recompute `4620 ms` vs CPU Swap `4645 ms` 实测对照，记录 WSL2 Eager launch 税对分块的影响，详见 [RESULTS.md](../../labs/infer-engine/RESULTS.md)）
+- [x] **M2.3** 实现 Continuous Batching + Chunked Prefill + Preemption（Recompute `4620 ms` vs CPU Swap `4645 ms` 实测对照，记录 WSL2 Eager launch 税对分块的影响，详见 [RESULTS.md](../../labs/llm-system/engine/RESULTS.md)）
 - [x] **M2.4** 实现 Radix Tree Prefix Caching（扫描污染下 LFU 命中率 **68.6%** vs LRU **58.1%**）与 0.6B+4B Speculative Decoding（12,000 次拒绝采样无损检验通过，并实测验证同等深度 Eager Draft 的 launch-bound 退化边界）
 
 ### Phase 3：生产引擎对照与 Linux/CUDA 可观测性（预计 2 周）
@@ -202,4 +202,4 @@ stage: active
 - 平台级架构题：[多租户 AI 平台](ai-platform-design.md)
 - 数据库执行对位：[向量化执行](vectorized-execution.md)
 - 面试题与能力地图：[learn-llm.md](../notes/learn-llm.md)
-- 既有相关 Lab：[labs/llm/](../../labs/llm/README.md)、[labs/reasoning-lab/](../../labs/reasoning-lab/README.md)、[labs/llm-observability/](../../labs/llm-observability/README.md)、[labs/cache/](../../labs/cache/README.md)、[labs/raylab/](../../labs/raylab/README.md)、[labs/k8s-lab/](../../labs/k8s-lab/README.md)
+- 既有相关 Lab：[labs/llm/](../../labs/llm/README.md)、[labs/llm-system/](../../labs/llm-system/README.md)、[labs/llm-observability/](../../labs/llm-observability/README.md)、[labs/cache/](../../labs/cache/README.md)、[labs/raylab/](../../labs/raylab/README.md)、[labs/k8s-lab/](../../labs/k8s-lab/README.md)

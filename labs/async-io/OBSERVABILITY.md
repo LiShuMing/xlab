@@ -58,7 +58,7 @@ NOP 的 raw/coroutine 差异包括封装、事件循环、结果校验与设置/
 
 ## 最终测量结果
 
-正式数据集为 [results/verified/report.md](results/verified/report.md)，开始于
+正式数据集为 `results/verified/report.md`（本地未入库产物），开始于
 2026-11-07 23:59:44 +08:00，结束于次日；主机为 UTC 时区的读者应按偏移换算。
 共 48 组 × 5 轮 = **240 条测量**：160 条微基准、80 条 HTTP。
 成功 I/O 操作 20,971,520 次，成功 HTTP 请求 26,617,740 次，错误为 0。
@@ -138,7 +138,7 @@ uring 测量窗口中新建 Operation 均为 0，说明预热后的对象复用�
 11,448 KiB 与 `/proc` 的 VmHWM 不同，也说明启动/执行链的峰值口径不能混为一谈。
 uring 的 ring 与独立操作缓冲具有可见的内存代价；未做分配剖析，不能将差值精确归给单一结构。
 两后端结束均为 5 个打开描述符、零请求错误；原始证据见
-[resource-diagnostic.json](results/verified/resource-diagnostic.json)。
+`results/verified/resource-diagnostic.json`（本地未入库产物）。
 
 ## 指标如何解释
 
@@ -236,7 +236,7 @@ libkqueue 是用户态兼容库，在 Linux 内部使用 epoll 等机制。其�
 源码/三个性能二进制/libkqueue 静态库摘要复核均通过。
 
 详细报告和原始数据在被忽略的
-[results/linux-kqueue-compat-20261108/](results/linux-kqueue-compat-20261108/report.md)。
+`results/linux-kqueue-compat-20261108/report.md`。
 源码摘要为 `a589cb4f01051662d771e0e51e6090008bf82cd879f1aa46fe4c03be274e4f6a`，
 libkqueue 静态库摘要为 `5d7fe48aa2dfbd2f486947bff6a8e6272c5ffbe9de8333b310f387fc62d0d2c3`。
 复现命令及依赖来源/许可见 [server README](server/README.md)。本轮仍未 commit/push。
@@ -267,7 +267,7 @@ knote 是 libkqueue 内部保存过滤器状态的对象。dispatch 不是原生
 兼容库的 ioctl、锁、索引、事件转换以及连接初始化差异仍然保留，不能单独归因于某一项。
 
 第一次试跑主动中止：最初 epoll-recreate 同时删除了本地 registered_ 索引，会额外混入
-索引重建成本。修正后重新构建并重测；[未完成试跑说明](results/linux-readiness-aligned-20261108/ABORTED.md)
+索引重建成本。修正后重新构建并重测；未完成试跑说明（`results/linux-readiness-aligned-20261108/ABORTED.md`）
 及原始数据保留，不参与本节统计，不与正式轮次合并。
 
 ### 同轮结果
@@ -322,8 +322,8 @@ dispatch 的整轮 fstat/getsockopt 为 2/6 次，只在读/写过滤器首次�
   成功 I/O 20,971,520 次、HTTP 请求 18,554,910 次，错误 0；逐轮双端计数、活动连接归零、
   FD 前后相同、组数/轮数、源码/三个性能二进制/依赖库摘要均已复核。
 
-本机原始结果：[正式报告](results/linux-readiness-aligned-v2-20261108/report.md)、
-[HTTP 系统调用诊断](results/linux-readiness-aligned-v2-20261108/http-syscall-diagnostic.json)。
+本机原始结果：正式报告（`results/linux-readiness-aligned-v2-20261108/report.md`）、
+HTTP 系统调用诊断（`results/linux-readiness-aligned-v2-20261108/http-syscall-diagnostic.json`）。
 这些文件位于被忽略的 results/，未纳入 Git。
 实验源码 SHA-256：`ccdabe4ad208e8299247edef6e00b2890ad30e3229d9140098c4a219e4abf839`。
 旧报告、依赖和其他工作区改动保留；本轮未 commit/push。
