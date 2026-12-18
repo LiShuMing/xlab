@@ -3,10 +3,17 @@
 import html
 import json
 import statistics
+import sys
 from collections import defaultdict
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
+LIBS_ROOT = LAB.parent / "libs"
+if str(LIBS_ROOT) not in sys.path:
+    sys.path.insert(0, str(LIBS_ROOT))
+
+from bench_report import load_report_ui_js  # noqa: E402
+
 FIELDS = (
     "workload",
     "capacity",
@@ -404,7 +411,7 @@ def render(manifest: dict, jobs: list[dict]) -> tuple[str, list[dict]]:
         f"{manifest.get('started_at', '')} · {manifest.get('suite', '')} · "
         f"CPU {manifest.get('cpu', {}).get('selected', '未绑定')} · {manifest.get('status', '')}"
     )
-    css, js = (LAB / "assets/report.css").read_text(), (LAB / "assets/report.js").read_text()
+    css, js = (LAB / "assets/report.css").read_text(encoding="utf-8"), load_report_ui_js()
     document = (
         f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
         f'<meta name="viewport" content="width=device-width,initial-scale=1">'

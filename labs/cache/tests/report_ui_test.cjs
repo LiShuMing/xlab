@@ -27,7 +27,7 @@ const document = {
   createDocumentFragment: () => ({ children: [], appendChild(row) { this.children.push(row); } }),
   getElementById: () => null, addEventListener() {},
 };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/report.js'), 'utf8'), {
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../libs/report_ui/report.js'), 'utf8'), {
   document, location: { hash: '' }, addEventListener() {}, requestAnimationFrame: fn => fn(),
 });
 search.value = 'scan_mix'; search.events.input();

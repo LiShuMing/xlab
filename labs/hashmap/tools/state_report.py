@@ -3,9 +3,15 @@
 import html
 import json
 import statistics
+import sys
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
+LIBS_ROOT = LAB.parent / "libs"
+if str(LIBS_ROOT) not in sys.path:
+    sys.path.insert(0, str(LIBS_ROOT))
+
+from bench_report import load_report_ui_js  # noqa: E402
 
 
 def escape(value: object) -> str:
@@ -253,7 +259,7 @@ def render(manifest: dict, rows: list[dict]) -> str:
             + escape(json.dumps(row["samples"], ensure_ascii=False, indent=2))
             + "</pre></div></details></article>"
         )
-    css, js = (LAB / "assets/report.css").read_text(), (LAB / "assets/report.js").read_text()
+    css, js = (LAB / "assets/report.css").read_text(encoding="utf-8"), load_report_ui_js()
     title = "聚合 Hashmap：大状态、分离存储与延迟初始化"
     subtitle = escape(
         f"{manifest.get('started_at', '')} · states · "

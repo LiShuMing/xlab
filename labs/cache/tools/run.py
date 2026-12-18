@@ -2,34 +2,46 @@
 
 import argparse
 import csv
-import hashlib
 import itertools
 import json
 import os
 import platform
-import random
 import shutil
 import subprocess
+import sys
 import time
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 from report import generate
 
 LAB = Path(__file__).resolve().parents[1]
-TZ = timezone(timedelta(hours=8))
+LIBS_ROOT = LAB.parent / "libs"
+if str(LIBS_ROOT) not in sys.path:
+    sys.path.insert(0, str(LIBS_ROOT))
+
+from bench_report import (  # noqa: E402
+    CST_TZ,
+    iso_now,
+    run_logged_command,
+    run_text_command,
+    seed_random,
+    sha256_file,
+    stamp_now,
+    write_json_atomic,
+)
+
+TZ = CST_TZ
+MATRIX_SEED = 20261108
 ALGORITHMS = ["fifo", "lru", "lfu", "slru", "wtinylfu", "arc"]
 
 
 def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return sha256_file(path)
 
 
 def text(command: list[str], cwd: Path) -> str | None:
-    result = subprocess.run(
-        command, cwd=cwd, capture_output=True, text=True, check=False, timeout=20
-    )
-    return result.stdout.strip() if result.returncode == 0 else None
+    return run_text_command(command, cwd=cwd, timeout=20.0)
 
 
 def matrix(config: dict) -> list[dict]:
@@ -74,19 +86,16 @@ def matrix(config: dict) -> list[dict]:
             )
             job.update(variant)
             jobs.append(job)
-    random.Random(20261108).shuffle(jobs)
+    seed_random(MATRIX_SEED).shuffle(jobs)
     return jobs
 
 
-def save(path: Path, value: dict) -> None:
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+def save(path: Path, value: dict[str, Any]) -> None:
+    write_json_atomic(path, value)
 
 
 def checked(command: list[str], log: Path, timeout: int) -> None:
-    with log.open("w") as handle:
-        subprocess.run(
-            command, cwd=LAB, stdout=handle, stderr=subprocess.STDOUT, timeout=timeout, check=True
-        )
+    run_logged_command(command, log, cwd=LAB, timeout=timeout)
 
 
 def validate(job: dict, config: dict) -> None:
@@ -138,15 +147,13 @@ def main() -> None:
         parser.error("source-tree build must be under .local")
     config = json.loads((LAB / "cases.json").read_text())[args.suite]
     jobs = matrix(config)
-    output = (
-        args.output or LAB / ".local/results" / datetime.now(TZ).strftime("%Y%m%d-%H%M%S-%f")
-    ).resolve()
+    output = (args.output or LAB / ".local/results" / stamp_now()).resolve()
     output.mkdir(parents=True, exist_ok=False)
     manifest = dict(
         schema=1,
         status="preparing",
         suite=args.suite,
-        started_at=datetime.now(TZ).isoformat(),
+        started_at=iso_now(),
         config=config,
         total_jobs=len(jobs),
         completed_jobs=0,
@@ -176,7 +183,7 @@ def main() -> None:
                 manifest["source_sha256"][str(path.relative_to(LAB))] = sha256(path)
 
     def event(stage: str, **values: object) -> None:
-        entry = dict(time=datetime.now(TZ).isoformat(), stage=stage, **values)
+        entry = dict(time=iso_now(), stage=stage, **values)
         with (output / "events.jsonl").open("a") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
         save(output / "progress.json", entry)
@@ -319,7 +326,7 @@ def main() -> None:
                 writer.writerows(records)
         manifest.update(
             status="completed",
-            completed_at=datetime.now(TZ).isoformat(),
+            completed_at=iso_now(),
             sample_count=len(jobs) * config["repeats"],
         )
         for name, digest in manifest["source_sha256"].items():

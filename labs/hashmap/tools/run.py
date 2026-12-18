@@ -2,50 +2,62 @@
 
 import argparse
 import csv
-import hashlib
 import io
 import itertools
 import json
 import os
 import platform
-import random
 import shutil
 import subprocess
+import sys
 import time
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 from report import generate
 
 LAB = Path(__file__).resolve().parents[1]
-TZ = timezone(timedelta(hours=8))
+LIBS_ROOT = LAB.parent / "libs"
+if str(LIBS_ROOT) not in sys.path:
+    sys.path.insert(0, str(LIBS_ROOT))
+
+from bench_report import (  # noqa: E402
+    CST_TZ,
+    iso_now,
+    run_logged_command,
+    run_text_command,
+    seed_random,
+    sha256_file,
+    stamp_now,
+    write_json_atomic,
+)
+
+TZ = CST_TZ
+MATRIX_SEED = 20261108
 
 
-def sha256(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def sha256(path: Path) -> str:
+    return sha256_file(path)
 
 
-def text_command(command, cwd=None):
-    result = subprocess.run(
-        command, cwd=cwd, capture_output=True, text=True, check=False, timeout=20
-    )
-    return result.stdout.strip() if result.returncode == 0 else None
+def text_command(command: list[str], cwd: Path | None = None) -> str | None:
+    return run_text_command(command, cwd=cwd, timeout=20.0)
 
 
-def matrix(config, perfect):
+def matrix(config: dict[str, Any], perfect: bool) -> list[dict[str, Any]]:
     if config.get("family") == "states":
         from state_cases import jobs as state_jobs
 
         jobs = state_jobs(config)
-        random.Random(20261108).shuffle(jobs)
+        seed_random(MATRIX_SEED).shuffle(jobs)
         return jobs
     if config.get("family") == "operators":
         from operator_cases import jobs as operator_jobs
 
         jobs = operator_jobs(config)
-        random.Random(20261108).shuffle(jobs)
+        seed_random(MATRIX_SEED).shuffle(jobs)
         return jobs
-    jobs = []
+    jobs: list[dict[str, Any]] = []
     for case, hit, distribution, seed in itertools.product(
         config["fixed_cases"], config["hits"], config["distributions"], config["seeds"]
     ):
@@ -101,24 +113,19 @@ def matrix(config, perfect):
             )
         )
     # Interleave competitors deterministically instead of running every baseline first.
-    random.Random(20261108).shuffle(jobs)
+    seed_random(MATRIX_SEED).shuffle(jobs)
     return jobs
 
 
-def save_json(path, value):
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2))
-    temporary.replace(path)
+def save_json(path: Path, value: dict[str, Any]) -> None:
+    write_json_atomic(path, value)
 
 
-def run_checked(command, output, timeout):
-    with output.open("w") as handle:
-        subprocess.run(
-            command, cwd=LAB, stdout=handle, stderr=subprocess.STDOUT, timeout=timeout, check=True
-        )
+def run_checked(command: list[str], output: Path, timeout: int) -> None:
+    run_logged_command(command, output, cwd=LAB, timeout=timeout)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--suite", choices=("quick", "standard", "operators", "states"), default="standard"
@@ -143,18 +150,18 @@ def main():
     config_path = LAB / "cases" / f"{args.suite}.json"
     config = json.loads(config_path.read_text())
     jobs = matrix(config, bool(args.perfect_hash_root))
-    stamp = datetime.now(TZ).strftime("%Y%m%d-%H%M%S-%f")
+    stamp = stamp_now()
     output = (args.output or LAB / ".local/results" / stamp).resolve()
     output.mkdir(parents=True, exist_ok=False)
     build = args.build_dir.resolve()
     if build == LAB or LAB in build.parents and ".local" not in build.parts:
         parser.error("build-dir inside source must be under .local")
-    manifest = dict(
+    manifest: dict[str, Any] = dict(
         schema_version=1,
         generator="20261108-v1",
         suite=args.suite,
         family=config.get("family", "generic"),
-        started_at=datetime.now(TZ).isoformat(),
+        started_at=iso_now(),
         status="preparing",
         compiler=text_command([compiler, "--version"]),
         compiler_path=compiler,
@@ -208,8 +215,8 @@ def main():
     else:
         manifest["perfect_hash"] = {"status": "not requested; excluded from matrix"}
 
-    def event(stage, **fields):
-        entry = dict(time=datetime.now(TZ).isoformat(), stage=stage, **fields)
+    def event(stage: str, **fields: object) -> None:
+        entry = dict(time=iso_now(), stage=stage, **fields)
         with (output / "events.jsonl").open("a") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
         save_json(output / "progress.json", entry)
@@ -376,7 +383,7 @@ def main():
                     event("measure", completed=index + 1, total=len(jobs), last=job)
                     save_json(output / "manifest.json", manifest)
         cpu["load_after"] = os.getloadavg() if hasattr(os, "getloadavg") else None
-        manifest.update(status="completed", completed_at=datetime.now(TZ).isoformat())
+        manifest.update(status="completed", completed_at=iso_now())
         save_json(output / "manifest.json", manifest)
         report = generate(output)
         event("completed", report=str(report), samples=len(jobs) * config["repeats"])

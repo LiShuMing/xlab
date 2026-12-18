@@ -35,7 +35,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | 缓存淘汰与准入、FIFO/LRU/LFU/SLRU/W-TinyLFU/ARC | [labs/cache/](labs/cache/) |
 | 并行计数、perfbook 第 5 章、LL/SC vs LSE、缓存行伪共享 | [labs/counting/](labs/counting/) |
 | SlateDB、OpenDAL、阿里云 OSS、存算分离 LSM、Writer Fencing、Foyer 缓存 | [labs/slatedb-oss/](labs/slatedb-oss/)、[内核剖析](docs/systems/slatedb/slatedb-deep-dive.md) |
-| TypeScript 实验报告可视化、JSON 基准聚合对比面板 | [labs/lab-viewer/](labs/lab-viewer/) |
+| TypeScript 实验报告可视化、JSON 基准聚合对比面板 | [labs/lab-viewer/](labs/lab-viewer/)、[labs/libs/](labs/libs/) |
 | Qwen3 本机持续实验、LoRA、SFT、GRPO、凑数/迷宫/SQL 程序奖励 | [labs/llm-system/training/](labs/llm-system/training/) |
 | C++ 数据结构、并发、协程、COW、一致性哈希 | [cc/cclab/](cc/cclab/) |
 | LeetCode、LCR、面试题、基础算法 | [cc/algo/](cc/algo/)、[rust/rlab/tools/leetcode/](rust/rlab/tools/leetcode/)、[python/pylab/](python/pylab/) |
@@ -111,6 +111,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/ivm/](labs/ivm/) | 增量视图维护（Incremental View Maintenance）与 DBSP 代数结构原型：join 增量公式、ZSet/Stream | [README](labs/ivm/README.md)、[Python join](labs/ivm/pyivm/ivm.py)、[Rust](labs/ivm/rust/README.md)、[dbsp](labs/ivm/dbsp/dbsp.py) |
 | [labs/slatedb-oss/](labs/slatedb-oss/) | SlateDB + OpenDAL 阿里云 OSS 存算分离 E2E、Foyer 缓存/Group Commit 基准、薄 HTTP KV 服务与 DuckDB 同桶对比 | [README](labs/slatedb-oss/README.md)、[Cargo.toml](labs/slatedb-oss/Cargo.toml) |
 | [labs/lab-viewer/](labs/lab-viewer/) | 零依赖 TypeScript 实验报告聚合器与离线 HTML/Markdown 对比面板 | [README](labs/lab-viewer/README.md)、[package.json](labs/lab-viewer/package.json) |
+| [labs/libs/](labs/libs/) | 跨实验共享基础设施库：离线报告交互前端 `report_ui/` 与纯标准库 `bench_report/`（`sha256`、安全子进程、随机种子与 `bench-report-v1` JSON 封装） | [README](labs/libs/README.md)、[bench_report](labs/libs/bench_report/)、[report_ui](labs/libs/report_ui/) |
 | [labs/hashmap/](labs/hashmap/) | 哈希表策略、固定键 perfect hash 对照与离线性能报告 | [README](labs/hashmap/README.md)、[CMakeLists](labs/hashmap/CMakeLists.txt) |
 | [labs/counting/](labs/counting/) | 参考 `perfbook` 第 5 章的 7 种并行计数器实现与 ARM64 LL/SC vs LSE、128B 缓存行伪共享实测 | [README](labs/counting/README.md)、[Makefile](labs/counting/Makefile) |
 | [labs/lowlevel/](labs/lowlevel/) | 贴硬件的优化三件套：SIMD 的标量/SSE（Streaming SIMD Extensions）/AVX2（Advanced Vector Extensions 2）写法对照、NASM（Netwide Assembler）系统调用与 libc 链接教程、LLVM（Low Level Virtual Machine）18 的 IR（Intermediate Representation）四层实验 | [README](labs/lowlevel/README.md)、[Makefile](labs/lowlevel/Makefile)、[llvm](labs/lowlevel/llvm/README.md) |

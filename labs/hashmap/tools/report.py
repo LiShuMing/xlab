@@ -6,10 +6,17 @@ import html
 import json
 import math
 import statistics
+import sys
 from collections import defaultdict
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
+LIBS_ROOT = LAB.parent / "libs"
+if str(LIBS_ROOT) not in sys.path:
+    sys.path.insert(0, str(LIBS_ROOT))
+
+from bench_report import load_report_ui_js  # noqa: E402
+
 GROUP_FIELDS = (
     "mode",
     "case_name",
@@ -94,8 +101,8 @@ def render(manifest, samples):
 
         return render_states(manifest, rows), rows
     operators = manifest.get("family") == "operators"
-    css = (LAB / "assets/report.css").read_text()
-    js = (LAB / "assets/report.js").read_text()
+    css = (LAB / "assets/report.css").read_text(encoding="utf-8")
+    js = load_report_ui_js()
     parts = [
         '<nav><a href="#overview">结论与边界</a><a href="#measurements">性能对照</a>'
         '<a href="#evidence">环境与证据</a></nav>',
