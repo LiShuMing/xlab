@@ -6,13 +6,21 @@ import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 LAB = Path(__file__).resolve().parents[1]
 LIBS_ROOT = LAB.parent / "libs"
 if str(LIBS_ROOT) not in sys.path:
     sys.path.insert(0, str(LIBS_ROOT))
 
-from bench_report import load_report_ui_js  # noqa: E402
+from bench_report import (  # noqa: E402
+    build_report,
+    collect_env_info,
+    load_report_ui_js,
+    make_row,
+    make_section,
+    write_report,
+)
 
 FIELDS = (
     "workload",
@@ -373,7 +381,8 @@ def render(manifest: dict, jobs: list[dict]) -> tuple[str, list[dict]]:
     parts.append(
         '<section id="evidence"><h2>原始证据与复现</h2><p><a href="samples.csv">批量样本 CSV</a> · '
         '<a href="windows.csv">逐窗口 CSV</a> · <a href="jobs.jsonl">逐种子分位数/直方图/事件</a> · '
-        '<a href="summary.json">汇总 JSON</a> · <a href="manifest.json">源码与二进制摘要</a> · '
+        '<a href="summary.json">汇总 JSON</a> · <a href="bench-report.json">bench-report-v1 JSON</a> · '
+        '<a href="manifest.json">源码与二进制摘要</a> · '
         '<a href="tests.log">测试日志</a> · <a href="build.log">构建日志</a> · '
         '<a href="events.jsonl">进度事件</a></p><details><summary>环境和运行清单</summary><pre>'
         + escape(json.dumps(manifest, ensure_ascii=False, indent=2))
@@ -422,13 +431,96 @@ def render(manifest: dict, jobs: list[dict]) -> tuple[str, list[dict]]:
     return document, rows
 
 
-def generate(directory: Path, manifest: dict, jobs: list[dict]) -> Path:
+def _env_from_manifest(manifest: dict[str, Any]) -> dict[str, str]:
+    fallback = collect_env_info(cwd=LAB)
+    host = manifest.get("host")
+    if isinstance(host, dict):
+        os_parts = [str(host[k]) for k in ("system", "release") if host.get(k)]
+        os_label = " ".join(os_parts)
+        if host.get("machine"):
+            os_label = f"{os_label} ({host['machine']})" if os_label else str(host["machine"])
+    else:
+        os_label = ""
+    cpu_info = manifest.get("cpu")
+    cpu_model = str(cpu_info["model"]).strip() if isinstance(cpu_info, dict) and cpu_info.get("model") else ""
+    git_sha = str(manifest["git_head"]).strip() if manifest.get("git_head") else ""
+    return {
+        "os": os_label or fallback["os"],
+        "cpu": cpu_model or fallback["cpu"],
+        "git_sha": git_sha or fallback["git_sha"],
+    }
+
+
+def build_bench_report(
+    manifest: dict[str, Any],
+    rows: list[dict[str, Any]],
+    *,
+    seed: int = 20261108,
+) -> dict[str, Any]:
+    """Convert summarized cache rows into a validated bench-report-v1 JSON envelope."""
+    suite = str(manifest.get("suite") or "standard")
+    raw_seed = manifest.get("matrix_seed", seed)
+    resolved_seed = raw_seed if isinstance(raw_seed, int) and not isinstance(raw_seed, bool) else seed
+
+    grouped: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        grouped[(str(row["workload"]), int(row["capacity"]))].append(row)
+
+    sections = []
+    for (workload, capacity), group_rows in sorted(grouped.items()):
+        section_rows = [
+            make_row(
+                str(row["variant"]),
+                {
+                    "hit_rate_pct": round(float(row["hit_rate"]) * 100.0, 3),
+                    "median_ns_per_op": round(float(row["median"]), 3),
+                    "cpu_ns_per_op": round(float(row["cpu"]), 3),
+                    "p50_ns": round(float(row["p50"]), 3),
+                    "p95_ns": round(float(row["p95"]), 3),
+                    "p99_ns": round(float(row["p99"]), 3),
+                    "spread_pct": round(float(row["spread_pct"]), 2),
+                    "delta_pct": round(float(row["delta_pct"]), 2)
+                    if row.get("delta_pct") is not None
+                    else None,
+                    "hit_delta_pp": round(float(row["hit_delta_pp"]), 3)
+                    if row.get("hit_delta_pp") is not None
+                    else None,
+                    "sample_count": int(row["sample_count"]),
+                },
+            )
+            for row in group_rows
+        ]
+        sections.append(make_section(f"Workload: {workload} (capacity={capacity})", section_rows))
+
+    limitations = manifest.get("limitations")
+    notes = [str(item) for item in limitations] if isinstance(limitations, list) else None
+    return build_report(
+        lab="cache",
+        title=f"Cache Policy Benchmark ({suite})",
+        seed=resolved_seed,
+        env=_env_from_manifest(manifest),
+        summary={
+            "suite": suite,
+            "status": str(manifest.get("status") or "completed"),
+            "groups": len(rows),
+            "samples": sum(int(row["sample_count"]) for row in rows),
+            "failed_jobs": int(manifest.get("failed_jobs", 0)),
+        },
+        sections=sections,
+        suite=suite,
+        notes=notes,
+    )
+
+
+def generate(directory: Path, manifest: dict[str, Any], jobs: list[dict[str, Any]]) -> Path:
     document, rows = render(manifest, jobs)
     output = directory / "report.html"
-    with output.open("x") as handle:
+    with output.open("x", encoding="utf-8") as handle:
         handle.write(document)
     clean_rows = [{k: v for k, v in row.items() if k != "records"} for row in rows]
     (directory / "summary.json").write_text(
-        json.dumps(clean_rows, ensure_ascii=False, indent=2) + "\n"
+        json.dumps(clean_rows, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
     )
+    write_report(directory / "bench-report.json", build_bench_report(manifest, rows))
     return output

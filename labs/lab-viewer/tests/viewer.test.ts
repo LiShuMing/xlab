@@ -103,10 +103,18 @@ test("loads generic JSON benchmark files from directory", () => {
 test("loads bundled demo fixtures directory", () => {
   const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
   const reports = loadReports([fixturesDir]);
-  assert.equal(reports.length, 2);
+  assert.equal(reports.length, 4);
+  const labs = new Set(reports.map((r) => r.lab));
+  assert.deepEqual(labs, new Set(["cache", "duckdb-oss-compare", "hashmap", "slatedb-oss"]));
   const md = renderMarkdown(reports);
   assert.match(md, /Flush Interval Sweep/);
   assert.match(md, /Columnar Parquet Operations over OSS/);
+  assert.match(md, /Cache Policy Benchmark \(quick fixture\)/);
+  assert.match(md, /Hashmap Benchmark \(quick fixture\)/);
+  const html = renderHtml(reports);
+  assert.match(html, /schema_version:<\/strong> 1\.0/);
+  assert.match(html, /Workload: hot_shift \(capacity=512\)/);
+  assert.match(html, /lookup \/ short64/);
 });
 
 test("wraps malformed JSON parse errors with offending file path", () => {
@@ -268,4 +276,123 @@ test("renderMarkdown escapes pipe characters and newlines inside table cells", (
   const md = renderMarkdown([report]);
   assert.match(md, /\| Case \| col\\\|name \| ok \|/);
   assert.match(md, /\| alpha \\\| beta line2 \| val\\\|1 val2 \| true \|/);
+});
+
+test("normalizes and renders valid bench-report-v1 payloads to Markdown and HTML", () => {
+  const report = normalizeReport(
+    {
+      schema_version: "1.0",
+      lab: "cache",
+      title: "Cache <v1> | Benchmark",
+      seed: 20261108,
+      env: {
+        os: "Linux 6.8.0 (x86_64)",
+        cpu: "AMD EPYC",
+        git_sha: "abc1234",
+      },
+      summary: {
+        suite: "quick",
+        groups: 2,
+        passed: true,
+      },
+      sections: [
+        {
+          heading: "Workload: scan_mix",
+          rows: [
+            { label: "lru", metrics: { hit_rate_pct: 50.0, median_ns_per_op: 18.2 } },
+            { label: "slru | p80%", metrics: { hit_rate_pct: 71.5, median_ns_per_op: 20.1 } },
+          ],
+        },
+      ],
+      suite: "quick",
+      notes: ["offline test"],
+    },
+    "cache-v1.json",
+  );
+
+  assert.equal(report.schemaVersion, "1.0");
+  assert.equal(report.seed, 20261108);
+  assert.equal(report.env?.git_sha, "abc1234");
+  assert.equal(report.summary["seed"], 20261108);
+  assert.equal(report.summary["suite"], "quick");
+  assert.equal(report.sections.length, 1);
+
+  const md = renderMarkdown([report]);
+  assert.match(md, /## Cache <v1> \| Benchmark/);
+  assert.match(md, /`schema_version=1\.0`/);
+  assert.match(md, /`seed=20261108`/);
+  assert.match(md, /`git_sha=abc1234`/);
+  assert.match(md, /\| slru \\\| p80% \| 71\.5 \| 20\.1 \|/);
+
+  const html = renderHtml([report]);
+  assert.match(html, /Cache &lt;v1&gt; \| Benchmark/);
+  assert.match(html, /<svg /);
+  assert.match(html, /hit_rate_pct/);
+  assert.match(html, /git_sha:<\/strong> abc1234/);
+});
+
+test("rejects malformed bench-report-v1 payloads with field-specific errors", () => {
+  const valid = (): Record<string, unknown> => ({
+    schema_version: "1.0",
+    lab: "hashmap",
+    title: "Hashmap Bench",
+    seed: 42,
+    env: { os: "Darwin 24", cpu: "Apple M3", git_sha: "deadbeef" },
+    summary: { groups: 1 },
+    sections: [
+      {
+        heading: "lookup / short64",
+        rows: [{ label: "linear", metrics: { ns_per_op: 5.5 } }],
+      },
+    ],
+  });
+
+  const missingLab = valid();
+  delete missingLab["lab"];
+  assert.throws(() => normalizeReport(missingLab, "v1.json"), /v1\.json.*lab/);
+
+  const floatSeed = { ...valid(), seed: 3.14 };
+  assert.throws(() => normalizeReport(floatSeed, "v1.json"), /v1\.json.*seed/);
+
+  const missingGitSha = { ...valid(), env: { os: "Linux", cpu: "x86" } };
+  assert.throws(() => normalizeReport(missingGitSha, "v1.json"), /v1\.json.*env\.git_sha/);
+
+  const nonScalarSummary = { ...valid(), summary: { nested: { bad: 1 } } };
+  assert.throws(() => normalizeReport(nonScalarSummary, "v1.json"), /v1\.json.*summary\.nested/);
+
+  const missingHeading = {
+    ...valid(),
+    sections: [{ rows: [{ label: "a", metrics: { x: 1 } }] }],
+  };
+  assert.throws(
+    () => normalizeReport(missingHeading, "v1.json"),
+    /v1\.json.*sections\[0\]\.heading/,
+  );
+
+  const missingRowLabel = {
+    ...valid(),
+    sections: [{ heading: "sec", rows: [{ metrics: { x: 1 } }] }],
+  };
+  assert.throws(
+    () => normalizeReport(missingRowLabel, "v1.json"),
+    /v1\.json.*sections\[0\]\.rows\[0\]\.label/,
+  );
+
+  const nanMetric = {
+    ...valid(),
+    sections: [{ heading: "sec", rows: [{ label: "a", metrics: { score: Number.NaN } }] }],
+  };
+  assert.throws(
+    () => normalizeReport(nanMetric, "v1.json"),
+    /v1\.json.*sections\[0\]\.rows\[0\]\.metrics\.score/,
+  );
+
+  const extraTopLevel = { ...valid(), bogus: true };
+  assert.throws(() => normalizeReport(extraTopLevel, "v1.json"), /v1\.json.*unexpected top-level/);
+
+  const unsupportedVersion = { ...valid(), schema_version: "2.0" };
+  assert.throws(
+    () => normalizeReport(unsupportedVersion, "v1.json"),
+    /v1\.json.*unsupported schema_version "2\.0"/,
+  );
 });

@@ -231,7 +231,8 @@ def render(manifest: dict, rows: list[dict]) -> str:
         "搬迁只计状态字节，不含键、索引；std-eager 新插入时的候选复制也计入。"
         "所有诊断计数在专用实例执行，计时实例在编译期关闭计数。</p></section>"
         '<section id="evidence"><h2>环境与原始证据</h2><p><a href="samples.csv">原始 CSV</a> · '
-        '<a href="summary.json">汇总 JSON</a> · <a href="manifest.json">运行清单与源码摘要</a> · '
+        '<a href="summary.json">汇总 JSON</a> · <a href="bench-report.json">bench-report-v1 JSON</a> · '
+        '<a href="manifest.json">运行清单与源码摘要</a> · '
         '<a href="tests.log">测试日志</a> · <a href="build.log">构建日志</a> · '
         '<a href="events.jsonl">进度事件</a></p><details><summary>运行环境、命令与证据边界</summary><pre>'
         + escape(json.dumps(manifest, ensure_ascii=False, indent=2))

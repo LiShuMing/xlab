@@ -1,17 +1,41 @@
 """Matrix, grouping, escaping, offline resources and report anchors."""
 
 import json
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAB / "tools"))
-from report import render, summarize
+sys.path.insert(0, str(LAB.parent / "libs"))
+from bench_report import validate_report
+from report import generate, render, summarize
 from run import matrix
+
+
+def _lab_viewer_command() -> list[str] | None:
+    viewer_dir = LAB.parent / "lab-viewer"
+    cli_ts = viewer_dir / "src" / "cli.ts"
+    if not cli_ts.is_file():
+        return None
+    tsx = shutil.which("tsx")
+    if tsx:
+        return [tsx, str(cli_ts)]
+    local_tsx = viewer_dir / "node_modules" / ".bin" / "tsx"
+    if local_tsx.is_file():
+        return [str(local_tsx), str(cli_ts)]
+    node = shutil.which("node")
+    if node:
+        ver = subprocess.run([node, "-v"], capture_output=True, text=True, check=False, timeout=5)
+        match = re.match(r"v(\d+)\.", ver.stdout.strip())
+        if match and int(match.group(1)) >= 24:
+            return [node, str(cli_ts)]
+    return None
 
 
 class Structure(HTMLParser):
@@ -116,6 +140,56 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(len(parser.ids), len(set(parser.ids)))
         self.assertTrue(set(parser.targets) <= set(parser.ids))
         self.assertFalse(parser.assets)
+
+    def test_bench_report_v1_end_to_end_with_lab_viewer(self):
+        manifest = {
+            "status": "completed",
+            "suite": "quick",
+            "matrix_seed": 20261108,
+            "started_at": "2026-12-18T10:30:00+08:00",
+            "git_head": "abc123def456",
+            "host": {"system": "Linux", "release": "6.8.0", "machine": "x86_64"},
+            "cpu": {"selected": 0, "model": "Test CPU"},
+            "failed_jobs": 0,
+            "limitations": ["synthetic unit-test fixture"],
+        }
+        jobs = [job("lru", hits=50, ns=20), job("wtinylfu", hits=75, ns=14)]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir)
+            generate(out_dir, manifest, jobs)
+            bench_json = out_dir / "bench-report.json"
+            self.assertTrue(bench_json.is_file())
+            payload = json.loads(bench_json.read_text(encoding="utf-8"))
+            validate_report(payload)
+            self.assertEqual(payload["schema_version"], "1.0")
+            self.assertEqual(payload["lab"], "cache")
+            self.assertEqual(payload["seed"], 20261108)
+            self.assertEqual(len(payload["sections"]), 1)
+
+            cmd = _lab_viewer_command()
+            if cmd is not None:
+                md_proc = subprocess.run(
+                    [*cmd, "--input", str(bench_json), "--format", "markdown"],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=15,
+                )
+                self.assertIn("Cache Policy Benchmark (quick)", md_proc.stdout)
+                self.assertIn("schema_version=1.0", md_proc.stdout)
+                self.assertIn("wtinylfu w1% p80% a10C", md_proc.stdout)
+
+                html_out = out_dir / "viewer.html"
+                subprocess.run(
+                    [*cmd, "--input", str(bench_json), "--format", "html", "--out", str(html_out)],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=15,
+                )
+                rendered = html_out.read_text(encoding="utf-8")
+                self.assertIn("<svg ", rendered)
+                self.assertIn("Cache Policy Benchmark (quick)", rendered)
 
 
 if __name__ == "__main__":

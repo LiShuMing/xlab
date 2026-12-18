@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/LiShuMing/xlab/docs/contracts/bench-report-v1.schema.json",
+  "title": "xlab bench-report-v1",
+  "description": "Lightweight cross-lab benchmark report envelope consumed by labs/lab-viewer and produced via labs/libs/bench_report.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "lab",
+    "title",
+    "seed",
+    "env",
+    "summary",
+    "sections"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Contract version identifier; must be exactly \"1.0\" for bench-report-v1."
+    },
+    "lab": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Short lab identifier (for example: cache, hashmap, gpu-kernel, slatedb-oss)."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable report title displayed by viewers."
+    },
+    "seed": {
+      "type": "integer",
+      "description": "Primary deterministic integer RNG seed governing workload or matrix reproducibility."
+    },
+    "env": {
+      "type": "object",
+      "required": ["os", "cpu", "git_sha"],
+      "properties": {
+        "os": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Operating system name, release, and architecture."
+        },
+        "cpu": {
+          "type": "string",
+          "minLength": 1,
+          "description": "CPU model or processor summary."
+        },
+        "git_sha": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Repository commit SHA (or \"unknown\" outside a Git checkout)."
+        }
+      },
+      "additionalProperties": {
+        "type": ["string", "number", "boolean", "null"]
+      }
+    },
+    "summary": {
+      "type": "object",
+      "description": "Flat scalar summary metrics rendered as report header badges.",
+      "additionalProperties": {
+        "type": ["string", "number", "boolean"]
+      }
+    },
+    "sections": {
+      "type": "array",
+      "description": "Ordered comparison sections rendered as tables and charts.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["heading", "rows"],
+        "properties": {
+          "heading": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Section title."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["label", "metrics"],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Case or variant identifier for the row."
+                },
+                "metrics": {
+                  "type": "object",
+                  "description": "Flat scalar metric key-value pairs (finite numbers, strings, or booleans).",
+                  "additionalProperties": {
+                    "type": ["string", "number", "boolean"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "generated_at": {
+      "type": "string",
+      "minLength": 1,
+      "format": "date-time",
+      "description": "Optional ISO-8601 timestamp when the report was produced."
+    },
+    "suite": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional suite or scenario profile name (for example: quick, standard)."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Optional methodological notes, caveats, and scope boundaries."
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Optional structured provenance or extra non-scalar metadata."
+    }
+  }
+}

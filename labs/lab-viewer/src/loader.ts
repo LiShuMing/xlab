@@ -6,10 +6,37 @@ export interface MetricRow {
   readonly metrics: Readonly<Record<string, string | number | boolean>>;
 }
 
+export interface BenchReportEnv {
+  readonly os: string;
+  readonly cpu: string;
+  readonly git_sha: string;
+  readonly [key: string]: string | number | boolean | null | undefined;
+}
+
+export interface BenchReportV1 {
+  readonly schema_version: "1.0";
+  readonly lab: string;
+  readonly title: string;
+  readonly seed: number;
+  readonly env: BenchReportEnv;
+  readonly summary: Readonly<Record<string, string | number | boolean>>;
+  readonly sections: ReadonlyArray<{
+    readonly heading: string;
+    readonly rows: readonly MetricRow[];
+  }>;
+  readonly generated_at?: string;
+  readonly suite?: string;
+  readonly notes?: readonly string[];
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
 export interface NormalizedReport {
   readonly sourceFile: string;
   readonly lab: string;
   readonly title: string;
+  readonly schemaVersion?: string;
+  readonly seed?: number;
+  readonly env?: BenchReportEnv;
   readonly summary: Readonly<Record<string, string | number | boolean>>;
   readonly sections: ReadonlyArray<{
     readonly heading: string;
@@ -74,6 +101,215 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isPrimitive(value: unknown): value is string | number | boolean {
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+}
+
+function isFiniteScalar(value: unknown): value is string | number | boolean {
+  if (typeof value === "number") return Number.isFinite(value);
+  return typeof value === "string" || typeof value === "boolean";
+}
+
+const BENCH_REPORT_V1_KEYS = new Set([
+  "schema_version",
+  "lab",
+  "title",
+  "seed",
+  "env",
+  "summary",
+  "sections",
+  "generated_at",
+  "suite",
+  "notes",
+  "metadata",
+]);
+
+function requireNonEmptyString(
+  parent: Record<string, unknown>,
+  key: string,
+  fieldPath: string,
+  sourceFile: string,
+): string {
+  const value = parent[key];
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new Error(`${sourceFile}: expected non-empty string at "${fieldPath}"`);
+  }
+  return value;
+}
+
+function requireInteger(
+  parent: Record<string, unknown>,
+  key: string,
+  fieldPath: string,
+  sourceFile: string,
+): number {
+  const value = parent[key];
+  if (typeof value !== "number" || !Number.isInteger(value)) {
+    throw new Error(`${sourceFile}: expected integer at "${fieldPath}"`);
+  }
+  return value;
+}
+
+function parseScalarRecord(
+  raw: unknown,
+  fieldPath: string,
+  sourceFile: string,
+): Record<string, string | number | boolean> {
+  if (!isRecord(raw)) {
+    throw new Error(`${sourceFile}: expected object at "${fieldPath}"`);
+  }
+  const out: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (k.trim().length === 0) {
+      throw new Error(`${sourceFile}: expected non-empty key in "${fieldPath}"`);
+    }
+    if (!isFiniteScalar(v)) {
+      throw new Error(`${sourceFile}: expected string, finite number, or boolean at "${fieldPath}.${k}"`);
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
+function parseBenchReportEnv(raw: unknown, sourceFile: string): BenchReportEnv {
+  if (!isRecord(raw)) {
+    throw new Error(`${sourceFile}: expected object at "env"`);
+  }
+  const os = requireNonEmptyString(raw, "os", "env.os", sourceFile);
+  const cpu = requireNonEmptyString(raw, "cpu", "env.cpu", sourceFile);
+  const gitSha = requireNonEmptyString(raw, "git_sha", "env.git_sha", sourceFile);
+  const env: Record<string, string | number | boolean | null> = {
+    os,
+    cpu,
+    git_sha: gitSha,
+  };
+  for (const [k, v] of Object.entries(raw)) {
+    if (k === "os" || k === "cpu" || k === "git_sha") continue;
+    if (v !== null && !isFiniteScalar(v)) {
+      throw new Error(
+        `${sourceFile}: expected string, finite number, boolean, or null at "env.${k}"`,
+      );
+    }
+    env[k] = v;
+  }
+  return env as BenchReportEnv;
+}
+
+function parseBenchReportSections(
+  raw: unknown,
+  sourceFile: string,
+): ReadonlyArray<{ readonly heading: string; readonly rows: readonly MetricRow[] }> {
+  if (!Array.isArray(raw)) {
+    throw new Error(`${sourceFile}: expected array at "sections"`);
+  }
+  return raw.map((sec, secIdx) => {
+    const secPath = `sections[${secIdx}]`;
+    if (!isRecord(sec)) {
+      throw new Error(`${sourceFile}: expected object at "${secPath}"`);
+    }
+    for (const key of Object.keys(sec)) {
+      if (key !== "heading" && key !== "rows") {
+        throw new Error(`${sourceFile}: unexpected field "${secPath}.${key}"`);
+      }
+    }
+    const heading = requireNonEmptyString(sec, "heading", `${secPath}.heading`, sourceFile);
+    const rawRows = sec["rows"];
+    if (!Array.isArray(rawRows)) {
+      throw new Error(`${sourceFile}: expected array at "${secPath}.rows"`);
+    }
+    const rows: MetricRow[] = rawRows.map((row, rowIdx) => {
+      const rowPath = `${secPath}.rows[${rowIdx}]`;
+      if (!isRecord(row)) {
+        throw new Error(`${sourceFile}: expected object at "${rowPath}"`);
+      }
+      for (const key of Object.keys(row)) {
+        if (key !== "label" && key !== "metrics") {
+          throw new Error(`${sourceFile}: unexpected field "${rowPath}.${key}"`);
+        }
+      }
+      const label = requireNonEmptyString(row, "label", `${rowPath}.label`, sourceFile);
+      const metrics = parseScalarRecord(row["metrics"], `${rowPath}.metrics`, sourceFile);
+      return { label, metrics };
+    });
+    return { heading, rows };
+  });
+}
+
+export function parseBenchReportV1(
+  parsed: Record<string, unknown>,
+  sourceFile: string,
+): BenchReportV1 {
+  if (parsed["schema_version"] !== "1.0") {
+    throw new Error(`${sourceFile}: expected schema_version "1.0"`);
+  }
+  for (const key of Object.keys(parsed)) {
+    if (!BENCH_REPORT_V1_KEYS.has(key)) {
+      throw new Error(`${sourceFile}: unexpected top-level field "${key}" in bench-report-v1`);
+    }
+  }
+  const lab = requireNonEmptyString(parsed, "lab", "lab", sourceFile);
+  const title = requireNonEmptyString(parsed, "title", "title", sourceFile);
+  const seed = requireInteger(parsed, "seed", "seed", sourceFile);
+  const env = parseBenchReportEnv(parsed["env"], sourceFile);
+  const summary = parseScalarRecord(parsed["summary"], "summary", sourceFile);
+  const sections = parseBenchReportSections(parsed["sections"], sourceFile);
+
+  const generatedAt =
+    parsed["generated_at"] !== undefined
+      ? requireNonEmptyString(parsed, "generated_at", "generated_at", sourceFile)
+      : undefined;
+  const suite =
+    parsed["suite"] !== undefined
+      ? requireNonEmptyString(parsed, "suite", "suite", sourceFile)
+      : undefined;
+  let notes: readonly string[] | undefined;
+  if (parsed["notes"] !== undefined) {
+    const rawNotes = parsed["notes"];
+    if (!Array.isArray(rawNotes) || !rawNotes.every((item) => typeof item === "string")) {
+      throw new Error(`${sourceFile}: expected array of strings at "notes"`);
+    }
+    notes = rawNotes;
+  }
+  let metadata: Readonly<Record<string, unknown>> | undefined;
+  if (parsed["metadata"] !== undefined) {
+    const rawMeta = parsed["metadata"];
+    if (!isRecord(rawMeta)) {
+      throw new Error(`${sourceFile}: expected object at "metadata"`);
+    }
+    metadata = rawMeta;
+  }
+
+  return {
+    schema_version: "1.0",
+    lab,
+    title,
+    seed,
+    env,
+    summary,
+    sections,
+    ...(generatedAt !== undefined ? { generated_at: generatedAt } : {}),
+    ...(suite !== undefined ? { suite } : {}),
+    ...(notes !== undefined ? { notes } : {}),
+    ...(metadata !== undefined ? { metadata } : {}),
+  };
+}
+
+function normalizeBenchReportV1(raw: BenchReportV1, sourceFile: string): NormalizedReport {
+  return {
+    sourceFile,
+    lab: raw.lab,
+    title: raw.title,
+    schemaVersion: raw.schema_version,
+    seed: raw.seed,
+    env: raw.env,
+    summary: {
+      schema_version: raw.schema_version,
+      seed: raw.seed,
+      os: raw.env.os,
+      cpu: raw.env.cpu,
+      git_sha: raw.env.git_sha,
+      ...raw.summary,
+    },
+    sections: raw.sections,
+  };
 }
 
 function requireRecord(
@@ -445,6 +681,14 @@ function normalizeGeneric(raw: Record<string, unknown>, sourceFile: string): Nor
 export function normalizeReport(parsed: unknown, sourceFile: string): NormalizedReport {
   if (!isRecord(parsed)) {
     throw new Error(`Expected JSON object in ${sourceFile}`);
+  }
+  if (typeof parsed["schema_version"] === "string") {
+    if (parsed["schema_version"] === "1.0") {
+      return normalizeBenchReportV1(parseBenchReportV1(parsed, sourceFile), sourceFile);
+    }
+    throw new Error(
+      `${sourceFile}: unsupported schema_version "${parsed["schema_version"]}"`,
+    );
   }
   if (parsed["lab"] === "slatedb-oss") {
     return normalizeSlateDb(parseSlateDbBench(parsed, sourceFile), sourceFile);

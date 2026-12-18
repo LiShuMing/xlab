@@ -9,13 +9,21 @@ import statistics
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 LAB = Path(__file__).resolve().parents[1]
 LIBS_ROOT = LAB.parent / "libs"
 if str(LIBS_ROOT) not in sys.path:
     sys.path.insert(0, str(LIBS_ROOT))
 
-from bench_report import load_report_ui_js  # noqa: E402
+from bench_report import (  # noqa: E402
+    build_report,
+    collect_env_info,
+    load_report_ui_js,
+    make_row,
+    make_section,
+    write_report,
+)
 
 GROUP_FIELDS = (
     "mode",
@@ -379,7 +387,8 @@ def render(manifest, samples):
     parts.append(
         '<section id="evidence"><h2>环境、构建与原始证据</h2>'
         '<p><a href="samples.csv">原始 CSV</a> · <a href="manifest.json">运行清单</a> · '
-        '<a href="summary.json">汇总 JSON</a> · <a href="tests.log">测试日志</a> · '
+        '<a href="summary.json">汇总 JSON</a> · <a href="bench-report.json">bench-report-v1 JSON</a> · '
+        '<a href="tests.log">测试日志</a> · '
         '<a href="build.log">构建日志</a> · <a href="events.jsonl">进度事件</a></p>'
     )
     build = manifest.get("build", {})
@@ -420,15 +429,109 @@ def render(manifest, samples):
     return document, rows
 
 
-def generate(directory):
-    manifest = json.loads((directory / "manifest.json").read_text())
-    with (directory / "samples.csv").open(newline="") as handle:
+def _env_from_manifest(manifest: dict[str, Any]) -> dict[str, str]:
+    fallback = collect_env_info(cwd=LAB)
+    host = manifest.get("host")
+    if isinstance(host, dict):
+        os_parts = [str(host[k]) for k in ("system", "release") if host.get(k)]
+        os_label = " ".join(os_parts)
+        if host.get("machine"):
+            os_label = f"{os_label} ({host['machine']})" if os_label else str(host["machine"])
+    else:
+        os_label = ""
+    cpu_info = manifest.get("cpu")
+    cpu_model = str(cpu_info["model"]).strip() if isinstance(cpu_info, dict) and cpu_info.get("model") else ""
+    git_sha = str(manifest["git_head"]).strip() if manifest.get("git_head") else ""
+    return {
+        "os": os_label or fallback["os"],
+        "cpu": cpu_model or fallback["cpu"],
+        "git_sha": git_sha or fallback["git_sha"],
+    }
+
+
+def build_bench_report(
+    manifest: dict[str, Any],
+    rows: list[dict[str, Any]],
+    *,
+    seed: int = 20261108,
+) -> dict[str, Any]:
+    """Convert summarized hashmap rows into a validated bench-report-v1 JSON envelope."""
+    family = str(manifest.get("family") or "generic")
+    suite = str(manifest.get("suite") or family)
+    raw_seed = manifest.get("matrix_seed", seed)
+    resolved_seed = raw_seed if isinstance(raw_seed, int) and not isinstance(raw_seed, bool) else seed
+
+    grouped: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        grouped[(str(row["mode"]), str(row["case_name"]))].append(row)
+
+    sections = []
+    for (mode, case_name), group_rows in sorted(grouped.items()):
+        section_rows = []
+        for row in group_rows:
+            if row.get("state_bytes"):
+                label = f"{row['method']} (state={row['state_bytes']}B, {row['distribution']})"
+            else:
+                label = f"{row['method']} (n={row['n']}, hit={row['hit']}%, {row['distribution']})"
+            section_rows.append(
+                make_row(
+                    label,
+                    {
+                        "median_ns_per_op": round(float(row["median"]), 3),
+                        "min_ns_per_op": round(float(row["minimum"]), 3),
+                        "max_ns_per_op": round(float(row["maximum"]), 3),
+                        "spread_pct": round(float(row["spread_pct"]), 2),
+                        "speedup": round(float(row["speedup"]), 3)
+                        if row.get("speedup") is not None
+                        else None,
+                        "delta_pct": round(float(row["delta_pct"]), 2)
+                        if row.get("delta_pct") is not None
+                        else None,
+                        "map_bytes": int(row["map_bytes"]),
+                        "key_bytes": int(row["key_bytes"]),
+                        "actual_load": round(float(row["actual_load"]), 4),
+                        "sample_count": int(row["sample_count"]),
+                    },
+                )
+            )
+        sections.append(make_section(f"{mode} / {case_name}", section_rows))
+
+    limitations = manifest.get("limitations")
+    notes = [str(item) for item in limitations] if isinstance(limitations, list) else None
+    failed_jobs = manifest.get("failed_jobs", 0)
+    failed_jobs_int = int(failed_jobs) if isinstance(failed_jobs, int) and not isinstance(failed_jobs, bool) else 0
+    return build_report(
+        lab="hashmap",
+        title=f"Hashmap Benchmark ({suite})",
+        seed=resolved_seed,
+        env=_env_from_manifest(manifest),
+        summary={
+            "suite": suite,
+            "family": family,
+            "status": str(manifest.get("status") or "completed"),
+            "groups": len(rows),
+            "samples": sum(int(row["sample_count"]) for row in rows),
+            "failed_jobs": failed_jobs_int,
+        },
+        sections=sections,
+        suite=suite,
+        notes=notes,
+    )
+
+
+def generate(directory: Path) -> Path:
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    with (directory / "samples.csv").open(newline="", encoding="utf-8") as handle:
         samples = list(csv.DictReader(handle))
     content, rows = render(manifest, samples)
     output = directory / "report.html"
     with output.open("x", encoding="utf-8") as handle:
         handle.write(content)
-    (directory / "summary.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2))
+    (directory / "summary.json").write_text(
+        json.dumps(rows, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    write_report(directory / "bench-report.json", build_bench_report(manifest, rows))
     return output
 
 

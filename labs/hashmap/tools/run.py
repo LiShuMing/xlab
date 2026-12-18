@@ -136,6 +136,11 @@ def main() -> None:
     parser.add_argument("--linker-flags", default="")
     parser.add_argument("--build-dir", type=Path, default=LAB / ".local/build")
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--bench-report",
+        type=Path,
+        help="Optional extra path to copy the emitted bench-report-v1 JSON file.",
+    )
     parser.add_argument("--cpu", type=int)
     parser.add_argument("--clean-build", action="store_true")
     args = parser.parse_args()
@@ -161,6 +166,7 @@ def main() -> None:
         generator="20261108-v1",
         suite=args.suite,
         family=config.get("family", "generic"),
+        matrix_seed=MATRIX_SEED,
         started_at=iso_now(),
         status="preparing",
         compiler=text_command([compiler, "--version"]),
@@ -386,8 +392,19 @@ def main() -> None:
         manifest.update(status="completed", completed_at=iso_now())
         save_json(output / "manifest.json", manifest)
         report = generate(output)
-        event("completed", report=str(report), samples=len(jobs) * config["repeats"])
+        bench_report_path = output / "bench-report.json"
+        if args.bench_report is not None:
+            extra_target = args.bench_report.resolve()
+            extra_target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(bench_report_path, extra_target)
+        event(
+            "completed",
+            report=str(report),
+            bench_report=str(bench_report_path),
+            samples=len(jobs) * config["repeats"],
+        )
         print(f"REPORT={report}", flush=True)
+        print(f"BENCH_REPORT={bench_report_path}", flush=True)
     except Exception as error:
         manifest.update(status="failed", error=str(error))
         save_json(output / "manifest.json", manifest)

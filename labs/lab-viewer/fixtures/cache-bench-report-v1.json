@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0",
+  "lab": "cache",
+  "title": "Cache Policy Benchmark (quick fixture)",
+  "seed": 20261108,
+  "env": {
+    "os": "Linux 6.8.0 (x86_64)",
+    "cpu": "Synthetic Reference CPU",
+    "git_sha": "9593f4d"
+  },
+  "summary": {
+    "suite": "quick",
+    "status": "completed",
+    "groups": 3,
+    "samples": 9,
+    "failed_jobs": 0
+  },
+  "sections": [
+    {
+      "heading": "Workload: hot_shift (capacity=512)",
+      "rows": [
+        {
+          "label": "lru",
+          "metrics": {
+            "hit_rate_pct": 52.4,
+            "median_ns_per_op": 19.8,
+            "p95_ns": 54.0,
+            "delta_pct": 0.0
+          }
+        },
+        {
+          "label": "slru p80%",
+          "metrics": {
+            "hit_rate_pct": 68.1,
+            "median_ns_per_op": 21.3,
+            "p95_ns": 61.0,
+            "delta_pct": 7.6
+          }
+        },
+        {
+          "label": "wtinylfu w1% p80% a10C",
+          "metrics": {
+            "hit_rate_pct": 74.6,
+            "median_ns_per_op": 24.5,
+            "p95_ns": 72.0,
+            "delta_pct": 23.7
+          }
+        }
+      ]
+    }
+  ],
+  "generated_at": "2026-12-18T10:30:00+08:00",
+  "suite": "quick",
+  "notes": [
+    "Synthetic offline fixture following bench-report-v1 contract."
+  ]
+}

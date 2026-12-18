@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "lab": "hashmap",
+  "title": "Hashmap Benchmark (quick fixture)",
+  "seed": 20261108,
+  "env": {
+    "os": "Linux 6.8.0 (x86_64)",
+    "cpu": "Synthetic Reference CPU",
+    "git_sha": "9593f4d"
+  },
+  "summary": {
+    "suite": "quick",
+    "family": "generic",
+    "status": "completed",
+    "groups": 2,
+    "samples": 6,
+    "failed_jobs": 0
+  },
+  "sections": [
+    {
+      "heading": "lookup / short64",
+      "rows": [
+        {
+          "label": "std (n=64, hit=100%, uniform)",
+          "metrics": {
+            "median_ns_per_op": 15.2,
+            "speedup": 1.0,
+            "map_bytes": 4096,
+            "actual_load": 0.5
+          }
+        },
+        {
+          "label": "linear (n=64, hit=100%, uniform)",
+          "metrics": {
+            "median_ns_per_op": 5.1,
+            "speedup": 2.98,
+            "map_bytes": 2048,
+            "actual_load": 0.5
+          }
+        }
+      ]
+    }
+  ],
+  "generated_at": "2026-12-18T10:30:00+08:00",
+  "suite": "quick",
+  "notes": [
+    "Synthetic offline fixture following bench-report-v1 contract."
+  ]
+}
