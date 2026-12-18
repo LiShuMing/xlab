@@ -3,21 +3,22 @@ package store
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/apis"
 )
 
-// newPod builds a minimal Pod for tests.
-func newPod(ns, name string) *apis.Pod {
+// newPod builds a minimal Pod in the default namespace for tests.
+func newPod(name string) *apis.Pod {
 	return &apis.Pod{
-		ObjectMeta: apis.ObjectMeta{Name: name, Namespace: ns},
+		ObjectMeta: apis.ObjectMeta{Name: name, Namespace: "default"},
 		Spec:       apis.PodSpec{Image: "nginx"},
 	}
 }
 
-func podKey(ns, name string) string { return apis.Key("pods", ns, name) }
+func podKey(name string) string { return apis.Key("pods", "default", name) }
 
 // recv waits for one event on ch or fails the test after a timeout.
 func recv(t *testing.T, ch <-chan WatchEvent) WatchEvent {
@@ -36,18 +37,16 @@ func recv(t *testing.T, ch <-chan WatchEvent) WatchEvent {
 
 // expectClosed drains the watch channel until it reports closure. A closed
 // channel still yields its buffered events first, so draining is required
-// before the close can be observed. Returns the number of drained events.
-func expectClosed(t *testing.T, ch <-chan WatchEvent) int {
+// before the close can be observed.
+func expectClosed(t *testing.T, ch <-chan WatchEvent) {
 	t.Helper()
 	deadline := time.After(2 * time.Second)
-	drained := 0
 	for {
 		select {
 		case _, ok := <-ch:
 			if !ok {
-				return drained
+				return
 			}
-			drained++
 		case <-deadline:
 			t.Fatal("timed out waiting for channel close")
 		}
@@ -60,8 +59,8 @@ func expectClosed(t *testing.T, ch <-chan WatchEvent) int {
 
 func TestCreateGetRoundTrip(t *testing.T) {
 	s := New()
-	key := podKey("default", "web-1")
-	created, err := s.Create(key, newPod("default", "web-1"))
+	key := podKey("web-1")
+	created, err := s.Create(key, newPod("web-1"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -80,33 +79,33 @@ func TestCreateGetRoundTrip(t *testing.T) {
 
 func TestCreateDuplicateFails(t *testing.T) {
 	s := New()
-	key := podKey("default", "web-1")
-	if _, err := s.Create(key, newPod("default", "web-1")); err != nil {
+	key := podKey("web-1")
+	if _, err := s.Create(key, newPod("web-1")); err != nil {
 		t.Fatalf("first Create: %v", err)
 	}
-	if _, err := s.Create(key, newPod("default", "web-1")); !errors.Is(err, ErrAlreadyExists) {
+	if _, err := s.Create(key, newPod("web-1")); !errors.Is(err, ErrAlreadyExists) {
 		t.Errorf("second Create err = %v, want ErrAlreadyExists", err)
 	}
 }
 
 func TestCreateEmptyKeyFails(t *testing.T) {
 	s := New()
-	if _, err := s.Create("", newPod("default", "x")); err == nil {
+	if _, err := s.Create("", newPod("x")); err == nil {
 		t.Error("Create with empty key should fail")
 	}
 }
 
 func TestGetMissing(t *testing.T) {
 	s := New()
-	if _, err := s.Get(podKey("default", "nope")); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Get(podKey("nope")); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Get missing err = %v, want ErrNotFound", err)
 	}
 }
 
 func TestUpdateOptimisticConcurrency(t *testing.T) {
 	s := New()
-	key := podKey("default", "web-1")
-	created, err := s.Create(key, newPod("default", "web-1"))
+	key := podKey("web-1")
+	created, err := s.Create(key, newPod("web-1"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -139,7 +138,7 @@ func TestUpdateOptimisticConcurrency(t *testing.T) {
 
 func TestUpdateMissing(t *testing.T) {
 	s := New()
-	_, err := s.Update(podKey("default", "nope"), newPod("default", "nope"), 0)
+	_, err := s.Update(podKey("nope"), newPod("nope"), 0)
 	if !errors.Is(err, ErrNotFound) {
 		t.Errorf("Update missing err = %v, want ErrNotFound", err)
 	}
@@ -147,8 +146,8 @@ func TestUpdateMissing(t *testing.T) {
 
 func TestDelete(t *testing.T) {
 	s := New()
-	key := podKey("default", "web-1")
-	if _, err := s.Create(key, newPod("default", "web-1")); err != nil {
+	key := podKey("web-1")
+	if _, err := s.Create(key, newPod("web-1")); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	deleted, err := s.Delete(key)
@@ -169,7 +168,7 @@ func TestDelete(t *testing.T) {
 func TestListPrefixAndOrder(t *testing.T) {
 	s := New()
 	for _, name := range []string{"c", "a", "b"} {
-		if _, err := s.Create(podKey("default", name), newPod("default", name)); err != nil {
+		if _, err := s.Create(podKey(name), newPod(name)); err != nil {
 			t.Fatalf("Create %s: %v", name, err)
 		}
 	}
@@ -198,8 +197,8 @@ func TestListPrefixAndOrder(t *testing.T) {
 // returns, and mutating what Get returns must not change store state.
 func TestStoreIsolationFromCallerMutation(t *testing.T) {
 	s := New()
-	key := podKey("default", "web-1")
-	in := newPod("default", "web-1")
+	key := podKey("web-1")
+	in := newPod("web-1")
 	if _, err := s.Create(key, in); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -229,8 +228,8 @@ func TestRevisionMonotonic(t *testing.T) {
 	if rv := s.Revision(); rv != 1 {
 		t.Errorf("initial Revision = %d, want 1", rv)
 	}
-	key := podKey("default", "web-1")
-	if _, err := s.Create(key, newPod("default", "web-1")); err != nil {
+	key := podKey("web-1")
+	if _, err := s.Create(key, newPod("web-1")); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	after := s.Revision()
@@ -238,7 +237,7 @@ func TestRevisionMonotonic(t *testing.T) {
 		t.Errorf("Revision after Create = %d, want > 1", after)
 	}
 	// A failed write must not consume a revision.
-	if _, err := s.Create(key, newPod("default", "web-1")); err == nil {
+	if _, err := s.Create(key, newPod("web-1")); err == nil {
 		t.Fatal("duplicate Create should fail")
 	}
 	if rv := s.Revision(); rv != after {
@@ -256,8 +255,8 @@ func TestWatchLiveEvents(t *testing.T) {
 	ch, stop := s.Watch("/pods/", 0)
 	defer stop()
 
-	key := podKey("default", "web-1")
-	if _, err := s.Create(key, newPod("default", "web-1")); err != nil {
+	key := podKey("web-1")
+	if _, err := s.Create(key, newPod("web-1")); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	ev := recv(t, ch)
@@ -292,13 +291,13 @@ func TestWatchPrefixFiltering(t *testing.T) {
 	if _, err := s.Create(apis.Key("replicasets", "default", "rs-1"), rs); err != nil {
 		t.Fatalf("Create rs: %v", err)
 	}
-	if _, err := s.Create(podKey("default", "web-1"), newPod("default", "web-1")); err != nil {
+	if _, err := s.Create(podKey("web-1"), newPod("web-1")); err != nil {
 		t.Fatalf("Create pod: %v", err)
 	}
 
 	// The only event the pods watcher should see is the pod, not the rs.
 	ev := recv(t, ch)
-	if ev.Key != podKey("default", "web-1") {
+	if ev.Key != podKey("web-1") {
 		t.Errorf("event key = %s, want the pod key (prefix filter must exclude replicasets)", ev.Key)
 	}
 	select {
@@ -317,7 +316,7 @@ func TestWatchResumeFromResourceVersion(t *testing.T) {
 	// Seed some history.
 	for i := range 3 {
 		name := fmt.Sprintf("web-%d", i)
-		if _, err := s.Create(podKey("default", name), newPod("default", name)); err != nil {
+		if _, err := s.Create(podKey(name), newPod(name)); err != nil {
 			t.Fatalf("Create %s: %v", name, err)
 		}
 	}
@@ -327,11 +326,11 @@ func TestWatchResumeFromResourceVersion(t *testing.T) {
 	ch, stop := s.Watch("/pods/", seeded)
 	defer stop()
 	// ...but a write that happens now MUST arrive.
-	if _, err := s.Create(podKey("default", "new"), newPod("default", "new")); err != nil {
+	if _, err := s.Create(podKey("new"), newPod("new")); err != nil {
 		t.Fatalf("Create new: %v", err)
 	}
 	ev := recv(t, ch)
-	if ev.Key != podKey("default", "new") {
+	if ev.Key != podKey("new") {
 		t.Errorf("first resumed event key = %s, want the new pod", ev.Key)
 	}
 	if ev.ResourceVersion <= seeded {
@@ -346,7 +345,7 @@ func TestWatchResumeFromResourceVersion(t *testing.T) {
 		seen[recv(t, ch2).Key] = true
 	}
 	for _, name := range []string{"web-0", "web-1", "web-2", "new"} {
-		if !seen[podKey("default", name)] {
+		if !seen[podKey(name)] {
 			t.Errorf("replay missed %s", name)
 		}
 	}
@@ -368,10 +367,10 @@ func TestStoreCloseCancelsWatchers(t *testing.T) {
 	s.Close()
 	expectClosed(t, ch)
 	// Data survives Close for final reads.
-	if _, err := s.Create(podKey("default", "x"), newPod("default", "x")); err != nil {
+	if _, err := s.Create(podKey("x"), newPod("x")); err != nil {
 		t.Fatalf("Create after Close: %v", err)
 	}
-	if _, err := s.Get(podKey("default", "x")); err != nil {
+	if _, err := s.Get(podKey("x")); err != nil {
 		t.Fatalf("Get after Close: %v", err)
 	}
 }
@@ -387,7 +386,7 @@ func TestWatchEventLogEviction(t *testing.T) {
 
 	for i := range 10 {
 		name := fmt.Sprintf("p-%02d", i)
-		if _, err := s.Create(podKey("default", name), newPod("default", name)); err != nil {
+		if _, err := s.Create(podKey(name), newPod(name)); err != nil {
 			t.Fatalf("Create %s: %v", name, err)
 		}
 	}
@@ -433,7 +432,7 @@ func TestWatchSlowConsumerForceClosed(t *testing.T) {
 	// pending overflows at maxPending+1 and the watcher is force-closed.
 	for i := range maxPending + 200 {
 		name := fmt.Sprintf("p-%05d", i)
-		if _, err := s.Create(podKey("default", name), newPod("default", name)); err != nil {
+		if _, err := s.Create(podKey(name), newPod(name)); err != nil {
 			t.Fatalf("Create %s: %v", name, err)
 		}
 	}
@@ -442,10 +441,10 @@ func TestWatchSlowConsumerForceClosed(t *testing.T) {
 	// The store must still be fully usable for other watchers afterwards.
 	ch2, stop2 := s.Watch("/pods/", s.Revision())
 	defer stop2()
-	if _, err := s.Create(podKey("default", "after"), newPod("default", "after")); err != nil {
+	if _, err := s.Create(podKey("after"), newPod("after")); err != nil {
 		t.Fatalf("Create after overflow: %v", err)
 	}
-	if ev := recv(t, ch2); ev.Key != podKey("default", "after") {
+	if ev := recv(t, ch2); ev.Key != podKey("after") {
 		t.Errorf("post-overflow watch got key %s, want the new pod", ev.Key)
 	}
 }
@@ -458,13 +457,17 @@ func TestConcurrentWritesAndWatchers(t *testing.T) {
 
 	const writers = 8
 	const perWriter = 50
+	const total = writers * perWriter
 
 	// Start a watcher that must see every event in non-decreasing rv order.
 	ch, stop := s.Watch("/pods/", 0)
 	defer stop()
 
+	allReceived := make(chan struct{})
 	done := make(chan struct{})
+	var observed int
 	go func() {
+		defer close(done)
 		var last uint64
 		for ev := range ch {
 			if ev.ResourceVersion < last {
@@ -472,26 +475,33 @@ func TestConcurrentWritesAndWatchers(t *testing.T) {
 				return
 			}
 			last = ev.ResourceVersion
+			observed++
+			if observed == total {
+				close(allReceived)
+			}
 		}
-		close(done)
 	}()
 
+	var wg sync.WaitGroup
 	for w := range writers {
-		go func(w int) {
+		wg.Go(func() {
 			for i := range perWriter {
 				name := fmt.Sprintf("w%d-p%d", w, i)
-				key := podKey("default", name)
-				if _, err := s.Create(key, newPod("default", name)); err != nil {
+				key := podKey(name)
+				if _, err := s.Create(key, newPod(name)); err != nil {
 					t.Errorf("Create %s: %v", name, err)
 					return
 				}
 			}
-		}(w)
+		})
 	}
 
-	// Wait for all writes, then stop the watcher; the reader goroutine must
-	// observe exactly writers*perWriter events before the channel closes.
-	time.Sleep(300 * time.Millisecond)
+	wg.Wait()
+	select {
+	case <-allReceived:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for all %d watch events", total)
+	}
 	stop()
 	select {
 	case <-done:
@@ -499,7 +509,27 @@ func TestConcurrentWritesAndWatchers(t *testing.T) {
 		t.Fatal("watcher goroutine did not finish")
 	}
 
-	if got := len(s.List("/pods/default/")); got != writers*perWriter {
-		t.Errorf("store holds %d pods, want %d", got, writers*perWriter)
+	if observed != total {
+		t.Errorf("watcher observed %d events, want %d", observed, total)
+	}
+	if got := len(s.List("/pods/default/")); got != total {
+		t.Errorf("store holds %d pods, want %d", got, total)
+	}
+}
+
+func TestCloseWaitsForPumpsAndRejectsNewWatches(t *testing.T) {
+	s := New()
+	ch, _ := s.Watch("/pods/", 0)
+	s.Close()
+
+	// After Close returns, the pump goroutine has exited and closed ch.
+	if _, ok := <-ch; ok {
+		t.Fatal("expected watch channel to be closed when Store.Close returns")
+	}
+	// Subsequent Watch calls on a closed store return an already-closed channel.
+	ch2, stop2 := s.Watch("/pods/", 0)
+	defer stop2()
+	if _, ok := <-ch2; ok {
+		t.Fatal("expected Watch on closed store to return a closed channel")
 	}
 }

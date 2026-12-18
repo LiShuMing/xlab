@@ -21,6 +21,7 @@ package kubelet
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log"
 	"strconv"
@@ -110,19 +111,19 @@ func (k *Kubelet) worker(ctx context.Context) {
 		if shutdown {
 			return
 		}
-		if err := k.syncPod(ctx, key); err != nil {
+		err := k.syncPod(ctx, key)
+		k.queue.Done(key)
+		if err != nil {
 			k.logger.Printf("kubelet sync %s: %v (requeue)", key, err)
 			if ctx.Err() == nil {
 				k.queue.Add(key)
 			}
 			select {
 			case <-ctx.Done():
-				k.queue.Done(key)
 				return
 			case <-time.After(50 * time.Millisecond):
 			}
 		}
-		k.queue.Done(key)
 	}
 }
 
@@ -137,7 +138,10 @@ func (k *Kubelet) syncPod(ctx context.Context, key string) error {
 	if obj == nil {
 		return nil // Pod deleted; nothing to do.
 	}
-	pod := obj.(*apis.Pod)
+	pod, ok := obj.(*apis.Pod)
+	if !ok {
+		return fmt.Errorf("kubelet: cached object for %s is %T, want *apis.Pod", key, obj)
+	}
 	if pod.Status.Phase == apis.PodRunning {
 		return nil // already synced.
 	}
@@ -151,8 +155,8 @@ func (k *Kubelet) syncPod(ctx context.Context, key string) error {
 		}
 	}
 
-	ns := pod.ObjectMeta.Namespace
-	name := pod.ObjectMeta.Name
+	ns := pod.Namespace
+	name := pod.Name
 
 	// Re-read from the apiserver to get the freshest resourceVersion; the
 	// cache may lag. A conflict just requeues.
@@ -160,13 +164,19 @@ func (k *Kubelet) syncPod(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
-	curPod := cur.(*apis.Pod)
+	curPod, ok := cur.(*apis.Pod)
+	if !ok {
+		return fmt.Errorf("kubelet: apiserver object %s/%s is %T, want *apis.Pod", ns, name, cur)
+	}
 	if curPod.Status.Phase == apis.PodRunning {
 		return nil
 	}
 
 	// Simulate scheduling+binding (spec.nodeName) and startup (status).
-	update := curPod.DeepCopyObject().(*apis.Pod)
+	update, ok := curPod.DeepCopyObject().(*apis.Pod)
+	if !ok {
+		return fmt.Errorf("kubelet: deep copy of %s/%s is not *apis.Pod", ns, name)
+	}
 	if update.Spec.NodeName == "" {
 		update.Spec.NodeName = k.nodeName
 	}
@@ -183,7 +193,10 @@ func (k *Kubelet) syncPod(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
-	statusCopy := latest.DeepCopyObject().(*apis.Pod)
+	statusCopy, ok := latest.DeepCopyObject().(*apis.Pod)
+	if !ok {
+		return fmt.Errorf("kubelet: status copy of %s/%s is %T, want *apis.Pod", ns, name, latest)
+	}
 	statusCopy.Status.Phase = apis.PodRunning
 	rv, _ := strconv.ParseUint(latest.GetObjectMeta().ResourceVersion, 10, 64)
 	if _, err := k.api.UpdateStatus("pods", statusCopy, rv); err != nil {

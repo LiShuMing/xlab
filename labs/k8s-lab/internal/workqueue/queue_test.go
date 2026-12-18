@@ -1,6 +1,7 @@
 package workqueue
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -109,13 +110,24 @@ func TestDoneWithoutReaddDoesNotRequeue(t *testing.T) {
 
 func TestShutDownUnblocksGet(t *testing.T) {
 	q := New()
+	type res struct {
+		key      string
+		shutdown bool
+	}
+	gotCh := make(chan res, 1)
 	go func() {
-		time.Sleep(50 * time.Millisecond)
-		q.ShutDown()
+		k, sd := q.Get()
+		gotCh <- res{k, sd}
 	}()
-	k, sd := q.Get()
-	if !sd || k != "" {
-		t.Errorf("Get after ShutDown = (%q, %v), want (\"\", true)", k, sd)
+	q.ShutDown()
+
+	select {
+	case r := <-gotCh:
+		if !r.shutdown || r.key != "" {
+			t.Errorf("Get after ShutDown = (%q, %v), want (\"\", true)", r.key, r.shutdown)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Get did not unblock after ShutDown")
 	}
 	if !q.ShuttingDown() {
 		t.Error("ShuttingDown should be true")
@@ -124,6 +136,30 @@ func TestShutDownUnblocksGet(t *testing.T) {
 	q.Add("ignored")
 	if q.Len() != 0 {
 		t.Errorf("Len = %d, want 0 after shutdown Add", q.Len())
+	}
+}
+
+func TestRingBufferZeroesAndReclaims(t *testing.T) {
+	q := New()
+	const n = 200
+	for i := range n {
+		q.Add(keyName(i))
+	}
+	for i := range n {
+		k, sd := q.Get()
+		if sd || k != keyName(i) {
+			t.Fatalf("Get[%d] = (%q, %v), want (%q, false)", i, k, sd, keyName(i))
+		}
+		q.Done(k)
+	}
+	if q.Len() != 0 {
+		t.Fatalf("Len = %d, want 0", q.Len())
+	}
+	q.mu.Lock()
+	bufLen := len(q.queue)
+	q.mu.Unlock()
+	if bufLen != 0 {
+		t.Errorf("oversized ring buffer not released on drain: len=%d", bufLen)
 	}
 }
 
@@ -235,5 +271,5 @@ func waitGroupWithTimeout(t *testing.T, wg *sync.WaitGroup, d time.Duration) {
 }
 
 func keyName(i int) string {
-	return string(rune('a'+i%26)) + string(rune('a'+i/26))
+	return fmt.Sprintf("key-%03d", i)
 }

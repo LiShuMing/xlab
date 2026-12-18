@@ -33,8 +33,13 @@ type Queue struct {
 	mu   sync.Mutex
 	cond *sync.Cond
 
-	// queue is the ordered backlog of keys ready to be handed to a worker.
+	// queue is a circular ring buffer of ordered keys ready to be handed to a
+	// worker. Popped slots are zeroed before advancing head so strings are not
+	// retained in the backing array, and the buffer is released once drained
+	// if it grew past the inline threshold.
 	queue []string
+	head  int
+	count int
 	// dirty holds every key that needs processing, whether or not it is
 	// currently with a worker. Add() dedupes through this set.
 	dirty map[string]struct{}
@@ -78,8 +83,39 @@ func (q *Queue) Add(key string) {
 		// Being worked on right now; Done() will requeue it.
 		return
 	}
-	q.queue = append(q.queue, key)
+	q.push(key)
 	q.cond.Signal()
+}
+
+func (q *Queue) push(key string) {
+	if q.count == len(q.queue) {
+		newCap := max(8, len(q.queue)*2)
+		next := make([]string, newCap)
+		if q.count > 0 {
+			n := copy(next, q.queue[q.head:])
+			copy(next[n:], q.queue[:q.head])
+		}
+		q.queue = next
+		q.head = 0
+	}
+	tail := (q.head + q.count) % len(q.queue)
+	q.queue[tail] = key
+	q.count++
+}
+
+func (q *Queue) pop() string {
+	key := q.queue[q.head]
+	// Zero the slot so the backing array does not retain popped keys for GC.
+	q.queue[q.head] = ""
+	q.head = (q.head + 1) % len(q.queue)
+	q.count--
+	if q.count == 0 {
+		q.head = 0
+		if len(q.queue) > 64 {
+			q.queue = nil
+		}
+	}
+	return key
 }
 
 // Get blocks until a key is available and checks it out. It returns
@@ -89,15 +125,14 @@ func (q *Queue) Get() (key string, shutdown bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
-	for len(q.queue) == 0 && !q.shutdown {
+	for q.count == 0 && !q.shutdown {
 		q.cond.Wait()
 	}
-	if len(q.queue) == 0 {
+	if q.count == 0 {
 		return "", true // shutting down, nothing left
 	}
 
-	key = q.queue[0]
-	q.queue = q.queue[1:]
+	key = q.pop()
 	delete(q.dirty, key)
 	q.processing[key] = struct{}{}
 	return key, false
@@ -111,7 +146,7 @@ func (q *Queue) Done(key string) {
 
 	delete(q.processing, key)
 	if _, ok := q.dirty[key]; ok {
-		q.queue = append(q.queue, key)
+		q.push(key)
 		q.cond.Signal()
 	}
 }
@@ -120,7 +155,7 @@ func (q *Queue) Done(key string) {
 func (q *Queue) Len() int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return len(q.queue)
+	return q.count
 }
 
 // ShutDown drains the queue semantics: blocked and future Get calls return

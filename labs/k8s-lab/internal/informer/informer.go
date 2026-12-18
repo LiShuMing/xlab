@@ -23,7 +23,6 @@ package informer
 
 import (
 	"context"
-	"runtime"
 	"sort"
 	"sync"
 
@@ -167,6 +166,8 @@ type Informer struct {
 	// wait for it before reconciling, so they never act on a half-populated
 	// cache — client-go's WaitForCacheSync exists for the same reason.
 	hasSynced bool
+	syncedCh  chan struct{}
+	syncOnce  sync.Once
 }
 
 // New returns an Informer that mirrors via lw and notifies handlers.
@@ -175,6 +176,7 @@ func New(lw ListWatch, handlers ...ResourceEventHandler) *Informer {
 		lw:       lw,
 		cache:    NewCache(),
 		handlers: handlers,
+		syncedCh: make(chan struct{}),
 	}
 }
 
@@ -225,6 +227,7 @@ func (in *Informer) listAndWatch(ctx context.Context) {
 	in.lastRV = rv
 	in.hasSynced = true
 	in.mu.Unlock()
+	in.syncOnce.Do(func() { close(in.syncedCh) })
 
 	// Fire OnAdd for the seeded objects so controllers that enqueue on
 	// add reconcile the world as it already exists at startup. client-go
@@ -323,22 +326,14 @@ func (in *Informer) snapshotHandlers() []ResourceEventHandler {
 // is cancelled, reporting which happened. It is the lab's version of
 // cache.WaitForCacheSync.
 func (in *Informer) WaitForSync(ctx context.Context) bool {
-	for {
-		if in.HasSynced() {
-			return true
-		}
-		if ctx.Err() != nil {
-			return false
-		}
-		select {
-		case <-ctx.Done():
-			return false
-		default:
-			// Busy-wait with a yield; the first LIST is effectively
-			// instantaneous in-process, so this resolves in microseconds.
-			// Real client-go polls on a timer for the same reason.
-			runtime.Gosched()
-		}
+	if in.HasSynced() {
+		return true
+	}
+	select {
+	case <-in.syncedCh:
+		return true
+	case <-ctx.Done():
+		return false
 	}
 }
 

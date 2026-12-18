@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"sync"
 	"time"
 
@@ -275,7 +276,10 @@ func (c *ReplicaSetController) reconcile(ctx context.Context, key string) error 
 		// the lab lets orphan Pods be cleaned by kubelet simulation end.
 		return nil
 	}
-	rs := rsObj.(*apis.ReplicaSet)
+	rs, ok := rsObj.(*apis.ReplicaSet)
+	if !ok {
+		return fmt.Errorf("controller: cached object for %s is %T, want *apis.ReplicaSet", key, rsObj)
+	}
 
 	// 2. Gate on expectations: if creates/deletes we issued have not been
 	// observed back through the informer yet, the cache is stale and any
@@ -331,15 +335,23 @@ func (c *ReplicaSetController) reconcile(ctx context.Context, key string) error 
 	// exactly this reason.
 	var ready int32
 	for _, p := range owned {
-		if p.(*apis.Pod).Status.Phase == apis.PodRunning {
+		pod, ok := p.(*apis.Pod)
+		if !ok {
+			return fmt.Errorf("controller: cached pod for %s is %T, want *apis.Pod", key, p)
+		}
+		if pod.Status.Phase == apis.PodRunning {
 			ready++
 		}
 	}
-	if rs.Status.Replicas == int32(len(owned)) && rs.Status.ReadyReplicas == ready {
+	ownedCount := clampInt32(len(owned))
+	if rs.Status.Replicas == ownedCount && rs.Status.ReadyReplicas == ready {
 		return nil // observed status already current; nothing to write
 	}
-	statusCopy := rs.DeepCopyObject().(*apis.ReplicaSet)
-	statusCopy.Status.Replicas = int32(len(owned))
+	statusCopy, ok := rs.DeepCopyObject().(*apis.ReplicaSet)
+	if !ok {
+		return fmt.Errorf("controller: deep copy of %s is not *apis.ReplicaSet", key)
+	}
+	statusCopy.Status.Replicas = ownedCount
 	statusCopy.Status.ReadyReplicas = ready
 	cur, err := c.api.Get("replicasets", ns, name)
 	if err != nil {
@@ -409,6 +421,16 @@ func splitKey(key string) (ns, name string, err error) {
 		}
 	}
 	return "", "", fmt.Errorf("controller: malformed key %q, want namespace/name", key)
+}
+
+func clampInt32(n int) int32 {
+	if n > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	if n < math.MinInt32 {
+		return math.MinInt32
+	}
+	return int32(n)
 }
 
 // parseRV converts a resourceVersion string to uint64, treating garbage as 0
