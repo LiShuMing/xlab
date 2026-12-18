@@ -1,3 +1,7 @@
+/**
+ * Offline unit and contract tests for `labs/lab-viewer` CLI, `bench-report-v1` loader, and renderers.
+ */
+
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

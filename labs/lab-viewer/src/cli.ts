@@ -1,3 +1,10 @@
+/**
+ * CLI entry point for aggregating xlab benchmark JSON reports into Markdown or HTML.
+ *
+ * Accepts one or more `--input` files/directories conforming to `bench-report-v1`
+ * or supported lab report schemas and writes static output without runtime dependencies.
+ */
+
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

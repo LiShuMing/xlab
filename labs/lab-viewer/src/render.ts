@@ -1,3 +1,9 @@
+/**
+ * Pure Markdown and self-contained HTML renderers for normalized xlab benchmark reports.
+ *
+ * All dynamic text is escaped prior to interpolation so untrusted labels cannot inject markup.
+ */
+
 import type { MetricRow, NormalizedReport } from "./loader.ts";
 
 function escapeHtml(text: string): string {

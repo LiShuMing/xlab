@@ -1,3 +1,8 @@
+/**
+ * Strictly parses and normalizes `bench-report-v1` and legacy lab JSON artifacts
+ * into a uniform `NormalizedReport` model for static rendering.
+ */
+
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 
