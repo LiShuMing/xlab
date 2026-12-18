@@ -1,12 +1,12 @@
 """Matrix, grouping, escaping, offline resources and report anchors."""
 
-from html.parser import HTMLParser
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import unittest
+from html.parser import HTMLParser
+from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAB / "tools"))

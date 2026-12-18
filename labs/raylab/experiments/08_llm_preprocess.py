@@ -3,20 +3,19 @@
 故意在一个分片落盘后、成功返回前退出 Worker，检验 Ray Data 重试。
 token ID：0=PAD，1=EOS，UTF-8 字节+2；这是教学分词器，不是 BPE。
 """
-from collections import Counter
 import hashlib
 import html
 import json
 import os
-from pathlib import Path
 import re
 import unicodedata
 import uuid
+from collections import Counter
+from pathlib import Path
 
 import numpy as np
 import ray
 import ray.data
-
 from common import RUN_DIR, run, session
 
 SHARDS = 4
@@ -43,7 +42,7 @@ def fixture():
 
 def clean_batch(batch):
     ids, texts = [], []
-    for doc_id, text in zip(batch["id"], batch["text"]):
+    for doc_id, text in zip(batch["id"], batch["text"], strict=True):
         text = re.sub(r"<[^>]*>", " ", str(text))
         text = unicodedata.normalize("NFKC", html.unescape(text))
         text = " ".join(text.split())
@@ -117,8 +116,12 @@ def pack_and_write_group(batch, output_dir, sequence_length, inject_failure):
             print("故障注入：分片 1 已落盘，返回成功之前退出 Worker", flush=True)
             os._exit(23)
     traces = {}
-    for instance, pid, call in zip(batch["tokenizer_instance"], batch["tokenizer_pid"],
-                                   batch["tokenizer_call"]):
+    for instance, pid, call in zip(
+        batch["tokenizer_instance"],
+        batch["tokenizer_pid"],
+        batch["tokenizer_call"],
+        strict=True,
+    ):
         trace = traces.setdefault(str(instance), {"pid": int(pid), "calls": []})
         trace["calls"].append(int(call))
         trace["calls"] = sorted(set(trace["calls"]))

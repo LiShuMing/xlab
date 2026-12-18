@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 
 @dataclass
@@ -60,7 +59,7 @@ def _parse_env_file(path: Path) -> dict[str, str]:
     return result
 
 
-def _resolve_env(key: str, file_values: dict[str, str]) -> Optional[str]:
+def _resolve_env(key: str, file_values: dict[str, str]) -> str | None:
     """Resolve a key: environment variable first, then .env file."""
     env_val = os.environ.get(key)
     if env_val is not None:
@@ -68,7 +67,7 @@ def _resolve_env(key: str, file_values: dict[str, str]) -> Optional[str]:
     return file_values.get(key)
 
 
-def load_config(env_file: Optional[Path] = None) -> BenchmarkConfig:
+def load_config(env_file: Path | None = None) -> BenchmarkConfig:
     """Load benchmark configuration from ~/.env.
 
     Supported keys:
@@ -127,7 +126,7 @@ def load_config(env_file: Optional[Path] = None) -> BenchmarkConfig:
     return config
 
 
-def get_model_config(config: BenchmarkConfig, model_name: Optional[str] = None) -> ModelConfig:
+def get_model_config(config: BenchmarkConfig, model_name: str | None = None) -> ModelConfig:
     """Get model config by name, falling back to default model."""
     if model_name and model_name in config.models:
         return config.models[model_name]

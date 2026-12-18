@@ -5,15 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from llm_benchmark.api.client import LLMClient
-from llm_benchmark.config import BenchmarkConfig, get_model_config
+from llm_benchmark.config import BenchmarkConfig
 from llm_benchmark.datasets.base import Dataset
 from llm_benchmark.metrics.math_metrics import math_score
-from llm_benchmark.metrics.code_metrics import compute_pass_at_k_scores
 from llm_benchmark.runner.sandbox import CodeSandbox
 
 logger = logging.getLogger(__name__)

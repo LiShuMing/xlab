@@ -22,7 +22,7 @@ import subprocess
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 EBPF_ROOT = Path(__file__).resolve().parent.parent
@@ -740,7 +740,7 @@ def save_progress(path: Path, completed: dict[str, dict[str, str]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": 1,
-        "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "updated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "completed": completed,
     }
     tmp_path = path.with_suffix(".tmp")
@@ -845,7 +845,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(f"  [{mark}] {label}: {detail}")
 
     # Check /var/tmp backing filesystem for lab-01.
-    df_proc = subprocess.run(["df", "-T", "/var/tmp"], capture_output=True, text=True, check=False)
+    df_proc = subprocess.run(
+        ["df", "-T", "/var/tmp"], capture_output=True, text=True, check=False, timeout=10
+    )
     if df_proc.returncode == 0:
         lines = df_proc.stdout.strip().splitlines()
         if len(lines) >= 2:
@@ -868,7 +870,13 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # Check libbpf via pkg-config.
     libbpf_ok = False
     if find_tool("pkg-config"):
-        pc = subprocess.run(["pkg-config", "--modversion", "libbpf"], capture_output=True, text=True, check=False)
+        pc = subprocess.run(
+            ["pkg-config", "--modversion", "libbpf"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
         if pc.returncode == 0:
             libbpf_ok = True
             print(f"  [OK  ] {'libbpf':<12} -> {pc.stdout.strip()}")
@@ -1175,7 +1183,7 @@ def cmd_mark(args: argparse.Namespace, done: bool) -> int:
     completed = load_progress(progress_file)
     if done:
         completed[lesson.id] = {
-            "completed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "completed_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "note": args.note or "",
         }
         save_progress(progress_file, completed)

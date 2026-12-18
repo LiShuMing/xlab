@@ -47,9 +47,8 @@ class LayerExtractionTests(unittest.TestCase):
             self.assertEqual(sentinel.read_text(), "outside-rootfs")
 
     def test_symlink_escape_is_rejected(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            with self.assertRaises(ValueError):
-                self.extract([("link", "symlink", "../../outside")], Path(temporary))
+        with tempfile.TemporaryDirectory() as temporary, self.assertRaises(ValueError):
+            self.extract([("link", "symlink", "../../outside")], Path(temporary))
 
     def test_absolute_guest_link_stays_inside_root(self):
         with tempfile.TemporaryDirectory() as temporary:

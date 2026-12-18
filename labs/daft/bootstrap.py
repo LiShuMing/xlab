@@ -68,9 +68,11 @@ class Registry:
         partial = destination.with_suffix(".partial")
         for attempt in range(3):
             try:
-                with self.open(f"{REGISTRY}/v2/{REPOSITORY}/blobs/{digest}") as response:
-                    with partial.open("wb") as output:
-                        shutil.copyfileobj(response, output, 1024 * 1024)
+                with (
+                    self.open(f"{REGISTRY}/v2/{REPOSITORY}/blobs/{digest}") as response,
+                    partial.open("wb") as output,
+                ):
+                    shutil.copyfileobj(response, output, 1024 * 1024)
                 if sha256(partial) != digest:
                     raise ValueError("OCI layer digest mismatch")
                 partial.replace(destination)

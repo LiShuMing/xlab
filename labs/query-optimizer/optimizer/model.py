@@ -134,10 +134,11 @@ class TraitSet:
 
     def satisfies(self, other: TraitSet) -> bool:
         """Check if this trait set satisfies the required traits."""
-        if self.convention == other.convention or other.convention == Convention.NONE:
-            if (not other.sorted or self.sorted) and self.distributed == other.distributed:
-                return True
-        return False
+        return (
+            (self.convention == other.convention or other.convention == Convention.NONE)
+            and (not other.sorted or self.sorted)
+            and self.distributed == other.distributed
+        )
 
 
 # ──────────────────────────────────────────────

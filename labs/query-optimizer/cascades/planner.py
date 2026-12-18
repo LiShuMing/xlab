@@ -68,10 +68,11 @@ class Group:
             if expr.total_cost < best_cost:
                 best_cost = expr.total_cost
                 best = expr
-            elif expr.total_cost == best_cost and best is not None:
+            elif expr.total_cost == best_cost and best is not None and (
+                not expr.is_logical and best.is_logical
+            ):
                 # Tie-breaker: prefer physical expressions
-                if not expr.is_logical and best.is_logical:
-                    best = expr
+                best = expr
         self.best_expr = best
         if best_cost < Cost.INFINITY:
             self.upper_bound = best_cost
@@ -222,10 +223,12 @@ class OptimizeGroup(Task):
         planner.trace.log(f"  Task: {self.name()}")
 
         # Check if already optimized within this bound
-        if self.group.state == GroupState.OPTIMIZED:
-            if self.upper_bound >= self.group.upper_bound:
-                planner.trace.log(f"    → Already optimized, skip (ub={self.group.upper_bound})")
-                return
+        if (
+            self.group.state == GroupState.OPTIMIZED
+            and self.upper_bound >= self.group.upper_bound
+        ):
+            planner.trace.log(f"    → Already optimized, skip (ub={self.group.upper_bound})")
+            return
 
         # Check upper bound for pruning
         if planner.enable_pruning and self.upper_bound < self.group.lower_bound:
@@ -324,7 +327,7 @@ class OptimizeExpression(Task):
             return
 
         # Optimize each child
-        for i, child_group in enumerate(self.expr.child_groups):
+        for child_group in self.expr.child_groups:
             planner._task_stack.append(OptimizeGroup(child_group, self.upper_bound))
             planner.trace.log(f"    → Push OptimizeGroup(G#{child_group.id})")
 

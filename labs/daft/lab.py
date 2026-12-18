@@ -13,7 +13,7 @@ import signal
 import subprocess
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from bootstrap import verify_ready
@@ -126,7 +126,7 @@ def run(case: str, mode: str, repeats: int) -> None:
     for record in manifest["files"]:
         if digest(LOCAL / "data" / record["name"]) != record["sha256"]:
             raise SystemExit("Input differs from its generated manifest")
-    identifier = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
+    identifier = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     directory = LOCAL / "runs" / identifier
     directory.mkdir(parents=True)
     environment = doctor(display=False)

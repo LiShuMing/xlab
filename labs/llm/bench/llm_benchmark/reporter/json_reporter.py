@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +16,7 @@ def _get_commit_hash() -> str:
             ["git", "rev-parse", "--short", "HEAD"],
             capture_output=True,
             text=True,
+            check=False,
             timeout=5,
         )
         return result.stdout.strip() if result.returncode == 0 else "unknown"
@@ -54,7 +55,7 @@ def build_result_json(
 
     Returns a dict ready for serialization with json.dump.
     """
-    timestamp = datetime.now(timezone.utc)
+    timestamp = datetime.now(UTC)
     commit_hash = _get_commit_hash()
 
     return {

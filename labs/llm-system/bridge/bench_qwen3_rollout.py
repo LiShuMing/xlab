@@ -10,17 +10,17 @@ Loads the real local Qwen3-0.6B weights from `../training/.local/models/qwen3-0.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import random
 import time
-import torch
-from transformers import AutoTokenizer
+from pathlib import Path
 
+import torch
 from infer_engine.device import empty_cache, probe_device_env, resolve_device, synchronize
 from llm_system_bridge.grpo_rollout import PagedRolloutEngine
 from reasoning_lab.generation import answer_text, encode_prompt, generate, generate_batch
 from reasoning_lab.model import load_model
 from reasoning_lab.tasks import make_task
+from transformers import AutoTokenizer
 
 LAB_ROOT = Path(__file__).resolve().parents[1]
 MODEL_DIR = LAB_ROOT / "training" / ".local" / "models" / "qwen3-0.6b"

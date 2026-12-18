@@ -1,13 +1,13 @@
 """Build a self-contained, offline HTML report from measured CSV samples (stdlib only)."""
 
 import argparse
-from collections import defaultdict
 import csv
 import html
 import json
 import math
-from pathlib import Path
 import statistics
+from collections import defaultdict
+from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
 GROUP_FIELDS = (
@@ -40,7 +40,7 @@ def summarize(samples):
         groups[tuple(sample.get(field, "") for field in GROUP_FIELDS)].append(sample)
     result = []
     for key, rows in groups.items():
-        row = dict(zip(GROUP_FIELDS, key))
+        row = dict(zip(GROUP_FIELDS, key, strict=True))
         values = [float(sample["ns_per_op"]) for sample in rows]
         row.update(
             median=statistics.median(values),

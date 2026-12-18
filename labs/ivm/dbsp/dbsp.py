@@ -1,11 +1,19 @@
 from abc import ABC, abstractmethod
-from typing import Protocol, TypeVar
-from typing import Callable, Generic, Iterator, List, Optional, cast
 from types import NotImplementedType
-from typing import Callable
-from abc import abstractmethod
-from types import NotImplementedType
-from typing import Callable, Dict, Iterable, Tuple, Iterator, List, Optional, OrderedDict, Protocol, TypeVar, cast
+from typing import (
+    Callable,
+    Dict,
+    Generic,
+    Iterable,
+    Iterator,
+    List,
+    Optional,
+    OrderedDict,
+    Protocol,
+    Tuple,
+    TypeVar,
+    cast,
+)
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -69,6 +77,7 @@ class Stream(Generic[T]):
     """
     Represents a stream of elements from an Abelian group.
     """
+    __hash__ = None  # type: ignore[assignment]
     timestamp: int
     inner: OrderedDict[int, T]
     group_op: AbelianGroupOperation[T]
@@ -449,6 +458,7 @@ class ZSet(Generic[T]):
     all are strictly positive is a bag, and one where they are either one or -1 is a diff.
     """
 
+    __hash__ = None  # type: ignore[assignment]
     inner: Dict[T, int]
 
     def __init__(self, values: Dict[T, int]) -> None:

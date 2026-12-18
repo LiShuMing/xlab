@@ -167,9 +167,8 @@ class Monitor:
             pageout_growth_bytes=record["swap_out_bytes"] - self.initial["swap_out_bytes"],
         )
         line = json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n"
-        with self._io_lock:
-            with self.path.open("a", encoding="utf-8") as file:
-                file.write(line)
+        with self._io_lock, self.path.open("a", encoding="utf-8") as file:
+            file.write(line)
         return record
 
     def _sample(self):
@@ -264,7 +263,13 @@ def git_identity(root: Path) -> dict:
     """
 
     def git(*args):
-        result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+        result = subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
+        )
         return result.stdout.strip() if result.returncode == 0 else None
 
     from .tasks import digest

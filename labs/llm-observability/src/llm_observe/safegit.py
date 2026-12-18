@@ -60,7 +60,9 @@ def check_git() -> None:
     ]
     for name in candidates:
         result = subprocess.run(
-            ["git", "-C", str(repo), "check-ignore", "-q", "--", str(prefix / name)]
+            ["git", "-C", str(repo), "check-ignore", "-q", "--", str(prefix / name)],
+            check=False,
+            timeout=15,
         )
         if result.returncode:
             raise RuntimeError(f"Runtime exclusion missing: {name}")

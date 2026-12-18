@@ -10,10 +10,10 @@ Brings all Phase 2 & Phase 3 serving mechanisms directly to real Qwen3-0.6B (+ L
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import time
-import torch
+from dataclasses import dataclass
 
+import torch
 from infer_engine.device import synchronize
 from infer_engine.paged_kv import PagedKVCache
 from infer_engine.prefix_cache import RadixPrefixCache

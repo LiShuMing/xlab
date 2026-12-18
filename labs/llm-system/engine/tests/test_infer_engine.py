@@ -14,16 +14,16 @@ from __future__ import annotations
 
 import os
 import unittest
-import torch
 
+import torch
 from infer_engine.cuda_graph import CUDAGraphDecodeRunner
 from infer_engine.device import resolve_device
 from infer_engine.model import (
+    TINY_MOE_TEST_CONFIG,
+    TINY_TEST_CONFIG,
     ConcatKVCache,
     MiniLLM,
     StaticKVCache,
-    TINY_MOE_TEST_CONFIG,
-    TINY_TEST_CONFIG,
 )
 from infer_engine.paged_attention import (
     has_paged_attention_kernel,
@@ -97,7 +97,7 @@ class InferEngineTests(unittest.TestCase):
         ]
 
     def test_m21_concat_and_static_kv_parity(self) -> None:
-        for p, ref in zip(self.prompts, self.refs):
+        for p, ref in zip(self.prompts, self.refs, strict=True):
             self.assertEqual(
                 greedy_generate_dense_kv(self.model, p, self.max_new, self.device, "concat"), ref
             )

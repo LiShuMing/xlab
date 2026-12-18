@@ -19,7 +19,6 @@ can therefore require a whole-input scan for a one-row update.
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-
 Bag = dict[tuple, int]
 _COUNTERS = (
     "delta_input_weight", "trace_rows_visited", "join_pair_visits",

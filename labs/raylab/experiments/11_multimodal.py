@@ -11,7 +11,6 @@ import wave
 import numpy as np
 import ray
 import ray.data
-
 from common import RUN_DIR, run, session
 
 IMAGE_SIDE = 24          # 24x24 RGB，够大能看出字节占比，够小不撑爆对象存储。
@@ -72,7 +71,6 @@ def decode_png(batch):
         widths.append(width)
         heights.append(height)
         means.append(int(pixels.mean()))
-    n = len(widths)
     return {
         "doc_id": batch["doc_id"],
         "image_w": np.asarray(widths, dtype=np.int64),

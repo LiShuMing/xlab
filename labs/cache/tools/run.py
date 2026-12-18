@@ -2,17 +2,17 @@
 
 import argparse
 import csv
-from datetime import datetime, timedelta, timezone
 import hashlib
 import itertools
 import json
 import os
-from pathlib import Path
 import platform
 import random
 import shutil
 import subprocess
 import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from report import generate
 
@@ -26,7 +26,9 @@ def sha256(path: Path) -> str:
 
 
 def text(command: list[str], cwd: Path) -> str | None:
-    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=20)
+    result = subprocess.run(
+        command, cwd=cwd, capture_output=True, text=True, check=False, timeout=20
+    )
     return result.stdout.strip() if result.returncode == 0 else None
 
 
@@ -264,7 +266,7 @@ def main() -> None:
                 ).items():
                     command.extend(["--" + key.replace("_", "-"), str(value)])
                 result = subprocess.run(
-                    command, capture_output=True, text=True, timeout=90, cwd=LAB
+                    command, capture_output=True, text=True, check=False, timeout=90, cwd=LAB
                 )
                 if result.returncode:
                     raise RuntimeError(f"job {index} failed: {result.stderr.strip()}")

@@ -10,7 +10,7 @@ from __future__ import annotations
 import gzip
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -50,7 +50,7 @@ class OtlpLoopbackSink:
     def endpoint(self) -> str:
         return f"http://{self.host}:{self.port}/v1/traces"
 
-    def start(self) -> "OtlpLoopbackSink":
+    def start(self) -> OtlpLoopbackSink:
         if self._server is not None:
             return self
         sink = self
@@ -67,7 +67,7 @@ class OtlpLoopbackSink:
                     except OSError:
                         decoded = raw
                 batch = CapturedOtlpBatch(
-                    received_at_utc=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    received_at_utc=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
                     path=self.path,
                     content_type=(self.headers.get("Content-Type") or "").strip(),
                     content_encoding=encoding or "identity",
@@ -101,7 +101,7 @@ class OtlpLoopbackSink:
             self._thread.join(timeout=2.0)
             self._thread = None
 
-    def __enter__(self) -> "OtlpLoopbackSink":
+    def __enter__(self) -> OtlpLoopbackSink:
         return self.start()
 
     def __exit__(self, *_: Any) -> None:

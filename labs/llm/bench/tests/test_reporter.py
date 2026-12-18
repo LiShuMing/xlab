@@ -6,14 +6,12 @@ import json
 import tempfile
 from pathlib import Path
 
-import pytest
-
+from llm_benchmark.reporter.html_reporter import save_html_report
 from llm_benchmark.reporter.json_reporter import (
     build_result_json,
     diff_results,
     save_results,
 )
-from llm_benchmark.reporter.html_reporter import generate_html_report, save_html_report
 
 
 class TestBuildResultJSON:

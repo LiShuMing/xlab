@@ -75,6 +75,12 @@ class Storage(ABC):
 
         pass
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args) -> None:
+        self.close()
+
 
 class JSONStorage(Storage):
     """
@@ -112,8 +118,8 @@ class JSONStorage(Storage):
         if any([character in self._mode for character in ('+', 'w', 'a')]):  # any of the writing modes
             touch(path, create_dirs=create_dirs)
 
-        # Open the file for reading/writing
-        self._handle = open(path, mode=self._mode, encoding=encoding)
+        # Open the file for reading/writing (lifetime managed by close() / __exit__())
+        self._handle = open(path, mode=self._mode, encoding=encoding)  # noqa: SIM115
 
     def close(self) -> None:
         self._handle.close()
@@ -145,8 +151,10 @@ class JSONStorage(Storage):
         # Write the serialized data to the file
         try:
             self._handle.write(serialized)
-        except io.UnsupportedOperation:
-            raise IOError('Cannot write to the database. Access mode is "{0}"'.format(self._mode))
+        except io.UnsupportedOperation as exc:
+            raise OSError(
+                f'Cannot write to the database. Access mode is "{self._mode}"'
+            ) from exc
 
         # Ensure the file has been written
         self._handle.flush()

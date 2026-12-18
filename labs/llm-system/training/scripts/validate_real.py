@@ -34,6 +34,7 @@ def main() -> None:
                 cwd=root,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                check=False,
             )
         if result.returncode:
             raise RuntimeError(f"{label} failed; inspect {output / (label + '.log')}")

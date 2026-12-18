@@ -1,9 +1,12 @@
 """Optgen DSL scanner for CockroachDB."""
 
+import logging
 import re
 from pathlib import Path
 
 from .base import BaseScanner, ScanResult
+
+logger = logging.getLogger(__name__)
 
 
 class OptgenScanner(BaseScanner):
@@ -60,8 +63,13 @@ class OptgenScanner(BaseScanner):
             if go_file and go_file.exists():
                 try:
                     go_snippet = self._extract_go_function(go_file, rule_name)
-                except Exception:
-                    pass
+                except (OSError, ValueError) as exc:
+                    logger.warning(
+                        "Failed to extract generated Go function %s from %s: %s",
+                        rule_name,
+                        go_file,
+                        exc,
+                    )
 
             snippet_parts = []
             if comment:

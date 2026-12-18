@@ -4,7 +4,6 @@ Tests for PyTorch tutorials.
 
 import torch
 import torch.nn as nn
-import pytest
 
 
 def test_tensor_creation():
@@ -119,20 +118,21 @@ def test_training_loop():
     assert final_loss < initial_loss
 
 
-def test_model_save_load():
+def test_model_save_load(tmp_path):
     """Test saving and loading model state."""
     model = nn.Linear(10, 5)
-    
+    model_path = tmp_path / "test_model.pth"
+
     # Get initial state
     initial_weight = model.weight.clone()
-    
+
     # Save
-    torch.save(model.state_dict(), '/tmp/test_model.pth')
-    
+    torch.save(model.state_dict(), model_path)
+
     # Modify
     model.weight.data += 1.0
     assert not torch.equal(model.weight, initial_weight)
-    
+
     # Load
-    model.load_state_dict(torch.load('/tmp/test_model.pth', weights_only=True))
+    model.load_state_dict(torch.load(model_path, weights_only=True))
     assert torch.equal(model.weight, initial_weight)

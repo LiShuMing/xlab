@@ -20,7 +20,7 @@ def test_evidence_requires_file_path():
 
     try:
         Evidence(description="missing path")
-        assert False, "Should have raised ValidationError"
+        raise AssertionError("Should have raised ValidationError")
     except ValidationError as e:
         assert "file_path" in str(e)
 

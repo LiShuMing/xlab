@@ -1,13 +1,13 @@
 """Check experiment inputs and reporting contracts without external test packages."""
 
-from html.parser import HTMLParser
 import json
 import shutil
 import subprocess
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from html.parser import HTMLParser
+from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAB / "tools"))

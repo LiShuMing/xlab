@@ -1,9 +1,9 @@
 """Keep state size in comparison identities and retain offline report contracts."""
 
 import json
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAB / "tools"))

@@ -10,7 +10,6 @@ import uuid
 
 import numpy as np
 import ray
-
 from common import RUN_DIR, run, session
 
 K = 4
@@ -102,7 +101,7 @@ def experiment():
             updated[occupied] = sums[occupied] / counts[occupied, None]
             shift = float(np.linalg.norm(updated - centers))
             inertia = float(sum(p["inertia"][0] for p in partials))
-            for original, partial in zip(identities, partials):
+            for original, partial in zip(identities, partials, strict=True):
                 current = partial["identity"]
                 assert current["pid"] == original["pid"]
                 assert current["instance"] == original["instance"]

@@ -4,9 +4,9 @@ Comprehensive unit tests for the left_anti_semi_join function.
 Tests cover normal cases, edge cases, and boundary conditions.
 """
 
-import unittest
-import sys
 import os
+import sys
+import unittest
 
 # Add the parent directory to the path to import ivm module
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

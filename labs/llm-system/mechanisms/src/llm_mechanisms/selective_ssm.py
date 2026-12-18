@@ -15,10 +15,10 @@ from __future__ import annotations
 import math
 import time
 from typing import Any
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
 from infer_engine.device import synchronize
 
 

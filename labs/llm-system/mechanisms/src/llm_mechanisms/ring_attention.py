@@ -10,8 +10,9 @@ while updating each rank's local Online Softmax accumulator (O_i, m_i, l_i):
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
+
 import torch
 
 

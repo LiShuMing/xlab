@@ -44,10 +44,7 @@ HERO_OBJECTS = [
 
 def parse_args() -> argparse.Namespace:
     argv = sys.argv
-    if "--" in argv:
-        argv = argv[argv.index("--") + 1 :]
-    else:
-        argv = []
+    argv = argv[argv.index("--") + 1 :] if "--" in argv else []
 
     default_out = LAB_ROOT / ".local" / "01-gyroscope"
     parser = argparse.ArgumentParser(description="Render Blender 3D gyroscope demo.")

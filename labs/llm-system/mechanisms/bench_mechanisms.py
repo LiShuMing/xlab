@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+
 import torch
 import torch.nn.functional as F
-
 from infer_engine.device import probe_device_env, resolve_device
 from llm_mechanisms.flash_attention import benchmark_flash_attention
 from llm_mechanisms.ring_attention import ring_attention_simulate

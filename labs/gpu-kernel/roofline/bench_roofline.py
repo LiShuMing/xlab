@@ -11,11 +11,12 @@ Measures:
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass
+import functools
 import html
 import math
-from pathlib import Path
 import sys
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 import torch
 
@@ -65,7 +66,7 @@ def measure_bandwidth() -> list[BandwidthPoint]:
         copy_bytes = 2 * num_elems * 4
         flush_mb = 64 if size_mb >= 64 else 0
         copy_stats = benchmark_cuda_fn(
-            lambda: z.copy_(x), warmup=10, iters=40, l2_flush_mb=flush_mb
+            functools.partial(z.copy_, x), warmup=10, iters=40, l2_flush_mb=flush_mb
         )
         copy_bw = copy_bytes / (copy_stats.median_ms * 1e-3) / 1e9
         results.append(
@@ -80,7 +81,7 @@ def measure_bandwidth() -> list[BandwidthPoint]:
 
         triad_bytes = 3 * num_elems * 4
         triad_stats = benchmark_cuda_fn(
-            lambda: torch.add(x, y, alpha=alpha, out=z),
+            functools.partial(torch.add, x, y, alpha=alpha, out=z),
             warmup=10,
             iters=40,
             l2_flush_mb=flush_mb,
@@ -122,7 +123,7 @@ def measure_gemm_sweep(peak_bw_gb_s: float) -> list[GemmPoint]:
                 a = torch.randn((m, k), dtype=dtype, device="cuda")
                 out = torch.empty((m, n), dtype=dtype, device="cuda")
                 stats = benchmark_cuda_fn(
-                    lambda: torch.mm(a, b, out=out),
+                    functools.partial(torch.mm, a, b, out=out),
                     warmup=10,
                     iters=40,
                     l2_flush_mb=64,

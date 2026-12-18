@@ -6,6 +6,7 @@ This module is imported inside Blender's bundled Python runtime (`bpy`).
 from __future__ import annotations
 
 import json
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -55,10 +56,8 @@ def configure_agx_color_management(
 ) -> None:
     """Configure AgX filmic view transform with safe fallback for look names."""
     scene.view_settings.view_transform = "AgX"
-    try:
+    with suppress(TypeError):
         scene.view_settings.look = look
-    except TypeError:
-        pass
     scene.view_settings.exposure = exposure
 
 
@@ -84,10 +83,8 @@ def configure_cycles_gpu(
         except TypeError:
             continue
         if backend == "METAL" and hasattr(prefs, "kernel_optimization_level"):
-            try:
+            with suppress(TypeError):
                 prefs.kernel_optimization_level = kernel_opt
-            except TypeError:
-                pass
         prefs.refresh_devices()
         matched = [d for d in prefs.devices if d.type == backend]
         if matched:

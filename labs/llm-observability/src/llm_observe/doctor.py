@@ -82,7 +82,9 @@ def doctor(python: str | None = None) -> None:
                     binary,
                 ],
             }.items():
-                result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+                result = subprocess.run(
+                    command, capture_output=True, text=True, check=False, timeout=30
+                )
                 checks[check] = {
                     "returncode": result.returncode,
                     "stdout": result.stdout,

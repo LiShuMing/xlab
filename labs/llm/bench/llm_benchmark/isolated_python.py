@@ -102,6 +102,7 @@ class IsolatedPython:
                         stdin=subprocess.DEVNULL,
                         stdout=stdout,
                         stderr=stderr,
+                        check=False,
                         timeout=self.timeout,
                         close_fds=True,
                     )

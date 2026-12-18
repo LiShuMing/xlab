@@ -144,7 +144,7 @@ def evaluate_cases(base_url: str, cases: list[dict], escalate_threshold: float) 
     http_ms = (time.perf_counter() - t0) * 1000.0
 
     decisions = []
-    for case, state_out in zip(cases, raw["states"]):
+    for case, state_out in zip(cases, raw["states"], strict=True):
         answers = state_out["answers"]
         entry: dict = {"id": case["id"], "title": case.get("title", case["id"])}
         if "escalate_gate" in answers:

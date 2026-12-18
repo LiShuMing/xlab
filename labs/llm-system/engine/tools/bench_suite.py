@@ -23,24 +23,23 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
-from pathlib import Path
 import random
 import statistics
 import time
+from pathlib import Path
 from typing import Any
 
 import torch
-
 from infer_engine.cuda_graph import CUDAGraphDecodeRunner
 from infer_engine.device import empty_cache, probe_device_env, resolve_device, synchronize
 from infer_engine.model import (
-    ConcatKVCache,
-    MiniLLM,
-    PagedSequenceBatchItem,
     QWEN_0_6B_CONFIG,
     QWEN_4B_CONFIG,
     QWEN_MOE_BENCH_CONFIG,
     QWEN_SHALLOW_DRAFT_CONFIG,
+    ConcatKVCache,
+    MiniLLM,
+    PagedSequenceBatchItem,
     StaticKVCache,
 )
 from infer_engine.paged_attention import (
@@ -66,7 +65,7 @@ def percentile(vals: list[float], p: float) -> float:
 
 def _parity_info(ref_ids: list[int], generated: list[int]) -> dict[str, bool | int | None]:
     first_mismatch = next(
-        (i for i, (a, b) in enumerate(zip(ref_ids, generated), 1) if a != b),
+        (i for i, (a, b) in enumerate(zip(ref_ids, generated, strict=False), 1) if a != b),
         None,
     )
     if first_mismatch is None and len(ref_ids) != len(generated):
@@ -1056,7 +1055,7 @@ def main() -> None:
     m35c = bench_m35_sparse_moe_bandwidth(device)
     print(json.dumps(m35c, indent=2))
 
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%SZ")
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%SZ")
     run_dir = LAB_ROOT / ".local" / "runs" / f"{stamp}-infer-engine"
     run_dir.mkdir(parents=True, exist_ok=True)
     out_path = run_dir / "infer_engine.json"

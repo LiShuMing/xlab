@@ -48,10 +48,7 @@ HERO_OBJECTS_OVERVIEW = ["Sun_Core", "Earth", "Moon", "Earth_Orbit_Track"]
 
 def parse_args() -> argparse.Namespace:
     argv = sys.argv
-    if "--" in argv:
-        argv = argv[argv.index("--") + 1 :]
-    else:
-        argv = []
+    argv = argv[argv.index("--") + 1 :] if "--" in argv else []
 
     default_out = LAB_ROOT / ".local" / "02-sun-earth-moon"
     parser = argparse.ArgumentParser(description="Build & render Sun-Earth-Moon 3D demo.")

@@ -26,9 +26,11 @@ def test_configure_is_idempotent_and_detach_removes_file_handler(tmp_path, monke
 
 
 def test_monitor_event_is_an_instant_marker_inside_its_phase(tmp_path):
-    with Monitor(tmp_path / "system.jsonl", "cpu", interval=0.01) as monitor:
-        with monitor.phase("work", {}, step=3):
-            monitor.event("stop", reason="paging_slowdown")
+    with (
+        Monitor(tmp_path / "system.jsonl", "cpu", interval=0.01) as monitor,
+        monitor.phase("work", {}, step=3),
+    ):
+        monitor.event("stop", reason="paging_slowdown")
     events = json.loads((tmp_path / "trace.json").read_text())["traceEvents"]
     spans = [event for event in events if event["ph"] == "X"]
     markers = [event for event in events if event["ph"] == "i"]
@@ -99,20 +101,22 @@ def test_run_keeps_stdout_strictly_json(tmp_path, capsys):
 def test_monitor_concurrent_snapshots_and_events(tmp_path):
     import threading
 
-    with Monitor(tmp_path / "system.jsonl", "cpu", interval=0.005) as monitor:
-        with monitor.phase("outer", {}, step=1):
-            workers = [
-                threading.Thread(
-                    target=lambda i=idx: (monitor.event("tick", idx=i), monitor.snapshot())
-                )
-                for idx in range(8)
-            ]
-            for worker in workers:
-                worker.start()
-            with monitor.phase("inner", {}, step=1):
-                monitor.snapshot()
-            for worker in workers:
-                worker.join()
+    with (
+        Monitor(tmp_path / "system.jsonl", "cpu", interval=0.005) as monitor,
+        monitor.phase("outer", {}, step=1),
+    ):
+        workers = [
+            threading.Thread(
+                target=lambda i=idx: (monitor.event("tick", idx=i), monitor.snapshot())
+            )
+            for idx in range(8)
+        ]
+        for worker in workers:
+            worker.start()
+        with monitor.phase("inner", {}, step=1):
+            monitor.snapshot()
+        for worker in workers:
+            worker.join()
     rows = [
         json.loads(line)
         for line in (tmp_path / "system.jsonl").read_text().splitlines()

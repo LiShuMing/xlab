@@ -55,9 +55,10 @@ def test_training_cannot_select_on_test_or_ood():
 
 
 def test_monitor_trace_and_report_escapes_model_output(tmp_path):
-    with Monitor(tmp_path / "system.jsonl", "cpu", interval=0.01) as monitor:
-        with monitor.phase("test", {}):
-            pass
+    with Monitor(tmp_path / "system.jsonl", "cpu", interval=0.01) as monitor, monitor.phase(
+        "test", {}
+    ):
+        pass
     trace = json.loads((tmp_path / "trace.json").read_text())
     assert len(trace["traceEvents"]) == 1
     assert trace["traceEvents"][0]["dur"] >= 0

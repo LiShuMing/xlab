@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 import unittest
-import torch
 
+import torch
 from infer_engine.device import resolve_device
 from llm_system_bridge.grpo_rollout import PagedRolloutEngine
 from reasoning_lab.generation import generate, generate_batch, response_log_probs
@@ -75,7 +75,7 @@ class BridgeTests(unittest.TestCase):
         )
         self.assertEqual(len(got_batch), 4)
         self.assertGreater(metrics.cow_copies, 0)  # Prompt len 17 leaves shared partial tail block -> true COW!
-        for ref_s, got_s in zip(ref_batch, got_batch):
+        for ref_s, got_s in zip(ref_batch, got_batch, strict=True):
             self.assertEqual(got_s.token_ids, ref_s.token_ids)
             self.assertLess(
                 (got_s.log_probs.cpu() - ref_s.log_probs.cpu()).abs().max().item(),
@@ -156,9 +156,9 @@ class BridgeTests(unittest.TestCase):
     def test_grpo_train_loop_with_paged_rollout_backend(self) -> None:
         """End-to-end 2-step GRPO training via `rollout_backend='paged'` + mismatch telemetry."""
         import json
-        from pathlib import Path
         import tempfile
         import time
+        from pathlib import Path
 
         from reasoning_lab.config import Config
         from reasoning_lab.experiments import ByteTokenizer, tiny_model

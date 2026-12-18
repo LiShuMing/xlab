@@ -5,9 +5,8 @@ import time
 import numpy as np
 import ray
 import ray.data
-from ray.data._internal.util import explain_plan
-
 from common import RUN_DIR, run, session
+from ray.data._internal.util import explain_plan
 
 # 两种 stats 行格式：
 #   Operator 1 ReadRange: 8 tasks executed, 8 blocks produced in 0.94s

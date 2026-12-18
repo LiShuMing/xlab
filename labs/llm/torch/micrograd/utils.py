@@ -8,6 +8,7 @@ built during forward passes.
 from typing import Set, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from graphviz import Digraph
     from micrograd.engine import Value
 
 
@@ -60,10 +61,10 @@ def draw_dot(root: "Value", format: str = 'svg', rankdir: str = 'LR') -> "Digrap
     """
     try:
         from graphviz import Digraph
-    except ImportError:
+    except ImportError as exc:
         raise ImportError(
             "graphviz package required. Install with: pip install graphviz"
-        )
+        ) from exc
 
     dot = Digraph(format=format, graph_attr={'rankdir': rankdir})
     nodes, edges = trace(root)

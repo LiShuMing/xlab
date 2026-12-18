@@ -2,18 +2,18 @@
 
 import argparse
 import csv
-from datetime import datetime, timezone, timedelta
 import hashlib
 import io
 import itertools
 import json
 import os
-from pathlib import Path
 import platform
 import random
 import shutil
 import subprocess
 import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from report import generate
 
@@ -26,7 +26,9 @@ def sha256(path):
 
 
 def text_command(command, cwd=None):
-    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=20)
+    result = subprocess.run(
+        command, cwd=cwd, capture_output=True, text=True, check=False, timeout=20
+    )
     return result.stdout.strip() if result.returncode == 0 else None
 
 
@@ -327,7 +329,7 @@ def main():
                     ["--repeat", str(config["repeats"]), "--batch-ms", str(config["batch_ms"])]
                 )
                 result = subprocess.run(
-                    command, cwd=LAB, capture_output=True, text=True, timeout=60
+                    command, cwd=LAB, capture_output=True, text=True, check=False, timeout=60
                 )
                 if result.returncode:
                     manifest["failed_jobs"] += 1

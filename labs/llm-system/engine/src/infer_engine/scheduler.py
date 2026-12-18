@@ -12,9 +12,10 @@ Models a vLLM-style iteration-level serving loop upgraded for Reasoning & RLVR w
 
 from __future__ import annotations
 
+import time
 from collections import deque
 from dataclasses import dataclass, field
-import time
+
 import torch
 import torch.nn.functional as F
 
@@ -602,7 +603,9 @@ class ContinuousBatchingEngine:
         # fork shared-prefill group children, and release finished/aborted requests.
         still_running: list[SequenceRequest] = []
         scheduled_ids = {req.seq_id for req, _, _ in scheduled}
-        for idx, ((req, new_tokens, _), next_tok) in enumerate(zip(scheduled, next_tokens)):
+        for idx, ((req, new_tokens, _), next_tok) in enumerate(
+            zip(scheduled, next_tokens, strict=True)
+        ):
             req.num_computed_tokens += len(new_tokens)
 
             # M3.4: Insert completed prompt blocks into RadixPrefixCache immediately on prefill done

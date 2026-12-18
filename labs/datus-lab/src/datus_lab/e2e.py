@@ -11,7 +11,7 @@ import json
 import sqlite3
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -137,6 +137,7 @@ def check_db_connectivity(datus_repo: Path, config_path: Path, workspace_dir: Pa
             env=env,
             capture_output=True,
             text=True,
+            check=False,
             timeout=60,
         )
         results[ds] = {
@@ -173,6 +174,7 @@ def check_kb_fts_bootstrap(
         env=env,
         capture_output=True,
         text=True,
+        check=False,
         timeout=180,
     )
     build_s = round(time.monotonic() - t0, 2)
@@ -195,6 +197,7 @@ def check_kb_fts_bootstrap(
         env=env,
         capture_output=True,
         text=True,
+        check=False,
         timeout=60,
     )
     check_s = round(time.monotonic() - t1, 2)
@@ -341,6 +344,7 @@ def _run_traced_print_query(
             env=env,
             capture_output=True,
             text=True,
+            check=False,
             timeout=timeout_s,
         )
         elapsed_s = round(time.monotonic() - t0, 2)
@@ -598,7 +602,7 @@ def run_e2e_suite(
             cases["live_visual_report"] = check_live_visual_report(datus_repo, resolved_local, env)
 
     payload: dict[str, Any] = {
-        "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "datus_commit": _git_head(datus_repo),
         "include_live_llm": include_live_llm,
         "include_visual_report": include_visual_report,

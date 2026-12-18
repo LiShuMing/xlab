@@ -1,9 +1,9 @@
 """Check bootstrap boundaries without downloading or installing toolchains."""
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -15,7 +15,7 @@ class FunctionalLearningTests(unittest.TestCase):
             result = subprocess.run(
                 ['bash', str(ROOT / 'tools/setup-learning.sh'), 'unknown'],
                 env={**os.environ, 'XLAB_LEARNING_HOME': str(install_root)},
-                capture_output=True, text=True, timeout=5,
+                capture_output=True, text=True, check=False, timeout=5,
             )
             self.assertEqual(result.returncode, 2)
             self.assertIn('Usage:', result.stderr)
@@ -28,7 +28,7 @@ class FunctionalLearningTests(unittest.TestCase):
                  'learning-env', str(ROOT / 'tools/learning-env.sh')],
                 env={**os.environ, 'XLAB_LEARNING_HOME': temp,
                      'OPAMROOT': '/existing/opam', 'OPAMSWITCH': 'existing-switch'},
-                capture_output=True, text=True, timeout=5,
+                capture_output=True, text=True, check=False, timeout=5,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             root, switch, elan, path = result.stdout.splitlines()
@@ -50,7 +50,7 @@ class FunctionalLearningTests(unittest.TestCase):
                          'learning-env', str(ROOT / 'tools/learning-env.sh')],
                         env={**os.environ, 'XLAB_LEARNING_HOME': temp, 'LEAN_CC': explicit,
                              'CC': '/existing/cc', 'CXX': '/existing/cxx'},
-                        capture_output=True, text=True, timeout=5,
+                        capture_output=True, text=True, check=False, timeout=5,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(result.stdout.splitlines(), [expected, '/existing/cc', '/existing/cxx'])

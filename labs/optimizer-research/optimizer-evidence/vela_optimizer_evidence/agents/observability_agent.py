@@ -1,6 +1,7 @@
 """Observability Agent for extracting observability/explainability information from optimizer source code."""
 
 import json
+import logging
 import re
 from os import makedirs
 from os.path import exists, join
@@ -15,6 +16,8 @@ from vela_optimizer_evidence.schemas.observability import (
     Observability,
     RuleFireVisibility,
 )
+
+logger = logging.getLogger(__name__)
 
 # Prompts for observability analysis
 EXPLAIN_INTERFACE_PROMPT = """Analyze this code to identify EXPLAIN/EXPLAIN ANALYZE interface implementations.
@@ -368,8 +371,12 @@ class ObservabilityAgent(BaseAgent):
                             "The words memo and dump co-occur; dump support is unverified"
                         )
 
-            except Exception:
-                # Skip files that fail analysis
+            except Exception as exc:
+                logger.warning(
+                    "Skipping observability analysis for %s: %s",
+                    code_file.path,
+                    exc,
+                )
                 continue
 
         # Deduplicate lists

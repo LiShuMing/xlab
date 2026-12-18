@@ -14,12 +14,12 @@ callables (`run_load`) for deterministic testing and local engine evaluation.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import asdict, dataclass
 import json
 import random
-import statistics
 import time
-from typing import Any, Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict, dataclass
+from typing import Any
 
 import httpx
 

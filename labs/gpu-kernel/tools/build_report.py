@@ -16,8 +16,8 @@ import argparse
 import datetime as dt
 import html
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 from typing import Any
 
 LAB_ROOT = Path(__file__).resolve().parent.parent
@@ -101,7 +101,7 @@ def build_html(
     vram_gib = html.escape(str(env.get("total_memory_gib", "?")))
     torch_ver = html.escape(str(env.get("torch_version", "?")))
     cuda_ver = html.escape(str(env.get("cuda_version", "?")))
-    built_utc = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    built_utc = dt.datetime.now(dt.UTC).strftime("%Y-%m-%d %H:%M UTC")
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -1056,7 +1056,7 @@ def main() -> None:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(html_doc, encoding="utf-8")
 
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%SZ")
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%SZ")
     archive_dir = runs_dir / f"{stamp}-report"
     archive_dir.mkdir(parents=True, exist_ok=True)
     archive_path = archive_dir / "report.html"
