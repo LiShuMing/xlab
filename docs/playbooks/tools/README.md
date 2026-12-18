@@ -9,6 +9,7 @@
 | [perf.md](perf.md) | 性能分析方法 | 1 |
 | [review.md](review.md) | 代码评审方法 | 1 |
 | [local-dev-tools.md](local-dev-tools.md) | 本地优先工程效率与深度学习工具箱（源码构建与试用路线） | 1 |
+| [agent-toolchains.md](agent-toolchains.md) | 仓库多语言技术栈、构建命令、编码细节与测试策略参考（由根 `AGENTS.md` 抽离） | 1 |
 | [zoekt-local-code-search.md](zoekt-local-code-search.md) | Zoekt 本地低资源部署、`zk` CLI 与多 Agent（codex/agy/claude）协同指南 | 1 |
 | [qmd-setup-and-agent-integration.md](qmd-setup-and-agent-integration.md) | QMD 本地部署、低资源调优与多 Agent（codex/agy/claude）协同指南 | 1 |
 | [difftastic-structural-diff-and-agent-integration.md](difftastic-structural-diff-and-agent-integration.md) | Difftastic 原理剖析、本机安装、`difft-json` 与多 Agent（agy/codex/claude）协同指南 | 1 |

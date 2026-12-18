@@ -1,0 +1,80 @@
+SHELL := /bin/bash
+
+LEROBOT_DIR ?= $(HOME)/xwork/lerobot
+OPENVLA_DIR ?= $(HOME)/xwork/openvla
+LEROBOT_PY  ?= $(LEROBOT_DIR)/.venv/bin/python
+MUJOCO_GL   ?= $(shell uname -s | grep -q Darwin && echo glfw || echo egl)
+LOCAL_DIR   := .local
+
+ENV         ?= all
+STEPS       ?= 30
+POLICY      ?=
+TASK        ?=
+EPISODES    ?= 5
+
+.PHONY: help check-env clone pull sync-lerobot smoke-sim bench-latency openvla-anatomy blackbox-demo eval-policy serve-env clean
+
+help:
+	@echo "vla-lab targets (LEROBOT_DIR=$(LEROBOT_DIR), OPENVLA_DIR=$(OPENVLA_DIR)):"
+	@echo "  make check-env                            # 体检 Python/uv/GPU/MuJoCo 与两仓状态"
+	@echo "  make clone                                # 浅克隆 lerobot 与 openvla 主干（跳过已有目录）"
+	@echo "  make pull                                 # 拉取 lerobot 与 openvla 最新主干提交"
+	@echo "  make sync-lerobot                         # 在 LEROBOT_DIR 下用 uv sync 构建仿真+VLA 隔离环境"
+	@echo "  make smoke-sim [ENV=all|aloha|pusht|metaworld] [STEPS=30]"
+	@echo "                                            # 运行 LeRobot 仿真闭环冒烟并导出实测录像 (-> .local/)"
+	@echo "  make bench-latency [ENV=aloha]            # 延迟注入与 Action Chunking 抖动微实验 (-> .local/)"
+	@echo "  make openvla-anatomy                      # OpenVLA 256-bin 动作离散化误差实测 + 两代 VLA 源码对照"
+	@echo "  make blackbox-demo                        # MuJoCo 六维接触力仿真 -> Parquet+MP4 黑匣子录制与异常切片检索"
+	@echo "  make eval-policy POLICY=<repo_or_dir> ENV=<aloha|pusht|metaworld|libero> [TASK=...] [EPISODES=5]"
+	@echo "                                            # 调用 lerobot-eval 评测指定策略权重"
+	@echo "  make serve-env CONFIG=<yaml> [TASK=...]   # 启动 LeRobot Zenoh 远程仿真环境服务端"
+	@echo "  make clean                                # 清理本 lab .local/ 生成报告与视频"
+
+check-env:
+	LEROBOT_DIR="$(LEROBOT_DIR)" OPENVLA_DIR="$(OPENVLA_DIR)" bash scripts/setup.sh --check
+
+clone:
+	LEROBOT_DIR="$(LEROBOT_DIR)" OPENVLA_DIR="$(OPENVLA_DIR)" bash scripts/setup.sh --clone
+
+pull:
+	LEROBOT_DIR="$(LEROBOT_DIR)" OPENVLA_DIR="$(OPENVLA_DIR)" bash scripts/setup.sh --pull
+
+sync-lerobot:
+	LEROBOT_DIR="$(LEROBOT_DIR)" OPENVLA_DIR="$(OPENVLA_DIR)" bash scripts/setup.sh --sync-lerobot
+
+smoke-sim:
+	@test -x "$(LEROBOT_PY)" || (echo "ERROR: missing $(LEROBOT_PY); run 'make sync-lerobot' first"; exit 1)
+	@mkdir -p "$(LOCAL_DIR)"
+	MUJOCO_GL="$(MUJOCO_GL)" "$(LEROBOT_PY)" scripts/lerobot_sim_smoke.py \
+	  --env "$(ENV)" --steps "$(STEPS)" --out-dir "$(LOCAL_DIR)/smoke"
+
+bench-latency:
+	@test -x "$(LEROBOT_PY)" || (echo "ERROR: missing $(LEROBOT_PY); run 'make sync-lerobot' first"; exit 1)
+	@mkdir -p "$(LOCAL_DIR)"
+	MUJOCO_GL="$(MUJOCO_GL)" "$(LEROBOT_PY)" scripts/lerobot_latency_exp.py \
+	  --env "$(if $(filter all,$(ENV)),aloha,$(ENV))" --out "$(LOCAL_DIR)/latency-report.md"
+
+openvla-anatomy:
+	@test -x "$(LEROBOT_PY)" || (echo "ERROR: missing $(LEROBOT_PY); run 'make sync-lerobot' first"; exit 1)
+	@mkdir -p "$(LOCAL_DIR)"
+	"$(LEROBOT_PY)" scripts/openvla_anatomy.py \
+	  --openvla-dir "$(OPENVLA_DIR)" --lerobot-dir "$(LEROBOT_DIR)" --out "$(LOCAL_DIR)/vla-compare.md"
+
+blackbox-demo:
+	@test -x "$(LEROBOT_PY)" || (echo "ERROR: missing $(LEROBOT_PY); run 'make sync-lerobot' first"; exit 1)
+	@mkdir -p "$(LOCAL_DIR)"
+	MUJOCO_GL="$(MUJOCO_GL)" "$(LEROBOT_PY)" scripts/mujoco_force_blackbox.py \
+	  --out-dir "$(LOCAL_DIR)/blackbox"
+
+eval-policy:
+	@test -n "$(POLICY)" || (echo "Usage: make eval-policy POLICY=<hf_id_or_path> ENV=<aloha|pusht|metaworld|libero> [TASK=...] [EPISODES=5]"; exit 1)
+	LEROBOT_DIR="$(LEROBOT_DIR)" MUJOCO_GL="$(MUJOCO_GL)" \
+	  bash scripts/lerobot_server_ctl.sh eval "$(POLICY)" "$(if $(filter all,$(ENV)),aloha,$(ENV))" "$(TASK)" "$(EPISODES)" "$(LOCAL_DIR)/eval"
+
+serve-env:
+	@test -n "$(CONFIG)" || (echo "Usage: make serve-env CONFIG=docker/sim/configs/libero.yaml [TASK=libero_spatial]"; exit 1)
+	LEROBOT_DIR="$(LEROBOT_DIR)" MUJOCO_GL="$(MUJOCO_GL)" \
+	  bash scripts/lerobot_server_ctl.sh serve "$(CONFIG)" "$(TASK)"
+
+clean:
+	rm -rf "$(LOCAL_DIR)"

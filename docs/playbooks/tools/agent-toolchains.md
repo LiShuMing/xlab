@@ -1,0 +1,201 @@
+# Agent Toolchains, Build Commands & Language Details
+
+This companion reference holds the detailed per-language stack notes, build commands, style specifics, and testing conventions extracted from root [AGENTS.md](../../../AGENTS.md) to keep the root instruction entry point compact and avoid context truncation.
+
+For repository-wide rules (commit identity, placement, migrated routing, style authority, and security), always follow [AGENTS.md](../../../AGENTS.md) and [RULES.md](../../../RULES.md).
+
+## Technology Stack by Module
+
+### C++ (`cc/`)
+- **Status**: Historical reference, algorithm practice, and low-level study only (not an engineering language for new work).
+- **Standard**: C++20/23 (configurable, default C++20)
+- **Build System**: CMake 3.22+
+- **Build Types**: DEBUG, RELEASE, ASAN, LSAN, UBSAN
+- **Compilers**: GCC or Clang (prefers clang-19)
+- **Testing**: Google Test
+- **Key Libraries**:
+  - Google: glog, googletest, benchmark, abseil-cpp
+  - Facebook: folly, velox, rocksdb
+  - Databases: DuckDB, Doris, ClickHouse, leveldb
+  - Systems: seastar, brpc, muduo, Arrow
+  - Other: fmt, concurrentqueue, boost
+
+### Rust (`rust/`)
+- **Edition**: 2021
+- **Build System**: Cargo workspace
+- **Workspace root**: none — there is no `rust/Cargo.toml`; run Cargo inside the selected project or pass `--manifest-path`. `rlab` owns its workspace.
+- **Key Projects**: `rlab` (lockfree, thread-pool, bloom filter, leetcode), plus topic labs such as `labs/slatedb-oss/`, `labs/ivm/rust/`, `labs/linux/kernel-lens/`, `labs/mac-lens/`.
+- **Key Dependencies**: tokio, parking_lot, serde, zstd, roaring
+- **Third-party declarations (currently no gitlinks)**: RisingWave, Materialize, DataFusion, Timely/Differential Dataflow
+
+### Python (`python/`)
+- **Version**: 3.13.5 (managed via pyenv / uv)
+- **Environment**: Virtual environments (`.venv`)
+- **Testing**: pytest / unittest
+- **Manifests**: none at the `python/` root; each project owns its own `requirements.txt` or `pyproject.toml`.
+- **Key Packages**: numpy, pandas, duckdb, matplotlib, faiss-cpu
+- **Projects**: `py-toydb`, `strata-review`
+- **Incremental computation**: `labs/ivm/` — incremental view maintenance (IVM) join formulas, Stream algebra and Rust primitives, plus the separately installed SQL/Iceberg verifier in `sql-verifier/`.
+
+### Go (`go/`)
+- **Version**: 1.26.2 (per `labs/k8s-lab/go.mod`)
+- **Module**: Go modules
+- **Projects**: `go/golab/` — standalone LeetCode solutions built and run by its own `Makefile` (`make leetcode_433`), no `go.mod` and no cgo import. The from-scratch mini Kubernetes control plane lives in `labs/k8s-lab/` (pure stdlib, zero dependencies): MVCC store, apiserver facade, informers, workqueue, ReplicaSet controller, kubelet simulator, `cmd/demo`.
+- **Migrated Go module**: [Lyra llm-wiki](https://github.com/LiShuMing/lyra/tree/main/llm-wiki/) (formerly `liminalis/llm-wiki/`) owns the context CLI and web service.
+
+### Java (`java/`)
+- **Build Tools**: Gradle (primary), Maven
+- **Projects**: `xlab-iceberg`, `xlab-itest` (interview prep)
+- **Independent manifests**: modules under `java/xlab-itest/` carry their own Maven/SBT files; the root Gradle build does not cover them.
+
+### OCaml (`ocaml/`)
+- **Version**: 5.5.2, pinned in `.ocaml-version`
+- **Build Tool**: Dune 3.24.2; standard library only
+- **Commands**: `dune build`, `dune runtest`, `dune exec ocaml-lab`
+- **Guide**: `ocaml/README.md` and `ocaml/TUTORIAL.md`
+
+### Lean 4 (`lean4/`)
+- **Version**: 4.35.0, pinned in `lean-toolchain`
+- **Build Tool**: Lake; toolchain-provided Std, no Mathlib
+- **Commands**: `lake build xlab-lean xlab-tests`, `lake exe xlab-tests`
+- **Proof policy**: no `sorry`, `admit`, or custom axioms; warnings fail builds
+- **Guide**: `lean4/README.md` and `lean4/TUTORIAL.md`
+
+Activate isolated OCaml / Lean 4 tools with `source tools/learning-env.sh`. Their build outputs (`ocaml/_build`, `lean4/.lake`) are not source files. Haskell was owner-retired; do not restore its roots to satisfy historical links.
+
+### Shell (`shell/`)
+- **Shell**: Bash/Zsh
+- **Tools**: `bin/` utilities, Docker scripts, MySQL utilities
+- **Before running**: read each script — several act on the personal host (`docker`, `mysql`, `fio`).
+
+### TypeScript / Node.js
+- **Role**: One of the four primary engineering languages (alongside Python, Rust, Go)
+- **Runtime & Tools**: Node.js 24+, `typescript` (`tsc`), `tsx`, `pnpm` (managed under `$HOME/.ENVS/npm-global`)
+
+## Local Toolchain Layout (`$HOME/.ENVS/`)
+
+On hosts provisioned with `$HOME/.ENVS/`:
+- `env.sh` — unified `PATH` and toolchain root exports (`source "$HOME/.ENVS/env.sh"` before invoking `python3`, `pyenv`, `jupyter`, `go`, `cargo`, `node`, `tsc`, `tsx`, `pnpm`, `duckdb`, `jq`, or `shellcheck`).
+- `README.md` — non-secret local toolchain manifest (`PYENV_ROOT`, `XLAB_VENV`, `GOROOT`, `GOPATH`, `NPM_CONFIG_PREFIX`, `CARGO_HOME`, `ENVS_ROOT/bin`, and Jupyter kernels such as `xlab-py313`).
+- `pyenv/` (`~/.pyenv` symlink) + `python/` (`UV_PYTHON_INSTALL_DIR`) — Python 3.13.5 runtime.
+- `venv/` — unified Python 3.13.5 virtualenv (`jupyterlab`, `ipykernel`, `pytest`, `ruff`, `clang-format`, `numpy`, `pandas`, `duckdb`, `matplotlib`).
+- `go/` & `gopath/` — Go toolchain (`1.26.2+`) and `GOBIN`.
+- `npm-global/` — TypeScript global CLI tools (`tsc`, `tsx`, `pnpm`).
+- `bin/` — standalone prebuilt CLI tools (`golangci-lint`, `duckdb`, `jq`, `ninja`, `shellcheck`).
+
+## Build Commands
+
+Root CMake covers only portable `cclab` and the work-stealing pool in `labs/runtime`, not all C++ labs. Native CI additionally tests `rlab` and `py-toydb`; other projects have independent requirements. See [README build/CI scope](../../../README.md#build-and-ci-scope). Standalone `cclab` defaults to the portable subset; set `CCLAB_PORTABLE_ONLY=OFF` only for the separately provisioned legacy laboratory.
+
+### Native Windows
+
+```powershell
+./tools/build-windows.ps1                                # Portable C++ build and tests
+./tools/build-windows.ps1 -Project all -Configuration Release
+./tools/build-windows.ps1 -Project rlab -Configuration Release
+```
+
+See [WINDOWS.md](../../../WINDOWS.md) for the supported module matrix. The script discovers Visual Studio's MSVC/CMake/Ninja tools and writes outputs to `%LOCALAPPDATA%/xlab-build`. Use Ninja with `\\wsl.localhost` source paths for WSL-hosted checkouts.
+
+### C++ (`cc/cclab` and `cc/algo`)
+
+```bash
+cd cc/cclab
+./build.sh                    # Default ASAN build
+BUILD_TYPE=RELEASE ./build.sh # Release build
+cd build_ASAN && ctest
+
+cd cc/algo
+make leetcode_<number>        # Build specific LeetCode solution
+make run_leetcode_<number>    # Build and run
+make test                     # Verify toolchain
+```
+
+### Low-level SIMD, Assembly and LLVM IR (`labs/lowlevel`)
+
+```bash
+make -C labs/lowlevel                     # SIMD benchmarks, NASM tutorials, LLVM IR lab
+make -C labs/lowlevel/nasm run-t1         # Run one tutorial
+make -C labs/lowlevel/llvm check          # Assert the four IR layers
+make -C labs/lowlevel/llvm passes         # Per-pass instruction counts and diff
+```
+
+The SIMD half needs a C++17 compiler and AVX2; the assembly half needs NASM 2.x; the LLVM half needs the `llvm18` conda environment (`opt`, `lli`, `clang`, `llvmdev` headers) plus `gxx_linux-64` for plugin builds (system `g++` uses an older ABI that `opt` cannot load).
+
+### Rust
+
+```bash
+cd rust/rlab
+cargo build
+cargo test
+cargo clippy
+cargo fmt
+```
+
+### Python
+
+```bash
+cd python/pylab
+pip install -r requirements.txt
+pytest -s test_file.py
+cd test && make test
+```
+
+### Go
+
+```bash
+cd labs/k8s-lab
+go run ./cmd/demo               # End-to-end mini control plane demo
+go test -race ./...             # -race is mandatory (heavy concurrency)
+```
+
+### Java
+
+```bash
+./gradlew build                 # Gradle projects
+mvn test                        # Maven projects
+```
+
+### Documentation
+
+`docs/` is an Obsidian vault of Markdown notes — there is **no site generator config at the repository root**, so edit the Markdown directly. Research-report documentation and commands now live in [Carina modules/research-report](https://github.com/LiShuMing/carina/tree/main/modules/research-report).
+
+## Per-Language Style & Coding Details
+
+### C++ (Google C++ Style)
+- **Naming**: Types `CamelCase`; functions/methods `CamelCase` verbs (`AddPath`, `Lca`); locals/params `snake_case`; members trailing underscore (`parent_`); constants/enumerators `kCamelCase`; avoid macros (when unavoidable, `PROJECT_UPPER_SNAKE`).
+- **Visibility & Includes**: `using namespace std;` is legacy-only in `cc/algo/src/include/fwd.h` (never add new unscoped `using`); put TU-local helpers in unnamed namespaces; include order: own header, C library, C++ stdlib, third party, project headers.
+- **Modern C++**: C++20, RAII, `[[nodiscard]]`, move semantics, `std::vector`/`std::array` and `std::` algorithms, `std::make_unique`/`std::make_shared`; no owning raw pointers or manual `new`/`delete`.
+- **Formatter/Linter**: `.clang-format` (Google base, 100 columns, 4-space indent, left pointer alignment) and `.clang-tidy`. Algorithm exercises keep a `main()` with a direct brute-force cross-check.
+
+### Rust
+- Run `cargo fmt` and `cargo clippy` before committing.
+- `snake_case` for functions/variables, `PascalCase` for types/traits.
+- Error handling with `Result<T, E>`, `?`, and `anyhow` / `thiserror`. Start with type signatures and run `cargo check` frequently.
+
+### Python
+- PEP 8; follow module `pyproject.toml` (Ruff) first; Black/isort are legacy guidance only when no conflicting module policy exists.
+- Use type hints, `pathlib.Path` over `os.path`, `dataclasses` for structured data, generator expressions for memory efficiency, and per-project virtual environments.
+
+### Go
+- `gofmt` and `golangci-lint`; explicit errors, no `panic` in production paths.
+
+### Java
+- Standard Java naming conventions; use `var` for local variables (Java 10+); prefer `Optional` over `null`.
+
+### Shell
+- Shebang `#!/usr/bin/env bash`, `set -euo pipefail`, quote all variable expansions, prefer `[[ ]]` over `[ ]`.
+
+## Testing Strategy & IDE Configuration
+
+- **C++**: Google Test (`cc/thirdparty/googletest` submodule), `cc/cclab/test/`, sanitizers ASAN / LSAN / UBSAN.
+- **Rust**: `cargo test`, `cargo bench`.
+- **Python**: `pytest` / `unittest`, optional `pytest-cov`.
+- **Java**: JUnit 5, TestNG.
+- **IDE metadata**: CLion, IntelliJ IDEA, and `.vscode/` are untracked; `compile_commands.json` is generated by CMake for `clangd`.
+
+## Historical Third-Party Reference Categories
+
+- **C++ reference catalog**: DuckDB, RocksDB, Folly, Arrow and other historical references.
+- **Rust reference catalog**: RisingWave, Materialize, DataFusion, Timely Dataflow.
+- **Python reference catalog**: TinyDB, PyDBSP.

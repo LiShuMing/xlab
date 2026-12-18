@@ -9,6 +9,12 @@ on:
       - 'labs/slatedb-oss/**'
       - 'labs/lab-viewer/**'
       - 'labs/llm/bench/**'
+      - 'labs/datus-lab/**'
+      - 'labs/ebpf/scripts/**'
+      - 'labs/blender-labs/**'
+      - 'labs/llm-observability/**'
+      - 'labs/sklearn/**'
+      - 'labs/llm-system/**'
       - 'python/pylab/**'
       - 'python/projects/py-toydb/**'
       - 'tools/check_workspace_env.py'
@@ -29,6 +35,12 @@ on:
       - 'labs/slatedb-oss/**'
       - 'labs/lab-viewer/**'
       - 'labs/llm/bench/**'
+      - 'labs/datus-lab/**'
+      - 'labs/ebpf/scripts/**'
+      - 'labs/blender-labs/**'
+      - 'labs/llm-observability/**'
+      - 'labs/sklearn/**'
+      - 'labs/llm-system/**'
       - 'python/pylab/**'
       - 'python/projects/py-toydb/**'
       - 'tools/check_workspace_env.py'
@@ -77,7 +89,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [ivm, llm-benchmark, toydb, pylab-smoke, ruff-tools]
+        project:
+          - ivm
+          - llm-benchmark
+          - toydb
+          - pylab-smoke
+          - ruff-tools
+          - stdlib-labs
+          - llm-observability
+          - sklearn
+          - llm-system-cpu
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -114,6 +135,43 @@ jobs:
             ruff-tools)
               python -m pip install ruff
               ruff check tools/check_workspace_env.py tools/test_workspace_env.py labs/slatedb-oss/compare/duckdb_oss_compare.py
+              ;;
+            stdlib-labs)
+              (cd labs/datus-lab && PYTHONPATH=src python -m unittest discover -s tests -v)
+              (cd labs/ebpf && python -m unittest discover -s scripts -p 'test_*.py' -v)
+              (
+                cd labs/blender-labs
+                python -m py_compile common/__init__.py common/bpy_helpers.py scripts/doctor.py
+                python scripts/doctor.py --help >/dev/null
+                if [ -d tests ]; then
+                  python -m unittest discover -s tests -v
+                fi
+              )
+              ;;
+            llm-observability)
+              python -m pip install -r labs/llm-observability/requirements.lock
+              python -m pip install --no-deps -e labs/llm-observability
+              cd labs/llm-observability
+              python -m pytest -q
+              ruff check src tests
+              ;;
+            sklearn)
+              python -m pip install -r labs/sklearn/requirements.txt ruff
+              cd labs/sklearn
+              python -m pytest tests -q
+              ruff check .
+              ;;
+            llm-system-cpu)
+              python -m pip install --index-url https://download.pytorch.org/whl/cpu 'torch>=2.8,<3'
+              python -m pip install -e labs/llm-system/training 'pytest>=8' 'ruff>=0.11'
+              cd labs/llm-system
+              INFER_ENGINE_TEST_DEVICE=cpu PYTHONPATH=engine/src python -m unittest discover -s engine/tests -v
+              LLM_SYSTEM_TEST_DEVICE=cpu PYTHONPATH=engine/src:mechanisms/src python -m unittest discover -s mechanisms/tests -v
+              LLM_SYSTEM_TEST_DEVICE=cpu PYTHONPATH=engine/src:training/src:bridge/src python -m unittest discover -s bridge/tests -v
+              cd training
+              python -m pytest -q
+              ruff check src tests
+              ruff format --check src tests
               ;;
           esac
 

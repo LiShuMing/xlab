@@ -21,6 +21,7 @@
 | `llm-system/` | 一体化 LLM 推理引擎与 RLVR 后训练实验台：`engine/`（mini-vLLM、Paged KV、投机解码、Metal MSL / Triton PagedAttention、Sparse MoE）、`training/`（真实 Qwen3 + LoRA + SFT/GRPO + 程序判题）与 `bridge/`（用引擎直接驱动真实 Qwen3 GRPO 组采样） | [llm-system/README.md](llm-system/README.md) |
 | `llama-cpp/` | `llama.cpp` 源码架构剖析、RTX 5070 Ti (`sm_120`) + AVX-512 编译基准、异构调度与 `nsys`/`ncu` 分层性能实验台 | [llama-cpp/README.md](llama-cpp/README.md) |
 | `nanojev/` | NanoJev（0.6B 并行 System-1 决策模型）的跨平台构建、权重下载、三原语冒烟与本地服务调度环境（支持 Apple Silicon MPS/CPU 与 CUDA） | [nanojev/README.md](nanojev/README.md) |
+| `vla-lab/` | LeRobot × OpenVLA 开发、仿真与迭代实验台：主干浅克隆/环境同步、PushT/ALOHA/MetaWorld 仿真冒烟、推理延迟×Action Chunking 消融、OpenVLA 256-bin 离散化误差对拍与 MuJoCo 500Hz 六维力黑匣子（Parquet+MP4）原型 | [vla-lab/README.md](vla-lab/README.md) |
 | `hashmap/` | 哈希表策略、固定键 perfect hash 对照与离线性能报告 | [hashmap/README.md](hashmap/README.md) |
 | `cache/` | 缓存淘汰与准入：确定性轨迹、策略行为、参数对照和离线报告 | [cache/README.md](cache/README.md) |
 | `raylab/` | Ray 资源调度、数据流水线、shuffle、故障恢复与对象生命周期 | [raylab/README.md](raylab/README.md) |
@@ -79,4 +80,5 @@ make -C labs/gpu-kernel test && make -C labs/gpu-kernel roofline   # RTX GPU 对
 make -C labs/llama-cpp check-env   # llama.cpp 实验环境体检与构建/基准调度入口
 make -C labs/datus-lab test && make -C labs/datus-lab doctor   # Datus-Agent 本地验证实验台离线单测与体检
 make -C labs/blender-labs doctor && make -C labs/blender-labs test   # Blender 5.x 实验台体检与单测
+make -C labs/vla-lab check-env && make -C labs/vla-lab openvla-anatomy && make -C labs/vla-lab blackbox-demo   # LeRobot×OpenVLA 体检、两代 VLA 对照与 MuJoCo 力控黑匣子原型
 ```
