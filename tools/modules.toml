@@ -9,7 +9,18 @@
 
 [versions]
 python = "3.13"
+python_min = "3.11"
 ruff = "0.17.6"
+rust_edition = "2021"
+rust_msrv_modern = "1.94"
+go = "1.26.2"
+node = "22"
+typescript = "7.0.2"
+cpp = "20"
+c = "11"
+java = "17"
+ocaml = "5.5.2"
+lean4 = "4.35.0"
 
 # Shared foundation directories outside `labs/`
 [trees.tools]

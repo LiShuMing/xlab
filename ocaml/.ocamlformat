@@ -1,0 +1,5 @@
+# Repository OCaml formatting baseline (aligned with 100-column width).
+version = 0.27.0
+profile = default
+margin = 100
+break-infix = wrap-or-vertical

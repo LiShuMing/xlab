@@ -33,6 +33,7 @@ GUIDES = [
     "cc/cclab/README.md",
     "cc/cclab/docs/api/README.md",
     "cc/cclab/docs/architecture/README.md",
+    "java/README.md",
     "rust/rlab/README.md",
     "python/pylab/README.md",
     "python/projects/py-toydb/README.md",

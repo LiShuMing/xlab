@@ -160,6 +160,22 @@ mvn test                        # Maven projects
 
 `docs/` is an Obsidian vault of Markdown notes — there is **no site generator config at the repository root**, so edit the Markdown directly. Research-report documentation and commands now live in [Carina modules/research-report](https://github.com/LiShuMing/carina/tree/main/modules/research-report).
 
+## Unified Per-Language Standards Matrix
+
+Authoritative versions live in [tools/modules.toml](../../../tools/modules.toml) (`[versions]`), and config integrity is guarded by `tools/test_language_standards.py` and `tools/test_shell_hygiene.py`.
+
+| Language | Version Pin | Formatter & Config | Checkstyle / Static Lint | Comment & Docstring Convention |
+| --- | --- | --- | --- | --- |
+| **Python** | `>=3.11` baseline (CI `3.13`; `py-toydb` `^3.8`) | `ruff format` via root [ruff.toml](../../../ruff.toml) (`100` cols, 4-space, double quotes) | `ruff check` (`E4/E7/E9/F/I/UP/B/SIM/PLW1510/PLW1641/S110/S112`) | Module docstring on every source/test file; Google-style docstrings for public APIs; comments explain invariants |
+| **Rust** | Edition `2021` (MSRV `1.94` modern; `ivm/rust` `1.75`) | `cargo fmt --check` via root [rustfmt.toml](../../../rustfmt.toml) (`100` cols, 4-space, stable options) | `cargo clippy --all-targets -- -D warnings` + `[lints.clippy]` (`undocumented_unsafe_blocks`, `dbg_macro`) | `//!` crate/module docs, `///` public item docs, mandatory `// SAFETY:` on every `unsafe` block |
+| **Go** | `1.26.2` (`labs/k8s-lab/go.mod`) | `gofmt` (tabs, zero diff) | `go vet ./...`, [labs/k8s-lab/.golangci.yml](../../../labs/k8s-lab/.golangci.yml), mandatory `go test -race ./...` | Standard `godoc` (`// SymbolName ...`) on every exported package, type, and function |
+| **TypeScript / JS** | Node `>=22` (CI `24`), TS `7.0.2` | [.editorconfig](../../../.editorconfig) (2-space, UTF-8, LF) | `tsc --noEmit` (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noUnusedLocals`) | Top-of-file JSDoc module header; JSDoc on exported interfaces/functions explaining contracts |
+| **C / C++** | C++20 default (C11 for C labs; legacy C++17/23 allowed where pinned) | Single root [.clang-format](../../../.clang-format) (Google base, `100` cols, 4-space, left `*`) | Root [.clang-tidy](../../../.clang-tidy), `-Wall -Wextra -Wpedantic`, ASAN/UBSAN/TSAN | Doxygen/header contract comments stating ownership, lifetime, and threading; `#pragma once` or include guards |
+| **Java / JVM** | Java `17` LTS default (`xlab-interview`: `23`, Tier 4 archive) | [.editorconfig](../../../.editorconfig) (4-space, `100` cols) | [java/checkstyle.xml](../../../java/checkstyle.xml) (Google-based, no `*` imports, `equals`/`hashCode`, naming) | Standard Javadoc on public classes/interfaces (progressive on new/modified Tier 4 files) |
+| **OCaml** | `5.5.2` (`ocaml/.ocaml-version`), Dune `3.20` | [ocaml/.ocamlformat](../../../ocaml/.ocamlformat) (`profile=default`, `margin=100`) | `dune build` + `dune runtest` (explicit `.mli` interfaces) | `(** ... *)` OCamldoc on `.mli` module signatures and exported functions |
+| **Lean 4** | `4.35.0` (`lean4/lean-toolchain`) | 2-space Lean standard layout | `lake build` with `-DwarningAsError=true`; forbid `sorry`, `admit`, custom axioms | `/-- ... -/` doc comments on definitions/theorems stating invariants |
+| **Shell / Make** | Bash (`#!/usr/bin/env bash`) | [.editorconfig](../../../.editorconfig) (2-space `.sh`, tabs for `Makefile`) | [.shellcheckrc](../../../.shellcheckrc) (`shellcheck -S warning`), `bash -n`, `tools/test_shell_hygiene.py` | Line-2 purpose comment; executable scripts require `set -euo pipefail` and double-quoted expansions |
+
 ## Per-Language Style & Coding Details
 
 ### C++ (Google C++ Style)

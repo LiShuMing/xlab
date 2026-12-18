@@ -25,17 +25,15 @@ points and accurate navigation do not require one formatter for every language.
 2. Existing style of the edited file when the module has no formatter configuration.
 3. The conservative editing defaults in [.editorconfig](.editorconfig).
 
-C/C++: use the nearest `.clang-format`; root and cclab styles intentionally differ.
-Rust: `cargo fmt --check` in the owning Cargo workspace.
-Go: `gofmt -l` on the changed Go files; preserve tabs.
-OCaml: follow the owning Dune library/interface split; `dune build` and `dune runtest`.
-Lean 4: use the pinned Lake toolchain; proofs compile with warnings treated as errors.
-Python: use module Ruff/Black/isort settings as configured, without running competing
-formatters blindly. LLM Lab uses its own pyproject settings and 100-column limit.
-Java/Kotlin: preserve existing module style; do not introduce a global formatter.
-JS/TS: use module scripts/Prettier configuration where available. No repo-wide node_modules installation or global line-width rule.
-Shell/Make: preserve shell syntax and Make recipe tabs; run `bash -n` on changed
-Bash scripts. Batch scripts may retain CRLF. Markdown may use two-space hard breaks.
+C/C++: use the single root [.clang-format](.clang-format) (Google base, 100 columns, 4-space indent) and [.clang-tidy](.clang-tidy); do not add duplicate subtree copies.
+Rust: use the root [rustfmt.toml](rustfmt.toml) (`cargo fmt --check`, edition 2021, 100 columns) and per-crate `[lints.clippy]` (`undocumented_unsafe_blocks`, `dbg_macro`).
+Go: `gofmt -l` on changed Go files (preserve tabs), `go vet ./...`, and [labs/k8s-lab/.golangci.yml](labs/k8s-lab/.golangci.yml).
+OCaml: follow [ocaml/.ocamlformat](ocaml/.ocamlformat) (100 columns) and the owning Dune library/interface split (`dune build`, `dune runtest`).
+Lean 4: use the pinned toolchain in [lean4/lean-toolchain](lean4/lean-toolchain); proofs compile with `-DwarningAsError=true` and forbid `sorry`/`admit`.
+Python: use root [ruff.toml](ruff.toml) (`[lint]` + `[format]`, `py311`, 100 columns) or module `pyproject.toml` extending it; core Tier 1/2 modules also enforce `ruff format --check` via `tools/modules.toml`.
+Java/Kotlin: follow [java/checkstyle.xml](java/checkstyle.xml) (Java 17 LTS default, 4-space indent, 100 columns) for new/edited code; do not bulk-reformat historical Tier 4 files.
+JS/TS: follow [.editorconfig](.editorconfig) (2-space indent), strict `tsconfig.json`, and module `package.json` `engines` pins. No repo-wide `node_modules` installation.
+Shell/Make: follow [.shellcheckrc](.shellcheckrc) (`#!/usr/bin/env bash`, `set -euo pipefail`, `bash -n`, `shellcheck -S warning`) and preserve Make recipe tabs; active scripts are guarded by `tools/test_shell_hygiene.py`. Batch scripts may retain CRLF. Markdown may use two-space hard breaks.
 
 These are local commands to run when the relevant toolchain is available, not
 claims that every language formatter or every optional native module is in CI.
