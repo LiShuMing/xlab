@@ -1,11 +1,11 @@
 """Offline placeholder and missing-prerequisite guards; no deployment/browser use."""
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,7 +27,9 @@ class EntryPointTests(unittest.TestCase):
         self.assertNotIn('PROG=', text)
         self.assertNotIn('MODULE :=', text)
         if shutil.which('make'):
-            help_result = subprocess.run(['make', 'help'], cwd=path, capture_output=True, text=True, timeout=5)
+            help_result = subprocess.run(
+                ['make', 'help'], cwd=path, capture_output=True, text=True, check=False, timeout=5
+            )
             self.assertEqual(help_result.returncode, 0)
             self.assertIn('make leetcode_433', help_result.stdout)
             self.assertNotIn('tidy', help_result.stdout)
@@ -50,7 +52,7 @@ class EntryPointTests(unittest.TestCase):
                 with self.subTest(mode=mode):
                     log.write_text('')
                     result = subprocess.run(['bash', str(script), mode], capture_output=True,
-                                            text=True, timeout=5, env={
+                                            text=True, check=False, timeout=5, env={
                                                 **os.environ, 'CMAKE_BIN': str(root / 'cmake'),
                                                 'CTEST_BIN': str(root / 'ctest'),
                                                 'BUILD_DIR': str(root / 'build'),
@@ -73,7 +75,7 @@ class EntryPointTests(unittest.TestCase):
             result = subprocess.run(['bash', str(ROOT / 'cc/cclab/build.sh'), 'UBSAN'],
                                     env={**os.environ, 'CMAKE_BIN': str(tool), 'GCC_HOME': '',
                                          'CTEST_BIN': str(root / 'must-not-run')},
-                                    capture_output=True, text=True, timeout=5)
+                                    capture_output=True, text=True, check=False, timeout=5)
             self.assertEqual(result.returncode, 7, result.stderr)
 
 

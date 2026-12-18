@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import httpx
 import pytest
 
 from llm_benchmark.api.client import APIResponse, LLMClient
@@ -133,7 +134,7 @@ class TestLLMClient:
             json={"error": {"message": "Bad request"}},
         )
 
-        with pytest.raises(Exception):
+        with pytest.raises(httpx.HTTPStatusError):
             await client.chat(
                 messages=[{"role": "user", "content": "test"}],
             )

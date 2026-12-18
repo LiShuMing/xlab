@@ -13,10 +13,8 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
-
 
 PROBE_EXPR = r"""
 import json, sys, bpy
@@ -92,6 +90,7 @@ def run_probe(blender_bin: str, check_eevee: bool) -> dict:
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
     if proc.returncode != 0:
         return {
@@ -123,6 +122,7 @@ def run_probe(blender_bin: str, check_eevee: bool) -> dict:
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=120,
             )
             smoke_sec = None
             for line in ep.stdout.splitlines():

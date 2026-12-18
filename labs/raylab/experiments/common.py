@@ -1,12 +1,13 @@
 """Small helpers shared by standalone learning scripts."""
 
-from contextlib import contextmanager
 import json
 import os
-from pathlib import Path
 import signal
 import time
 import traceback
+from contextlib import contextmanager, suppress
+from pathlib import Path
+
 import psutil
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,11 +43,9 @@ def session(*, num_cpus=4, num_gpus=0):
         owned = psutil.Process().children(recursive=True)
         identities = []
         for process in owned:
-            try:
+            with suppress(psutil.NoSuchProcess):
                 identities.append({"pid": process.pid, "created": process.create_time(),
                                    "name": process.name()})
-            except psutil.NoSuchProcess:
-                pass
         ray.shutdown()  # Only shuts down the local cluster started above.
         _, alive = psutil.wait_procs(owned, timeout=5)
         remaining = []

@@ -7,7 +7,6 @@ No frame/process data is exported. Only the tested child receives input/signals.
 import errno
 import fcntl
 import os
-from pathlib import Path
 import pty
 import select
 import struct
@@ -15,6 +14,8 @@ import subprocess
 import sys
 import termios
 import time
+from contextlib import suppress
+from pathlib import Path
 
 binary = Path(__file__).resolve().parents[1] / "target/debug/mac-lens"
 master, slave = pty.openpty()
@@ -80,7 +81,5 @@ finally:
     os.close(master)
     if child.poll() is None:
         child.kill()
-        try:
+        with suppress(subprocess.TimeoutExpired):
             child.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            pass

@@ -1,10 +1,10 @@
 """Self-contained cache-policy report; measured hit rates and policy costs stay separate."""
 
-from collections import defaultdict
 import html
 import json
-from pathlib import Path
 import statistics
+from collections import defaultdict
+from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
 FIELDS = (
@@ -86,7 +86,7 @@ def summarize(jobs: list[dict]) -> list[dict]:
         groups[tuple(job[key] for key in FIELDS)].append(job)
     result = []
     for key, records in groups.items():
-        row = dict(zip(FIELDS, key))
+        row = dict(zip(FIELDS, key, strict=True))
         samples = [sample for job in records for sample in job["samples"]]
         times = [sample["ns_per_op"] for sample in samples]
         points = sum(w["points"] for job in records for w in job["windows"])

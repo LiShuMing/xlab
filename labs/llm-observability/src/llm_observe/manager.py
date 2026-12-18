@@ -57,6 +57,7 @@ def identity(pid: int) -> str | None:
         capture_output=True,
         text=True,
         env={**os.environ, "LC_ALL": "C"},
+        check=False,
         timeout=3,
     )
     if result.returncode == 1 or not result.stdout.strip():
@@ -96,7 +97,9 @@ def validate(executables: dict[str, str]) -> None:
         [executables["promtool"], "check", "config", str(LOCAL / "run" / "prometheus.yml")],
         [executables["jaeger"], "validate", "--config", str(LOCAL / "run" / "jaeger.yml")],
     ):
-        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        result = subprocess.run(
+            command, capture_output=True, text=True, check=False, timeout=30
+        )
         path = LOCAL / "logs" / f"validate-{Path(command[0]).name}.log"
         path.write_text(f"returncode={result.returncode}\n" + result.stdout + result.stderr)
         if result.returncode:

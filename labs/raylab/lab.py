@@ -1,16 +1,16 @@
 """Run each learning experiment in its own process, with bounded execution."""
 
 import argparse
-from datetime import datetime, timezone
 import importlib.metadata
 import json
 import os
-from pathlib import Path
 import selectors
 import signal
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 EXPERIMENTS = {
@@ -31,8 +31,8 @@ EXPERIMENTS = {
 
 def doctor():
     import ray
-    import ray.data
     import ray._raylet
+    import ray.data
 
     packages = {}
     for name in ("ray", "numpy", "pandas", "pyarrow", "grpcio", "pytest"):
@@ -60,11 +60,17 @@ def stop_owned_process(process):
     """Only signal the process group created for this exact experiment."""
     if process.poll() is not None:
         return
-    os.killpg(process.pid, signal.SIGTERM)
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
     try:
         process.wait(timeout=15)
     except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            return
         process.wait(timeout=5)
 
 
@@ -91,14 +97,16 @@ def run_one(key, timeout_s, suite_dir):
         cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         start_new_session=True,
     )
-    (run_dir / "process.json").write_text(json.dumps({
-        "pid": process.pid, "started_at": datetime.now(timezone.utc).isoformat(),
-        "timeout_s": timeout_s,
-    }, indent=2))
-    selector = selectors.DefaultSelector()
-    selector.register(process.stdout, selectors.EVENT_READ)
+    selector = None
     timed_out = False
     try:
+        (run_dir / "process.json").write_text(json.dumps({
+            "pid": process.pid, "started_at": datetime.now(UTC).isoformat(),
+            "timeout_s": timeout_s,
+        }, indent=2))
+        selector = selectors.DefaultSelector()
+        assert process.stdout is not None
+        selector.register(process.stdout, selectors.EVENT_READ)
         with (run_dir / "console.log").open("wb") as log:
             while selector.get_map():
                 if time.monotonic() - started > timeout_s and process.poll() is None:
@@ -116,9 +124,15 @@ def run_one(key, timeout_s, suite_dir):
                     sys.stdout.flush()
             code = process.wait(timeout=5)
     finally:
-        stop_owned_process(process)
-        selector.close()
-        process.stdout.close()
+        try:
+            stop_owned_process(process)
+        finally:
+            try:
+                if selector is not None:
+                    selector.close()
+            finally:
+                if process.stdout is not None:
+                    process.stdout.close()
     result_path = run_dir / "result.json"
     result = json.loads(result_path.read_text()) if result_path.exists() else {}
     status = "PASS" if code == 0 and result.get("status") == "PASS" else "FAIL"
@@ -150,7 +164,7 @@ def main():
         return
     if args.timeout < 1:
         parser.error("--timeout 必须为正数")
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     suite_dir = ROOT / "results" / stamp
     suite_dir.mkdir(parents=True)
     (suite_dir / "environment.json").write_text(

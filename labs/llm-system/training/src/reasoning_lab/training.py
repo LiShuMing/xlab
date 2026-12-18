@@ -141,7 +141,9 @@ def grpo_group_loss(
     """
     reduction = "mean" if loss_norm == "sequence" else "sum"
     losses, details = [], []
-    for current, previous, anchor, advantage in zip(currents, olds, references, advantages):
+    for current, previous, anchor, advantage in zip(
+        currents, olds, references, advantages, strict=True
+    ):
         loss, detail = grpo_loss(
             current, previous, anchor, advantage, beta, epsilon, reduction=reduction
         )
@@ -362,7 +364,7 @@ def train(
                 target_tokens = sum(len(answer) for _, _, answer in examples)
                 total_loss = 0.0
                 with monitor.phase("sft_forward_backward", metrics, step=step + 1):
-                    for task, prompt, answer in examples:
+                    for _task, prompt, answer in examples:
                         loss_sum, _ = sft_loss_sum(model, prompt, answer)
                         (loss_sum / target_tokens).backward()
                         total_loss += loss_sum.detach().item()
@@ -425,7 +427,7 @@ def train(
                                 step_cow_copies += r_metrics.cow_copies
                                 step_prefix_hits += r_metrics.prefix_cache_hit_tokens
                                 for t_item, p_item, s_grp in zip(
-                                    batch_tasks, batch_prompts, sample_groups
+                                    batch_tasks, batch_prompts, sample_groups, strict=True
                                 ):
                                     prefetched.append((t_item, p_item, s_grp))
                             task, prompt, samples = prefetched.popleft()
@@ -508,9 +510,14 @@ def train(
                         # 单步 on-policy 更新前权重未变，old 与 current 分布恒等：
                         # 直接复用 current.detach() 免去每组一次冗余全量前向
                         old = [c.detach() for c in currents]
-                        gaps = torch.cat([(o - s.log_probs).abs() for o, s in zip(old, samples)])
+                        gaps = torch.cat(
+                            [(o - s.log_probs).abs() for o, s in zip(old, samples, strict=True)]
+                        )
                         ratio_drifts = torch.cat(
-                            [((o - s.log_probs).exp() - 1.0).abs() for o, s in zip(old, samples)]
+                            [
+                                ((o - s.log_probs).exp() - 1.0).abs()
+                                for o, s in zip(old, samples, strict=True)
+                            ]
                         )
                         if gaps.max().item() > cfg.max_logprob_gap:
                             run.log(

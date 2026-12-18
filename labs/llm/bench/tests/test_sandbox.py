@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from llm_benchmark.runner.sandbox import CodeSandbox, SandboxResult, _has_blocked_imports
+from llm_benchmark.runner.sandbox import CodeSandbox, _has_blocked_imports
 
 
 class TestHasBlockedImports:

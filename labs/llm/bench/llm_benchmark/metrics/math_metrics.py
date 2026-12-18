@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from contextlib import suppress
 from decimal import Decimal, InvalidOperation
 
 
@@ -82,10 +83,8 @@ def _extract_numbers(text: str) -> list[float]:
     numbers = []
     # Match standard numbers
     for m in re.finditer(r"-?\d+\.?\d*(?:[eE][+-]?\d+)?", text):
-        try:
+        with suppress(ValueError):
             numbers.append(float(m.group()))
-        except ValueError:
-            pass
     # Match fractions
     for m in re.finditer(r"(\d+)\s*/\s*(\d+)", text):
         num = int(m.group(1))
@@ -110,10 +109,7 @@ def exact_match(prediction: str, reference: str) -> bool:
         return _normalize_math(pred_boxed) == _normalize_math(reference)
 
     # Try exact match after normalization
-    if pred_norm == ref_norm:
-        return True
-
-    return False
+    return pred_norm == ref_norm
 
 
 def numeric_match(prediction: str, reference: str, tolerance: float = 1e-6) -> bool:

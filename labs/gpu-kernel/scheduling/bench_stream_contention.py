@@ -11,13 +11,12 @@ Measures on a single RTX 5070 Ti:
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import multiprocessing as mp
-from pathlib import Path
 import statistics
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import torch

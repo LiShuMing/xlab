@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Offline regression fixtures: python3 -m unittest discover -s tools -p 'test_*.py'."""
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("healthcheck.sh").resolve()
 
@@ -26,7 +26,7 @@ class HealthcheckTests(unittest.TestCase):
         result = subprocess.run(
             ["bash", str(SCRIPT)], cwd=self.repo,
             env={**os.environ, "LC_ALL": "C", **env},
-            text=True, capture_output=True, timeout=20,
+            text=True, capture_output=True, check=False, timeout=20,
         )
         self.assertEqual(result.stderr, "")
         return result
@@ -99,7 +99,7 @@ class HealthcheckTests(unittest.TestCase):
     def test_invalid_gitmodules_is_failure(self):
         (self.repo / ".gitmodules").write_text("[broken\n")
         result = subprocess.run(["bash", str(SCRIPT)], cwd=self.repo,
-                                text=True, capture_output=True, timeout=20)
+                                text=True, capture_output=True, check=False, timeout=20)
         self.assertEqual(result.returncode, 1)
         self.assertIn(".gitmodules cannot be parsed", result.stdout)
 

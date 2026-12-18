@@ -2,8 +2,8 @@
 
 import html
 import json
-from pathlib import Path
 import statistics
+from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
 

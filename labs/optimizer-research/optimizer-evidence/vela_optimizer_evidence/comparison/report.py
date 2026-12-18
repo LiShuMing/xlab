@@ -288,9 +288,8 @@ class ReportGenerator:
 
         # Check for memo dump support
         for engine, cells in cells_by_engine.items():
-            if len(cells) >= 3:
-                if cells[2].value == "yes":
-                    findings.append(f"{engine} supports memo dump for debugging")
+            if len(cells) >= 3 and cells[2].value == "yes":
+                findings.append(f"{engine} supports memo dump for debugging")
 
         # Check for session controls
         for engine, cells in cells_by_engine.items():

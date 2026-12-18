@@ -8,8 +8,9 @@ All execution paths share the exact same weights and RoPE indexing so FP32 greed
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

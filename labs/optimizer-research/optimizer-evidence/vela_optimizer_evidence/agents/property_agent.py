@@ -1,6 +1,7 @@
 """Property Agent for extracting property/trait information from optimizer source code."""
 
 import json
+import logging
 import re
 from os import makedirs
 from os.path import exists, join
@@ -17,6 +18,8 @@ from vela_optimizer_evidence.scanners.base import CodeFile
 from vela_optimizer_evidence.scanners.java_scanner import JavaScanner
 from vela_optimizer_evidence.schemas.base import Evidence, EvidenceType
 from vela_optimizer_evidence.schemas.trait import PropertyType, TraitProperty
+
+logger = logging.getLogger(__name__)
 
 
 class PropertyAnalysisResult(BaseModel):
@@ -248,8 +251,12 @@ class PropertyAgent(BaseAgent):
                         with open(artifact_path) as f:
                             data = json.loads(f.read())
                         return [TraitProperty(**p) for p in data.get("properties", [])]
-                    except Exception:
-                        pass
+                    except (OSError, json.JSONDecodeError, ValueError, TypeError) as exc:
+                        logger.warning(
+                            "Failed to load property artifact %s: %s",
+                            artifact_path,
+                            exc,
+                        )
 
         # Fall back to returning from metadata if available
         return []
@@ -386,7 +393,4 @@ class PropertyAgent(BaseAgent):
             return True
 
         # If it has property class or terminology
-        if has_property_class or has_property_terms:
-            return True
-
-        return False
+        return bool(has_property_class or has_property_terms)

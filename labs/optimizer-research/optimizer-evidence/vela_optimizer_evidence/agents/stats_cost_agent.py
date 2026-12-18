@@ -1,6 +1,7 @@
 """Statistics and Cost Agent for extracting statistics and cost model information."""
 
 import json
+import logging
 import re
 from os import makedirs
 from os.path import exists, join
@@ -15,6 +16,8 @@ from vela_optimizer_evidence.scanners.base import CodeFile
 from vela_optimizer_evidence.scanners.java_scanner import JavaScanner
 from vela_optimizer_evidence.schemas.base import Evidence, EvidenceType
 from vela_optimizer_evidence.schemas.stats_cost import CostModel, StatisticsInfo, StatsGranularity
+
+logger = logging.getLogger(__name__)
 
 
 class StatsCostAgent(BaseAgent):
@@ -259,8 +262,12 @@ class StatsCostAgent(BaseAgent):
                             uncertain_points=["Requires LLM analysis for full extraction"],
                         )
                     )
-            except Exception:
-                # Skip files that fail analysis
+            except Exception as exc:
+                logger.warning(
+                    "Skipping statistics analysis for %s: %s",
+                    code_file.path,
+                    exc,
+                )
                 continue
 
         return results
@@ -308,8 +315,12 @@ class StatsCostAgent(BaseAgent):
                             uncertain_points=["Requires LLM analysis for full extraction"],
                         )
                     )
-            except Exception:
-                # Skip files that fail analysis
+            except Exception as exc:
+                logger.warning(
+                    "Skipping cost model analysis for %s: %s",
+                    code_file.path,
+                    exc,
+                )
                 continue
 
         return results

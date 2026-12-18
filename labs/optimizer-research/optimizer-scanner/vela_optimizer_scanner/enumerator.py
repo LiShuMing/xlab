@@ -153,7 +153,7 @@ class RuleEnumerator:
         """Generate analysis tasks from scan results."""
         tasks = []
 
-        for i, result in enumerate(scan_results):
+        for result in scan_results:
             category = CATEGORY_ALIASES[result.category]
 
             # Priority: RBO/CBO (P1), Properties/Statistics (P2), Scalar/Post-Opt (P3)

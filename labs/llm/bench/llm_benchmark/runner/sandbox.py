@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import subprocess
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 # Modules that are blocked in the sandbox
@@ -101,6 +101,7 @@ class CodeSandbox:
                     ["python3", str(script_path)],
                     capture_output=True,
                     text=True,
+                    check=False,
                     timeout=self.timeout,
                     cwd=tmpdir,
                 )

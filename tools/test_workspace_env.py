@@ -50,7 +50,7 @@ class WorkspaceEnvCheckTests(unittest.TestCase):
             (work / "unregistered").mkdir()
 
             # Initialize git repo for alpha with mismatched remote
-            subprocess.run(["git", "init", "-q", str(work / "alpha")], check=True)
+            subprocess.run(["git", "init", "-q", str(work / "alpha")], check=True, timeout=20)
             subprocess.run(
                 [
                     "git",
@@ -62,6 +62,7 @@ class WorkspaceEnvCheckTests(unittest.TestCase):
                     "git@github.com:ExampleOrg/alpha-actual.git",
                 ],
                 check=True,
+                timeout=20,
             )
 
             projects = root / ".PROJECTS"
@@ -83,7 +84,7 @@ class WorkspaceEnvCheckTests(unittest.TestCase):
             root = Path(tmp)
             work = root / "work"
             (work / "demo").mkdir(parents=True)
-            subprocess.run(["git", "init", "-q", str(work / "demo")], check=True)
+            subprocess.run(["git", "init", "-q", str(work / "demo")], check=True, timeout=20)
             subprocess.run(
                 [
                     "git",
@@ -95,6 +96,7 @@ class WorkspaceEnvCheckTests(unittest.TestCase):
                     "git@github.com:ExampleOrg/demo.git",
                 ],
                 check=True,
+                timeout=20,
             )
 
             projects = root / ".PROJECTS"

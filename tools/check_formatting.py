@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Check changed first-party text, never reformat or inspect private runtime files."""
 import argparse
-from pathlib import PurePosixPath
 import re
 import subprocess
 import sys
+from pathlib import PurePosixPath
 
 EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 EXCLUDED_PARTS = {'thirdparty', 'node_modules', '.venv', 'vendor', 'dist', 'target', 'build', '__pycache__'}

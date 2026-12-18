@@ -15,8 +15,9 @@ proposed tokens in a SINGLE batched forward pass of the Target model.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import time
+from dataclasses import dataclass
+
 import torch
 import torch.nn.functional as F
 
@@ -45,10 +46,7 @@ def sample_residual_distribution(
     """Sample from normalized max(0, p_target - p_draft) for lossless rejection sampling."""
     diff = torch.clamp(p_target - p_draft, min=0.0)
     total = diff.sum()
-    if total.item() <= 1e-12:
-        probs = p_target
-    else:
-        probs = diff / total
+    probs = p_target if total.item() <= 1e-12 else diff / total
     return int(torch.multinomial(probs, num_samples=1, generator=generator).item())
 
 

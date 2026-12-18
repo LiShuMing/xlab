@@ -246,9 +246,12 @@ def main() -> None:
             ),
         }
         mechanism_errors = []
-        if batch_instrumented and args.case in {"compute", "batch", "state"}:
-            if sum(item["rows"] for item in batches) != manifest["rows"]:
-                mechanism_errors.append("UDF event rows differ from input rows")
+        if (
+            batch_instrumented
+            and args.case in {"compute", "batch", "state"}
+            and sum(item["rows"] for item in batches) != manifest["rows"]
+        ):
+            mechanism_errors.append("UDF event rows differ from input rows")
         if batches and args.case == "state":
             separate = {item["pid"] for item in batches} != {os.getpid()}
             expect_separate = args.variant == "stateful-process"

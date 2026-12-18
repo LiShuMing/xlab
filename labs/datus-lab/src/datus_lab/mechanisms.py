@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -375,6 +375,7 @@ def run_mechanism_verification(*, datus_repo: Path, local_dir: Path) -> dict[str
         input=_PROBE_SCRIPT,
         capture_output=True,
         text=True,
+        check=False,
         timeout=60,
     )
     if proc.returncode != 0:
@@ -383,7 +384,7 @@ def run_mechanism_verification(*, datus_repo: Path, local_dir: Path) -> dict[str
     raw_checks = json.loads(proc.stdout.strip().splitlines()[-1])
     all_passed = bool(raw_checks.pop("all_passed", False))
     payload: dict[str, Any] = {
-        "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "datus_commit": _git_head(datus_repo),
         "all_passed": all_passed,
         "checks": raw_checks,

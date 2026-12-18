@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import os
 import unittest
+
 import torch
 import torch.nn.functional as F
-
 from infer_engine.device import resolve_device
 from llm_mechanisms.flash_attention import (
     flash_attention_forward,

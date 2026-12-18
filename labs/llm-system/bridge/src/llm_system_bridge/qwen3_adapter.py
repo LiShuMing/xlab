@@ -9,9 +9,9 @@ Metal MSL / Triton PagedAttention kernel.
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 import torch
 import torch.nn.functional as F
-
 from infer_engine.model import PagedSequenceBatchItem
 from infer_engine.paged_attention import has_paged_attention_kernel, paged_attention_decode
 from infer_engine.paged_kv import PagedKVCache

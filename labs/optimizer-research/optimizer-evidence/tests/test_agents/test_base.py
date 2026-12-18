@@ -57,7 +57,7 @@ def test_base_agent_abstract():
 
     # Verify BaseAgent has abstract execute method
     assert hasattr(BaseAgent, "execute")
-    execute_method = getattr(BaseAgent, "execute")
+    execute_method = BaseAgent.execute
     assert callable(execute_method)
 
     # Verify we cannot instantiate BaseAgent directly

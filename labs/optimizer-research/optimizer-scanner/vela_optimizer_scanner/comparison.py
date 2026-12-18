@@ -89,10 +89,7 @@ class CanonicalNormalizer:
         for engine, names in by_engine.items():
             for name in names:
                 # Use name as canonical if it looks standardized
-                if "." in name:
-                    canonical = name
-                else:
-                    canonical = f"{category}.{name.lower().replace(' ', '_')}"
+                canonical = name if "." in name else f"{category}.{name.lower().replace(' ', '_')}"
 
                 key = f"{engine}::{name}"
                 self.canonical_map[category][key] = canonical

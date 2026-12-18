@@ -34,10 +34,10 @@ def synchronize(device: torch.device) -> None:
 
 def environment() -> dict:
     result = subprocess.run(
-        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False
+        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False, timeout=10
     )
     dirty = subprocess.run(
-        ["git", "status", "--porcelain"], capture_output=True, text=True, check=False
+        ["git", "status", "--porcelain"], capture_output=True, text=True, check=False, timeout=10
     )
     cuda = torch.cuda.is_available()
     cuda_devices = []

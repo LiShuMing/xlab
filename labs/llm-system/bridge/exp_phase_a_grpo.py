@@ -13,14 +13,13 @@ A4 (M3.2 Confidence Early-Abort Pareto Frontier on 40 Countdown dev prompts x n=
 
 from __future__ import annotations
 
-from collections import Counter
 import json
-from pathlib import Path
 import statistics
 import time
-import torch
-from transformers import AutoTokenizer
+from collections import Counter
+from pathlib import Path
 
+import torch
 from infer_engine.device import empty_cache, probe_device_env, resolve_device
 from llm_system_bridge.grpo_rollout import PagedRolloutEngine
 from reasoning_lab.config import Config
@@ -32,6 +31,7 @@ from reasoning_lab.runs import Run
 from reasoning_lab.runtime import Monitor, seed_all
 from reasoning_lab.tasks import verify
 from reasoning_lab.training import train
+from transformers import AutoTokenizer
 
 SYSTEM_ROOT = Path(__file__).resolve().parents[1]
 TRAIN_ROOT = SYSTEM_ROOT / "training"
@@ -206,8 +206,12 @@ def _run_early_abort_pareto(
         enable_prefix_cache=True,
     )
     # Run in chunks of 8 prompts (64 concurrent trajectories)
-    def eval_threshold(thresh: float | None, label: str) -> tuple[dict, list[float]]:
-        engine.invalidate_prefix_cache()
+    def eval_threshold(
+        rollout_engine: PagedRolloutEngine,
+        thresh: float | None,
+        label: str,
+    ) -> tuple[dict, list[float]]:
+        rollout_engine.invalidate_prefix_cache()
         total_toks = 0
         total_aborted = 0
         peak_blocks = 0
@@ -221,7 +225,7 @@ def _run_early_abort_pareto(
             chunk_prompts = prompts[chunk_start : chunk_start + 8]
             chunk_tasks = tasks[chunk_start : chunk_start + 8]
             chunk_seeds = seeds[chunk_start : chunk_start + 8]
-            sample_groups, m = engine.rollout_batch(
+            sample_groups, m = rollout_engine.rollout_batch(
                 chunk_prompts,
                 group_size,
                 max_new_tokens,
@@ -239,12 +243,12 @@ def _run_early_abort_pareto(
 
             # Also inspect finished requests' first-window confidences on baseline run
             if thresh is None:
-                for req in engine.engine.finished[-len(chunk_prompts) * group_size :]:
+                for req in rollout_engine.engine.finished[-len(chunk_prompts) * group_size :]:
                     if len(req.token_topk_logprobs) >= window_size:
                         w = req.token_topk_logprobs[:window_size]
                         window_confs.append(sum(w) / len(w))
 
-            for t, grp in zip(chunk_tasks, sample_groups):
+            for t, grp in zip(chunk_tasks, sample_groups, strict=True):
                 texts = [answer_text(tokenizer, s.token_ids).strip() for s in grp]
                 verdicts = [verify(t, txt).correct for txt in texts]
                 pass1_hits += sum(verdicts)
@@ -253,10 +257,10 @@ def _run_early_abort_pareto(
                 # Majority vote among non-aborted trajectories (fall back to all if all aborted)
                 kept = [
                     (txt, ok)
-                    for s, txt, ok in zip(grp, texts, verdicts)
+                    for s, txt, ok in zip(grp, texts, verdicts, strict=True)
                     if s.finish_reason != "low_confidence"
                 ]
-                pool = kept if kept else list(zip(texts, verdicts))
+                pool = kept if kept else list(zip(texts, verdicts, strict=True))
                 counts = Counter(txt for txt, _ in pool)
                 top_ans = counts.most_common(1)[0][0]
                 if verify(t, top_ans).correct:
@@ -277,12 +281,15 @@ def _run_early_abort_pareto(
         }
         return row, window_confs
 
-    base_row, confs = eval_threshold(None, "baseline_no_abort")
+    base_row, confs = eval_threshold(engine, None, "baseline_no_abort")
     confs_sorted = sorted(confs)
-    q = lambda p: confs_sorted[min(len(confs_sorted) - 1, int(len(confs_sorted) * p))]
+
+    def quantile(p: float) -> float:
+        return confs_sorted[min(len(confs_sorted) - 1, int(len(confs_sorted) * p))]
+
     rows = [base_row]
     for label, pct in (("prune_p25", 0.25), ("prune_p50", 0.50), ("prune_p75", 0.75)):
-        r, _ = eval_threshold(q(pct), label)
+        r, _ = eval_threshold(engine, quantile(pct), label)
         r["token_savings_pct"] = round(
             (1.0 - r["total_generated_tokens"] / max(1, base_row["total_generated_tokens"])) * 100.0,
             1,

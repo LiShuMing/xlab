@@ -89,12 +89,16 @@ def read_git_origin(repo_dir: Path) -> str | None:
     """Return origin remote URL if `repo_dir` is a git checkout with origin."""
     if not (repo_dir / ".git").exists():
         return None
-    proc = subprocess.run(
-        ["git", "-C", str(repo_dir), "remote", "get-url", "origin"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_dir), "remote", "get-url", "origin"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        return None
     if proc.returncode != 0:
         return None
     return proc.stdout.strip() or None
@@ -192,12 +196,17 @@ def check_primary_toolchains(envs_dir: Path, report: CheckReport) -> None:
 
     for name, cmd in PRIMARY_TOOLCHAIN_CHECKS:
         script = f'set -euo pipefail; source "{env_sh}"; {cmd}'
-        proc = subprocess.run(
-            ["bash", "-c", script],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            proc = subprocess.run(
+                ["bash", "-c", script],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=15,
+            )
+        except subprocess.TimeoutExpired:
+            report.fail(f"{name}: unavailable (timed out after 15s)")
+            continue
         if proc.returncode == 0:
             first_line = (proc.stdout.strip() or proc.stderr.strip()).splitlines()
             summary = first_line[0] if first_line else "ok"

@@ -239,7 +239,7 @@ def _cmd_run_datus(args: argparse.Namespace) -> int:
         )
         return 0
 
-    proc = subprocess.run(argv, cwd=workspace_dir, env=child_env)
+    proc = subprocess.run(argv, cwd=workspace_dir, env=child_env, check=False)
     return int(proc.returncode)
 
 

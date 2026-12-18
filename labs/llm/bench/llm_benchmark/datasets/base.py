@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 # Global dataset registry: name -> Dataset subclass
-REGISTRY: dict[str, type["Dataset"]] = {}
+REGISTRY: dict[str, type[Dataset]] = {}
 
 
 def register_dataset(name: str):

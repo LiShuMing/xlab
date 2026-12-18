@@ -1,11 +1,11 @@
 """Native policies vs slow models; deterministic benchmark and reference contracts."""
 
 import json
-from pathlib import Path
 import random
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 from oracle import Model
 
@@ -111,7 +111,9 @@ class PolicyContracts(unittest.TestCase):
             ["--batch-ms", "nan"],
             ["--window-size", "0"],
         ):
-            result = subprocess.run([BENCH, *args], capture_output=True, text=True, timeout=10)
+            result = subprocess.run(
+                [BENCH, *args], capture_output=True, text=True, check=False, timeout=10
+            )
             self.assertNotEqual(result.returncode, 0)
 
 

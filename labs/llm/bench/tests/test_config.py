@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import os
+import pytest
 
-from llm_benchmark.config import BenchmarkConfig, ModelConfig, load_config
+from llm_benchmark.config import BenchmarkConfig, load_config
 
 
 class TestLoadConfig:
@@ -101,8 +101,5 @@ class TestGetModelConfig:
         from llm_benchmark.config import get_model_config
 
         config = load_config()
-        try:
+        with pytest.raises(ValueError):
             get_model_config(config)
-            assert False, "Should have raised ValueError"
-        except ValueError:
-            pass

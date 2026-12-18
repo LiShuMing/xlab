@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import pytest
-
+from llm_benchmark.metrics.code_metrics import compute_pass_at_k_scores, pass_at_k
 from llm_benchmark.metrics.math_metrics import exact_match, math_score, numeric_match
-from llm_benchmark.metrics.code_metrics import pass_at_k, compute_pass_at_k_scores
 
 
 class TestExactMatch:

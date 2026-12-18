@@ -5,12 +5,12 @@ operators use three-valued logic. Numeric operations use Python numeric values;
 this prototype has no DECIMAL, overflow, collation or static SQL type contract.
 """
 
+import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
-import re
-from typing import Any, Iterable, Mapping
-
+from typing import Any
 
 _ARITY = {
     "col": 0, "lit": 0, "add": 2, "sub": 2, "mul": 2, "div": 2,

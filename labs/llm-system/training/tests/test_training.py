@@ -238,7 +238,7 @@ def test_grpo_cross_question_accumulation_matches_joint_backward():
         joint_losses.append(loss)
     (torch.stack(joint_losses).mean()).backward()
 
-    for p, q in zip(a.parameters(), b.parameters()):
+    for p, q in zip(a.parameters(), b.parameters(), strict=True):
         if p.requires_grad:
             assert p.grad is not None and q.grad is not None
             torch.testing.assert_close(p.grad, q.grad)

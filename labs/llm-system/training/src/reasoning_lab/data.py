@@ -89,7 +89,7 @@ def generate_dataset(
         rows = []
         # 尝试次数设上限而不是 while True：题目空间太小的时候要显式失败，
         # 否则脚本会在这里无限转圈
-        for attempt in range(max(10000, count * 500)):
+        for _attempt in range(max(10000, count * 500)):
             if len(rows) == count:
                 break
             # L2 is the first curriculum. L1's finite space must not be inflated.

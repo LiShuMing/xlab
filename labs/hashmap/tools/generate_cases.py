@@ -2,8 +2,8 @@
 
 import argparse
 import json
-from pathlib import Path
 import random
+from pathlib import Path
 
 CASES = [
     ("short8", 8, 8),

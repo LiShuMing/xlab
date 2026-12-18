@@ -18,7 +18,7 @@ class ExtensionTests(unittest.TestCase):
         self.assertGreater(cheap, Cost())
         self.assertEqual((cheap + expensive).objective, 21)
         with self.assertRaises(ValueError):
-            cheap < Cost(rows=1)
+            _ = cheap < Cost(rows=1)
 
     def test_real_cascades_uses_custom_whole_tree_cost(self):
         calls = []

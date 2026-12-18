@@ -350,7 +350,7 @@ def test_save_report_unsupported_format():
         path = Path(tmpdir) / "report.txt"
         try:
             generator.save_report(str(path), format="txt")
-            assert False, "Should have raised ValueError"
+            raise AssertionError("Should have raised ValueError")
         except ValueError as e:
             assert "Unsupported format" in str(e)
 

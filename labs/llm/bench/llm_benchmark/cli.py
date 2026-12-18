@@ -15,7 +15,7 @@ import csv
 import json
 import logging
 import statistics
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import click
@@ -74,10 +74,7 @@ def run(
     model_config = get_model_config(config, model)
     concurrency = _resolve_max_concurrent(model_config, max_concurrent)
 
-    if dataset == "all":
-        datasets = list_datasets()
-    else:
-        datasets = [dataset]
+    datasets = list_datasets() if dataset == "all" else [dataset]
 
     click.echo(f"Model: {model_config.name} ({model_config.base_url})")
     click.echo(f"Datasets: {', '.join(datasets)}")
@@ -343,7 +340,7 @@ def compare_models(
     summary = {
         "meta": {
             "benchmark_version": __version__,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "endpoint_base_url": endpoint_config.base_url,
             "endpoint_model": endpoint_config.name,
             "models": model_names,
@@ -595,10 +592,7 @@ def compare(a_path: str, b_path: str):
 def report(result_path: str, output: str | None):
     """Generate an HTML visualization report from a result JSON file."""
     path = Path(result_path)
-    if output:
-        output_path = Path(output)
-    else:
-        output_path = path.parent / f"{path.stem}.html"
+    output_path = Path(output) if output else path.parent / f"{path.stem}.html"
 
     with open(path) as f:
         result = json.load(f)

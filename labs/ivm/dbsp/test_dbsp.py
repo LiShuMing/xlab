@@ -1,6 +1,18 @@
 
-from dbsp import *
 import math
+
+from dbsp import (
+    Delay,
+    Differentiate,
+    IntegerAddition,
+    Stream,
+    StreamAddition,
+    StreamHandle,
+    ZSet,
+    ZSetAddition,
+    join,
+    step_until_fixpoint,
+)
 
 def test_integer_addition_is_commutative():
     a = 5
@@ -79,6 +91,11 @@ def test_stream_addition():
 def test_join():
     some_zset: ZSet[int] = ZSet({1: 1, 2: 1, 3: 1, 4: 1})
     other_zset: ZSet[int] = ZSet({4: 1, 9: 1})
-    some_join_cmp = lambda left, right: left == math.isqrt(right)
-    some_post_join_projection = lambda left, right: left
+
+    def some_join_cmp(left: int, right: int) -> bool:
+        return left == math.isqrt(right)
+
+    def some_post_join_projection(left: int, right: int) -> int:
+        return left
+
     print(join(some_zset, other_zset, some_join_cmp, some_post_join_projection))

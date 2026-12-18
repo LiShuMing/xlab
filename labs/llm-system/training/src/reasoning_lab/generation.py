@@ -234,7 +234,7 @@ def generate_batch(
                 keep_positions: list[int] = []
                 next_active: list[int] = []
                 next_ids: list[list[int]] = []
-                for pos, (cand, token_id) in enumerate(zip(active, next_tokens)):
+                for pos, (cand, token_id) in enumerate(zip(active, next_tokens, strict=True)):
                     responses[cand].append(token_id)
                     log_probs[cand].append(step_dist[pos, token_id])
                     times[cand].append(elapsed)

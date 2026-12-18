@@ -303,37 +303,29 @@ class AnalysisHarness:
         """Get framework-specific questions."""
         framework = task.optimizer_framework.value
 
-        if framework == "cascades":
-            return """Cascades-specific questions:
+        questions_by_framework = {
+            "cascades": """Cascades-specific questions:
 - Does this rule trigger Enforcer insertion?
 - How does it control Memo explore depth?
-- Which group expressions does it match?"""
-
-        elif framework == "optgen":
-            return """Optgen DSL-specific questions:
+- Which group expressions does it match?""",
+            "optgen": """Optgen DSL-specific questions:
 - What is the algebraic semantics of the match pattern?
 - What is the algebraic semantics of the replace pattern?
-- What Memo expression does this transform?"""
-
-        elif framework == "custom":
-            return """Custom optimizer questions:
+- What Memo expression does this transform?""",
+            "custom": """Custom optimizer questions:
 - In which Pass does this optimization execute?
 - Is this transformation idempotent?
-- What are the dependencies between Passes?"""
-
-        elif framework == "path_based":
-            return """Path-based questions:
+- What are the dependencies between Passes?""",
+            "path_based": """Path-based questions:
 - What type of Path does this function generate?
 - Which cost functions does it interact with?
-- How does it compare path costs?"""
-
-        elif framework == "volcano":
-            return """Volcano-specific questions:
+- How does it compare path costs?""",
+            "volcano": """Volcano-specific questions:
 - Does this rule belong to HepPlanner or VolcanoPlanner?
 - What is the rule's place in the optimization phase?
-- How does it interact with the trait system?"""
-
-        return ""
+- How does it interact with the trait system?""",
+        }
+        return questions_by_framework.get(framework, "")
 
     def _parse_json_response(self, content: str) -> dict[str, Any] | None:
         """Parse JSON from LLM response."""

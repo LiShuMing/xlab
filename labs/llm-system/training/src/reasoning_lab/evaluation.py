@@ -118,7 +118,7 @@ def evaluate(
             synchronize(device)
             batch_seconds = time.perf_counter() - started
             total_gen_tokens = sum(len(s.token_ids) for s in batch_samples) or len(batch_samples)
-            for candidate, (seed, sample) in enumerate(zip(seeds, batch_samples)):
+            for candidate, (seed, sample) in enumerate(zip(seeds, batch_samples, strict=True)):
                 text = answer_text(tokenizer, sample.token_ids)
                 verdict = verify(task, text)
                 sample_seconds = batch_seconds * (len(sample.token_ids) / total_gen_tokens)

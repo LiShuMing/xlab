@@ -26,6 +26,7 @@ def listener(origin: str) -> int | None:
         ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
         capture_output=True,
         text=True,
+        check=False,
         timeout=5,
     )
     if result.returncode not in {0, 1}:
@@ -163,6 +164,7 @@ def restart(args) -> None:
         env={**environment(profile), "LLM_OBSERVE_PREFLIGHT": "1"},
         capture_output=True,
         text=True,
+        check=False,
         timeout=60,
     )
     (artifact / "preflight.log").write_text(preflight.stdout + preflight.stderr)

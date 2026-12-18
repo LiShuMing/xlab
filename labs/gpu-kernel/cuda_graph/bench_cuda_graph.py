@@ -17,13 +17,13 @@ Key verification & metrics:
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass
+import functools
 import json
-from pathlib import Path
 import statistics
 import sys
 import time
-from typing import Any
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 import torch
 import torch.nn as nn
@@ -353,6 +353,25 @@ def profile_mode(
     )
 
 
+def _run_eager_step(
+    model: StackedDecodeModel,
+    input_x: torch.Tensor,
+    k_caches: list[torch.Tensor],
+    v_caches: list[torch.Tensor],
+) -> None:
+    with torch.no_grad():
+        _ = model(input_x, k_caches, v_caches)
+
+
+def _run_graph_step(
+    static_x: torch.Tensor,
+    input_x: torch.Tensor,
+    graph: torch.cuda.CUDAGraph,
+) -> None:
+    static_x.copy_(input_x)
+    graph.replay()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="M1.3: CUDA Graph vs Eager launch-overhead benchmark and Chrome Trace."
@@ -404,15 +423,11 @@ def main() -> None:
             static_x = torch.randn((bs, 1, spec.hidden), device="cuda", dtype=dtype)
             input_x = torch.randn_like(static_x)
 
-            def run_eager() -> None:
-                with torch.no_grad():
-                    _ = model(input_x, k_caches, v_caches)
+            run_eager = functools.partial(_run_eager_step, model, input_x, k_caches, v_caches)
 
             graph, _static_out = capture_decode_graph(model, static_x, k_caches, v_caches)
 
-            def run_graph() -> None:
-                static_x.copy_(input_x)
-                graph.replay()
+            run_graph = functools.partial(_run_graph_step, static_x, input_x, graph)
 
             eager_wall, eager_gpu = measure_wall_and_gpu_ms(run_eager, warmup=10, iters=40)
             graph_wall, graph_gpu = measure_wall_and_gpu_ms(run_graph, warmup=10, iters=40)
@@ -452,7 +467,7 @@ def main() -> None:
                 prof_summaries.append(profile_mode("eager", spec, bs, run_eager, run_dir))
                 prof_summaries.append(profile_mode("cudagraph", spec, bs, run_graph, run_dir))
 
-            del graph, _static_out, k_caches, v_caches, static_x, input_x
+            del run_eager, run_graph, graph, _static_out, k_caches, v_caches, static_x, input_x
             torch.cuda.empty_cache()
 
         del model

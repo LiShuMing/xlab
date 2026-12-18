@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
 import datetime as dt
 import json
 import os
-from pathlib import Path
 import statistics
-from typing import Any, Callable
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
 
 import torch
 
@@ -39,7 +40,7 @@ def probe_gpu_env() -> dict[str, Any]:
     props = torch.cuda.get_device_properties(0)
     cc_major, cc_minor = torch.cuda.get_device_capability(0)
     return {
-        "timestamp_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timestamp_utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "device_name": props.name,
         "compute_capability": f"{cc_major}.{cc_minor}",
         "sm_count": props.multi_processor_count,
@@ -84,7 +85,7 @@ def benchmark_cuda_fn(
         ends[i].record()
 
     torch.cuda.synchronize()
-    times_ms = sorted(s.elapsed_time(e) for s, e in zip(starts, ends))
+    times_ms = sorted(s.elapsed_time(e) for s, e in zip(starts, ends, strict=True))
     p95_idx = min(len(times_ms) - 1, int(0.95 * (len(times_ms) - 1)))
     return TimingStats(
         median_ms=statistics.median(times_ms),
@@ -97,7 +98,7 @@ def benchmark_cuda_fn(
 
 def create_run_dir(lab_root: Path, suite_name: str) -> Path:
     """Create a timestamped output directory under .local/runs/."""
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%SZ")
+    stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%SZ")
     run_dir = lab_root / ".local" / "runs" / f"{stamp}-{suite_name}"
     run_dir.mkdir(parents=True, exist_ok=True)
     return run_dir

@@ -60,7 +60,7 @@ def run_udp_server(bind: str, port: int, duration: float) -> None:
             data, _ = srv.recvfrom(2048)
             if data:
                 rx += 1
-        except socket.timeout:
+        except TimeoutError:
             continue
     srv.close()
     print(f"udp_server app_received={rx}")

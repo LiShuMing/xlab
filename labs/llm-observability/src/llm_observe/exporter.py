@@ -8,6 +8,7 @@ import signal
 import subprocess
 import threading
 import time
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -68,10 +69,8 @@ def parse_nvidia_smi(text: str) -> dict[str, float]:
         "gpu_memory_total_bytes": mem_total_mib * 1024.0 * 1024.0,
         "gpu_temperature_celsius": temp_c,
     }
-    try:
+    with suppress(ValueError):
         metrics["gpu_power_draw_watts"] = parse_float(parts[5], "power.draw")
-    except ValueError:
-        pass
     return metrics
 
 

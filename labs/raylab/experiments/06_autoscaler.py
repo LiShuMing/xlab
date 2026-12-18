@@ -1,11 +1,11 @@
 """调用当前源码真实算法；不申请云主机／Pod，也不启动节点。"""
+from common import run
 from ray.autoscaler.v2.instance_manager.common import InstanceUtil
 from ray.autoscaler.v2.instance_manager.config import NodeTypeConfig
 from ray.autoscaler.v2.scheduler import ResourceDemandScheduler, SchedulingRequest
 from ray.autoscaler.v2.schema import AutoscalerInstance
 from ray.autoscaler.v2.utils import ResourceRequestUtil
 from ray.core.generated.instance_manager_pb2 import Instance
-from common import run
 
 
 def plan(count, *, pending=0, max_nodes=3, gpu_per_request=1):

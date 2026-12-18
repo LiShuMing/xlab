@@ -9,14 +9,33 @@ the mandatory original-plan fallback is excluded from that exploration budget.
 Costs are heuristic logical work estimates, never measured runtime evidence.
 """
 
+import math
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, replace
 from itertools import permutations
-import math
-from typing import Callable, Iterable
 
-from ..core.relational import (Aggregate, Distinct, Expr, Filter, Join, Project, Rel,
-                               Scan, Sort, Union, Window, children, col, conjunction, conjuncts,
-                               eval_expr, lit, replace_children, sql_truth, substitute)
+from ..core.relational import (
+    Aggregate,
+    Distinct,
+    Expr,
+    Filter,
+    Join,
+    Project,
+    Rel,
+    Scan,
+    Sort,
+    Union,
+    Window,
+    children,
+    col,
+    conjunction,
+    conjuncts,
+    eval_expr,
+    lit,
+    replace_children,
+    sql_truth,
+    substitute,
+)
 
 
 @dataclass(frozen=True)

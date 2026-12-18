@@ -13,12 +13,18 @@ ROOT = Path(__file__).resolve().parents[1]
 class GitHooksTests(unittest.TestCase):
     def _init_repo(self, tmpdir: str) -> Path:
         repo = Path(tmpdir)
-        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True, timeout=20)
         shutil.copytree(ROOT / ".githooks", repo / ".githooks")
         (repo / "tools").mkdir()
         shutil.copy2(ROOT / "tools/check_formatting.py", repo / "tools/check_formatting.py")
         shutil.copy2(ROOT / "tools/install-hooks.sh", repo / "tools/install-hooks.sh")
-        subprocess.run(["bash", "tools/install-hooks.sh"], cwd=repo, check=True, capture_output=True)
+        subprocess.run(
+            ["bash", "tools/install-hooks.sh"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            timeout=20,
+        )
         return repo
 
     def _gmail_env(self) -> dict[str, str]:
@@ -40,11 +46,12 @@ class GitHooksTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=20,
             )
             self.assertEqual(check.returncode, 0, check.stderr)
 
             (repo / "hello.txt").write_text("hello\n", encoding="utf-8")
-            subprocess.run(["git", "add", "hello.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "add", "hello.txt"], cwd=repo, check=True, timeout=20)
             commit = subprocess.run(
                 ["git", "commit", "-m", "test: valid gmail commit"],
                 cwd=repo,
@@ -52,6 +59,7 @@ class GitHooksTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=20,
             )
             self.assertEqual(commit.returncode, 0, commit.stderr)
 
@@ -59,7 +67,7 @@ class GitHooksTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = self._init_repo(tmp)
             (repo / "a.txt").write_text("ok\n", encoding="utf-8")
-            subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "add", "a.txt"], cwd=repo, check=True, timeout=20)
 
             bad_env = self._gmail_env()
             bad_env["GIT_AUTHOR_EMAIL"] = "someone@example.com"
@@ -70,6 +78,7 @@ class GitHooksTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=20,
             )
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("RULES.md", res.stderr)
@@ -82,6 +91,7 @@ class GitHooksTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=20,
             )
             self.assertNotEqual(res2.returncode, 0)
             self.assertIn("2048", res2.stderr)
@@ -93,7 +103,12 @@ class GitHooksTests(unittest.TestCase):
             # .obsidian state
             (repo / "docs/.obsidian").mkdir(parents=True)
             (repo / "docs/.obsidian/workspace.json").write_text("{}\n", encoding="utf-8")
-            subprocess.run(["git", "add", "-f", "docs/.obsidian/workspace.json"], cwd=repo, check=True)
+            subprocess.run(
+                ["git", "add", "-f", "docs/.obsidian/workspace.json"],
+                cwd=repo,
+                check=True,
+                timeout=20,
+            )
             res = subprocess.run(
                 ["git", "commit", "-m", "test: obsidian"],
                 cwd=repo,
@@ -101,15 +116,16 @@ class GitHooksTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=20,
             )
             self.assertNotEqual(res.returncode, 0)
             self.assertIn(".obsidian", res.stderr)
-            subprocess.run(["git", "reset", "-q"], cwd=repo, check=True)
+            subprocess.run(["git", "reset", "-q"], cwd=repo, check=True, timeout=20)
 
             # Windows-incompatible trailing space filename
             bad_file = repo / "bad_name.txt "
             bad_file.write_text("hi\n", encoding="utf-8")
-            subprocess.run(["git", "add", "bad_name.txt "], cwd=repo, check=True)
+            subprocess.run(["git", "add", "bad_name.txt "], cwd=repo, check=True, timeout=20)
             res2 = subprocess.run(
                 ["git", "commit", "-m", "test: trailing space"],
                 cwd=repo,
@@ -117,15 +133,16 @@ class GitHooksTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=20,
             )
             self.assertNotEqual(res2.returncode, 0)
             self.assertIn("Windows-incompatible", res2.stderr)
-            subprocess.run(["git", "reset", "-q"], cwd=repo, check=True)
+            subprocess.run(["git", "reset", "-q"], cwd=repo, check=True, timeout=20)
 
             # Secret token pattern (built dynamically to keep this file clean)
             fake_token = "ghp_" + ("A" * 30)
             (repo / "leak.txt").write_text(f"token={fake_token}\n", encoding="utf-8")
-            subprocess.run(["git", "add", "leak.txt"], cwd=repo, check=True)
+            subprocess.run(["git", "add", "leak.txt"], cwd=repo, check=True, timeout=20)
             res3 = subprocess.run(
                 ["git", "commit", "-m", "test: secret"],
                 cwd=repo,
@@ -133,6 +150,7 @@ class GitHooksTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=20,
             )
             self.assertNotEqual(res3.returncode, 0)
             self.assertIn("credential pattern", res3.stderr)

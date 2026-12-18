@@ -8,7 +8,6 @@ import pathlib
 import time
 
 import numpy as np
-
 from lerobot.envs.factory import make_env, make_env_config
 
 

@@ -277,12 +277,11 @@ class VolcanoPlanner:
 
         # Check if we already have a canonical RelNode with this digest
         for existing_digest, canonical_rel in self._digest_map.items():
-            if existing_digest == digest:
+            if existing_digest == digest and canonical_rel.id in self.map_rel_to_subset:
                 # Already exists — return its subset
-                if canonical_rel.id in self.map_rel_to_subset:
-                    subset = self.map_rel_to_subset[canonical_rel.id]
-                    self.map_rel_to_subset[rel.id] = subset
-                    return subset
+                subset = self.map_rel_to_subset[canonical_rel.id]
+                self.map_rel_to_subset[rel.id] = subset
+                return subset
 
         # Store in digest map
         self._digest_map[digest] = rel
@@ -297,9 +296,8 @@ class VolcanoPlanner:
         # Record parent relationships
         for child in rel.inputs:
             child_subset = self.map_rel_to_subset.get(child.id)
-            if child_subset:
-                if rel not in child_subset.rel_set.parents:
-                    child_subset.rel_set.parents.append(rel)
+            if child_subset and rel not in child_subset.rel_set.parents:
+                child_subset.rel_set.parents.append(rel)
 
         # Update best costs
         self._update_best_costs()
@@ -335,10 +333,13 @@ class VolcanoPlanner:
             best_physical_cost = Cost.INFINITY
 
             for subset in child_subset.rel_set.subsets:
-                if subset.trait_set.convention != Convention.NONE:
-                    if subset.best is not None and subset.best_cost < best_physical_cost:
-                        best_physical_cost = subset.best_cost
-                        best_physical = subset.best
+                if (
+                    subset.trait_set.convention != Convention.NONE
+                    and subset.best is not None
+                    and subset.best_cost < best_physical_cost
+                ):
+                    best_physical_cost = subset.best_cost
+                    best_physical = subset.best
 
             if best_physical is not None:
                 parent_rel.inputs[i] = best_physical

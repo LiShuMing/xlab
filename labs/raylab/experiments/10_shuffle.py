@@ -4,9 +4,8 @@ import re
 import numpy as np
 import ray
 import ray.data
-from ray.data._internal.util import explain_plan
-
 from common import RUN_DIR, run, session
+from ray.data._internal.util import explain_plan
 
 STATS_LINE = re.compile(
     r"^Operator (\d+) (.+?): "

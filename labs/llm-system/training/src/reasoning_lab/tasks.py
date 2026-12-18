@@ -276,7 +276,7 @@ def _sql_sort_key(row: tuple) -> tuple:
     def cell_key(value: object) -> tuple[int, object]:
         if value is None:
             return (0, "")
-        if isinstance(value, bool) or isinstance(value, int):
+        if isinstance(value, (bool, int)):
             return (1, int(value))
         if isinstance(value, float):
             return (2, value)

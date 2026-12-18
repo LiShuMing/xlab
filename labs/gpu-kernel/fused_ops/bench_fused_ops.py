@@ -10,11 +10,12 @@ Compares:
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass
+import functools
 import json
-from pathlib import Path
 import subprocess
 import sys
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 import torch
 import torch.nn.functional as F
@@ -155,9 +156,9 @@ def run_benchmarks(cuda_binary: Path) -> list[KernelBenchRow]:
         # --- RMSNorm ---
         rms_bytes = (2 * rows * cols + cols) * elem_bytes
         rms_impls = [
-            ("pytorch_eager", lambda: eager_rmsnorm(x, w, eps)),
-            ("pytorch_builtin", lambda: F.rms_norm(x, (cols,), w, eps)),
-            ("triton_fused", lambda: triton_rmsnorm(x, w, eps)),
+            ("pytorch_eager", functools.partial(eager_rmsnorm, x, w, eps)),
+            ("pytorch_builtin", functools.partial(F.rms_norm, x, (cols,), w, eps)),
+            ("triton_fused", functools.partial(triton_rmsnorm, x, w, eps)),
         ]
         eager_ms = 0.0
         for impl_name, fn in rms_impls:
@@ -197,9 +198,9 @@ def run_benchmarks(cuda_binary: Path) -> list[KernelBenchRow]:
         # --- Softmax ---
         sm_bytes = (2 * rows * cols) * elem_bytes
         sm_impls = [
-            ("pytorch_eager", lambda: eager_softmax(x)),
-            ("pytorch_builtin", lambda: torch.softmax(x, dim=-1)),
-            ("triton_fused", lambda: triton_softmax(x)),
+            ("pytorch_eager", functools.partial(eager_softmax, x)),
+            ("pytorch_builtin", functools.partial(torch.softmax, x, dim=-1)),
+            ("triton_fused", functools.partial(triton_softmax, x)),
         ]
         eager_sm_ms = 0.0
         for impl_name, fn in sm_impls:

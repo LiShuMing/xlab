@@ -30,10 +30,9 @@ from contextlib import contextmanager
 
 import numpy as np
 import ray
+from common import run
 from ray._private import internal_api
 from ray.util.scheduling_strategies import NodeAffinitySchedulingStrategy
-
-from common import run
 
 GCS_PORT = 6379
 WORKER_IP = "127.0.0.2"
@@ -83,7 +82,7 @@ def two_node_cluster():
     def start(tag, args):
         done = subprocess.run(
             [*ray_cli(), "start", *args],
-            env=env, capture_output=True, text=True, timeout=240,
+            env=env, capture_output=True, text=True, check=False, timeout=240,
         )
         if done.returncode != 0:
             raise RuntimeError(
@@ -107,7 +106,11 @@ def two_node_cluster():
         yield head_ip
     finally:
         subprocess.run(
-            [*ray_cli(), "stop", "--force"], env=env, capture_output=True, timeout=180
+            [*ray_cli(), "stop", "--force"],
+            env=env,
+            capture_output=True,
+            check=False,
+            timeout=180,
         )
         for path in (HEAD_TMP, WORKER_TMP):
             shutil.rmtree(path, ignore_errors=True)

@@ -8,11 +8,10 @@ import pathlib
 import time
 
 import imageio
+import lerobot
 import mujoco
 import numpy as np
 import torch
-
-import lerobot
 from lerobot.envs.configs import EnvConfig
 from lerobot.envs.factory import make_env, make_env_config
 from lerobot.policies.pi0.modeling_pi0 import PI0Policy

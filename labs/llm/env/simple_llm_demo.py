@@ -4,9 +4,11 @@
 不依赖 transformers 库，使用 PyTorch 原生功能
 """
 
+import time
+
 import torch
 import torch.nn as nn
-import time
+
 
 class SimpleTransformerBlock(nn.Module):
     """简化的 Transformer Block"""
@@ -204,7 +206,7 @@ def demo_inference():
     print(f"耗时: {elapsed:.2f}s")
     print(f"速度: {tokens_per_sec:.2f} tokens/sec")
     print(f"输出形状: {output.shape}")
-    print(f"\n✅ 推理演示完成\n")
+    print("\n✅ 推理演示完成\n")
 
 def benchmark_matrix_sizes():
     """不同矩阵大小的性能测试"""
@@ -226,7 +228,7 @@ def benchmark_matrix_sizes():
         
         # 预热
         for _ in range(3):
-            c = torch.matmul(a, b)
+            _ = torch.matmul(a, b)
         
         if device.type == "cuda":
             torch.cuda.synchronize()
@@ -235,7 +237,7 @@ def benchmark_matrix_sizes():
         iterations = 10 if size >= 2048 else 20
         start = time.time()
         for _ in range(iterations):
-            c = torch.matmul(a, b)
+            _ = torch.matmul(a, b)
             if device.type == "cuda":
                 torch.cuda.synchronize()
         

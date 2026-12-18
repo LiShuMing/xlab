@@ -193,7 +193,9 @@ def benchmark(model, tokenizer, tasks, cfg, run, monitor) -> dict:
                     )
             sample = samples[0]
             total_generated = sum(len(s.token_ids) for s in samples)
-            intervals = [b - a for a, b in zip(sample.token_seconds, sample.token_seconds[1:])]
+            intervals = [
+                b - a for a, b in zip(sample.token_seconds, sample.token_seconds[1:], strict=False)
+            ]
             row = {
                 "attention": attention,
                 "use_cache": use_cache,

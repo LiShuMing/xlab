@@ -109,10 +109,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_compare(args: argparse.Namespace) -> int:
     """Compare both optimizers on one or more examples."""
-    if args.all:
-        examples = list(EXAMPLES.keys())
-    else:
-        examples = [args.example]
+    examples = list(EXAMPLES.keys()) if args.all else [args.example]
 
     for example_name in examples:
         if example_name not in EXAMPLES:
@@ -587,7 +584,7 @@ def cmd_tpch_bench(args: argparse.Namespace) -> int:
     parsed_count = 0
     same_plan_count = 0
 
-    for qname, desc in list_tpch_queries():
+    for qname, _desc in list_tpch_queries():
         try:
             sql = get_query(qname)
             parse_sql(sql, catalog)

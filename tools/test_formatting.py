@@ -1,10 +1,10 @@
 """Offline fixtures for staged and committed first-party formatting checks."""
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 CHECKER = Path(__file__).with_name('check_formatting.py').resolve()
 
@@ -32,7 +32,7 @@ class FormattingTests(unittest.TestCase):
 
     def check(self, *args):
         return subprocess.run([sys.executable, str(CHECKER), *args], cwd=self.root,
-                              capture_output=True, text=True, timeout=20)
+                              capture_output=True, text=True, check=False, timeout=20)
 
     def test_staged_spaces_filename(self):
         self.write('space name.py', b'x = 1 \n')
@@ -126,7 +126,7 @@ class FormattingTests(unittest.TestCase):
         return subprocess.run(['bash', '-c', script], cwd=self.root,
                               env={**os.environ, 'BASE_SHA': '0' * 40,
                                    'HEAD_SHA': 'HEAD', 'DEFAULT_BRANCH': 'main'},
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, check=False, timeout=20)
 
     def test_new_branch_missing_default_ref_fails_closed(self):
         result = self.new_branch_baseline()

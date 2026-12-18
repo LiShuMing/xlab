@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """PyTorch 安装验证脚本"""
 
-import sys
 import platform
+import sys
 import time
+
 
 def check_basic():
     """基础信息检查"""
@@ -24,12 +25,12 @@ def check_pytorch():
     
     try:
         import torch
-        print(f"✅ PyTorch 已安装")
+        print("✅ PyTorch 已安装")
         print(f"   版本: {torch.__version__}")
         
         # 检查 CUDA/ROCm 可用性
         if torch.cuda.is_available():
-            print(f"✅ GPU 加速可用")
+            print("✅ GPU 加速可用")
             print(f"   GPU 数量: {torch.cuda.device_count()}")
             for i in range(torch.cuda.device_count()):
                 props = torch.cuda.get_device_properties(i)
@@ -37,8 +38,8 @@ def check_pytorch():
                 print(f"   显存: {props.total_memory / 1e9:.2f} GB")
                 print(f"   计算能力: {props.major}.{props.minor}")
         else:
-            print(f"⚠️ GPU 加速不可用，将使用 CPU")
-            print(f"   注意: CPU 推理速度较慢，适合学习和测试")
+            print("⚠️ GPU 加速不可用，将使用 CPU")
+            print("   注意: CPU 推理速度较慢，适合学习和测试")
         
         print()
         return True
@@ -53,7 +54,7 @@ def check_torchvision():
         import torchvision
         print(f"✅ TorchVision 已安装: {torchvision.__version__}")
     except ImportError:
-        print(f"⚠️ TorchVision 未安装")
+        print("⚠️ TorchVision 未安装")
 
 def check_torchaudio():
     """TorchAudio 检查"""
@@ -61,7 +62,7 @@ def check_torchaudio():
         import torchaudio
         print(f"✅ TorchAudio 已安装: {torchaudio.__version__}")
     except ImportError:
-        print(f"⚠️ TorchAudio 未安装")
+        print("⚠️ TorchAudio 未安装")
 
 def simple_tensor_test():
     """简单张量测试"""
@@ -205,7 +206,7 @@ def autograd_test():
     z.backward()
     
     print(f"dz/dx (梯度): {x.grad}")
-    print(f"期望梯度: [4.0, 6.0] (因为 d(x^2)/dx = 2x)")
+    print("期望梯度: [4.0, 6.0] (因为 d(x^2)/dx = 2x)")
     print()
 
 def main():

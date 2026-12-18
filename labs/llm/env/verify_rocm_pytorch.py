@@ -4,10 +4,12 @@ PyTorch ROCm 完整验证脚本
 验证 GPU 是否可用、性能测试、简单神经网络测试
 """
 
+import sys
+import time
+
 import torch
 import torch.nn as nn
-import time
-import sys
+
 
 def print_header(title):
     """打印标题"""
@@ -85,7 +87,7 @@ def tensor_operations_test(device):
     z = x + y
     print(f"   x + 1 = \n{z}")
     
-    print(f"\n3. 矩阵乘法测试:")
+    print("\n3. 矩阵乘法测试:")
     
     # 不同大小的矩阵测试
     sizes = [512, 1024, 2048]
@@ -96,7 +98,7 @@ def tensor_operations_test(device):
         
         # 预热
         for _ in range(3):
-            c = torch.matmul(a, b)
+            _ = torch.matmul(a, b)
         
         if device.type == "cuda":
             torch.cuda.synchronize()
@@ -105,7 +107,7 @@ def tensor_operations_test(device):
         iterations = 10 if size >= 2048 else 20
         start = time.time()
         for _ in range(iterations):
-            c = torch.matmul(a, b)
+            _ = torch.matmul(a, b)
             if device.type == "cuda":
                 torch.cuda.synchronize()
         
@@ -143,9 +145,8 @@ def neural_network_test(device):
     
     # 计算参数量
     total_params = sum(p.numel() for p in model.parameters())
-    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     
-    print(f"模型: SimpleNet (3层全连接)")
+    print("模型: SimpleNet (3层全连接)")
     print(f"总参数量: {total_params:,} ({total_params/1e6:.2f}M)")
     print(f"设备: {device}")
     
@@ -242,12 +243,12 @@ def compare_cpu_gpu():
     
     # 预热
     for _ in range(3):
-        c_cpu = torch.matmul(a_cpu, b_cpu)
+        _ = torch.matmul(a_cpu, b_cpu)
     
     start = time.time()
     iterations = 5
     for _ in range(iterations):
-        c_cpu = torch.matmul(a_cpu, b_cpu)
+        _ = torch.matmul(a_cpu, b_cpu)
     cpu_time = (time.time() - start) / iterations * 1000
     print(f"   平均时间: {cpu_time:.2f} ms")
     
@@ -258,13 +259,13 @@ def compare_cpu_gpu():
     
     # 预热
     for _ in range(10):
-        c_gpu = torch.matmul(a_gpu, b_gpu)
+        _ = torch.matmul(a_gpu, b_gpu)
     torch.cuda.synchronize()
     
     start = time.time()
     iterations = 20
     for _ in range(iterations):
-        c_gpu = torch.matmul(a_gpu, b_gpu)
+        _ = torch.matmul(a_gpu, b_gpu)
         torch.cuda.synchronize()
     gpu_time = (time.time() - start) / iterations * 1000
     print(f"   平均时间: {gpu_time:.2f} ms")
@@ -345,7 +346,7 @@ def simple_training_demo():
     
     print(f"\n训练完成! 耗时: {elapsed:.2f}s")
     print(f"最终参数: w={model.weight.item():.4f}, b={model.bias.item():.4f}")
-    print(f"目标参数: w=2.0000, b=1.0000")
+    print("目标参数: w=2.0000, b=1.0000")
 
 def main():
     """主函数"""

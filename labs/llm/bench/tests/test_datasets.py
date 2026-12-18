@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from llm_benchmark.datasets.base import Dataset, REGISTRY, build_dataset, list_datasets, register_dataset
+from llm_benchmark.datasets.base import (
+    Dataset,
+    build_dataset,
+    list_datasets,
+    register_dataset,
+)
 
 
 class TestRegistry:

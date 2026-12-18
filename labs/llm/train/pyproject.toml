@@ -22,4 +22,5 @@ packages = ["src/llm_lab"]
 testpaths = ["tests"]
 
 [tool.ruff]
-line-length = 100
+extend = "../../../ruff.toml"
+target-version = "py312"

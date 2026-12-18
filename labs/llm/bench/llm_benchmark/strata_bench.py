@@ -13,7 +13,7 @@ import math
 import random
 import statistics
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib import request
 
@@ -361,7 +361,7 @@ def strata(
                     raise RuntimeError(
                         f"Canonical solution failed for {task['task_id']}: {check['stderr']}"
                     )
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+        stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
         run_dir = output_dir / f"{stamp}-{effort}"
         run_dir.mkdir(parents=True, exist_ok=False)
         click.echo(f"Model: {model}; dataset={dataset}; effort={effort}; indices={indices}")

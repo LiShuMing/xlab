@@ -88,7 +88,7 @@ def test_accumulation_is_token_normalized():
         (sft_loss_sum(a, prompt, answer)[0] / tokens).backward()
     loss = sum(sft_loss_sum(b, p, r)[0] for p, r in examples) / tokens
     loss.backward()
-    for p, q in zip(a.parameters(), b.parameters()):
+    for p, q in zip(a.parameters(), b.parameters(), strict=True):
         if p.grad is not None:
             torch.testing.assert_close(p.grad, q.grad)
 
@@ -99,7 +99,7 @@ def test_gradient_checkpointing_matches():
     for model in [a, b]:
         model.train()
         sft_loss_sum(model, [8, 9], [10, 11, 2])[0].backward()
-    for p, q in zip(a.parameters(), b.parameters()):
+    for p, q in zip(a.parameters(), b.parameters(), strict=True):
         if p.grad is not None:
             torch.testing.assert_close(p.grad, q.grad)
 
@@ -191,7 +191,7 @@ def test_logits_to_keep_and_shared_prefix_batch_equivalence():
         seed_all(seed)
         singles.append(generate(model, prompt, 6, 0.7, eos_id=15))
     batched = generate_batch(model, prompt, 4, 6, 0.7, eos_id=15, seeds=seeds)
-    for single, batch_item in zip(singles, batched):
+    for single, batch_item in zip(singles, batched, strict=True):
         assert single.token_ids == batch_item.token_ids
         assert single.finish_reason == batch_item.finish_reason
         torch.testing.assert_close(single.log_probs, batch_item.log_probs, atol=1e-5, rtol=1e-5)
@@ -211,5 +211,5 @@ def test_logits_to_keep_and_shared_prefix_batch_equivalence():
     responses = [[11, 2], [12, 13, 14, 2], [15, 16, 2]]
     individual = [response_log_probs(model, prompt, r, 0.7) for r in responses]
     grouped = response_log_probs_batch(model, prompt, responses, 0.7)
-    for a, b in zip(individual, grouped):
+    for a, b in zip(individual, grouped, strict=True):
         torch.testing.assert_close(a, b, atol=1e-5, rtol=1e-5)

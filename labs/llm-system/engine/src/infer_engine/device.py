@@ -6,6 +6,7 @@ import datetime as dt
 import platform
 import subprocess
 from typing import Any
+
 import torch
 
 
@@ -54,7 +55,7 @@ def _sysctl(key: str) -> str:
 
 def probe_device_env(device: torch.device) -> dict[str, Any]:
     """Collect normalized hardware and runtime metadata for CUDA, MPS, or CPU."""
-    ts = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ts = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     if device.type == "cuda":
         idx = device.index if device.index is not None else torch.cuda.current_device()
         props = torch.cuda.get_device_properties(idx)

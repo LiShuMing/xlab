@@ -485,10 +485,7 @@ class RBOMinerAgent(RuleMinerAgent):
             return True
 
         # If file is in RBO-specific directory
-        if any(pattern in path_lower for pattern in ["rbo", "logicalrule"]):
-            return True
-
-        return False
+        return any(pattern in path_lower for pattern in ["rbo", "logicalrule"])
 
 
 class CBOMinerAgent(RuleMinerAgent):
@@ -702,12 +699,9 @@ class CBOMinerAgent(RuleMinerAgent):
             return True
 
         # If file has cost dependency and looks like a rule
-        if has_cost_dependency and any(
+        return has_cost_dependency and any(
             pattern in path_lower for pattern in ["rule", "opt", "plan"]
-        ):
-            return True
-
-        return False
+        )
 
 
 class ScalarRuleMinerAgent(RuleMinerAgent):
@@ -904,12 +898,9 @@ class ScalarRuleMinerAgent(RuleMinerAgent):
             return True
 
         # If file has scalar patterns and looks like a rule file
-        if has_scalar_patterns and any(
+        return has_scalar_patterns and any(
             pattern in path_lower for pattern in ["rule", "transform", "opt"]
-        ):
-            return True
-
-        return False
+        )
 
 
 class PostOptimizerMinerAgent(RuleMinerAgent):
@@ -1104,7 +1095,4 @@ class PostOptimizerMinerAgent(RuleMinerAgent):
             return True
 
         # If file has post-opt patterns
-        if has_post_opt_patterns:
-            return True
-
-        return False
+        return bool(has_post_opt_patterns)

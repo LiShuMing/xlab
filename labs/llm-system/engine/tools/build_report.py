@@ -5,8 +5,8 @@ from __future__ import annotations
 import datetime as dt
 import html
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 LAB_ROOT = Path(__file__).resolve().parent.parent
 
@@ -203,7 +203,7 @@ def main() -> None:
       <div class="card"><div class="k">M3.5a PagedAttention ({html.escape(data['m35a_paged_attention_kernel']['kernel_backend'])})</div><strong>{m35a_b16['attn_speedup']}× 算子</strong><small>B=16 整网 24 层提速 {m35a_b16['full_24l_speedup']}×</small></div>"""
 
     phase3_html = render_phase3_sections(data)
-    built_utc = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    built_utc = dt.datetime.now(dt.UTC).strftime("%Y-%m-%d %H:%M UTC")
     doc = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>

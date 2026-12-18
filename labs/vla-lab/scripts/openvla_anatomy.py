@@ -127,7 +127,7 @@ def main() -> None:
         f"- 词表规模：`{tok_res['vocab_size']}`；动作占用末尾 Token ID 区间：`{tok_res['action_token_id_range']}`（`action_token_begin_idx={tok_res['action_token_begin_idx']}`）",
         f"- 归一化区间 `[-1, 1]` 下理论半格量化误差：`{tok_res['theoretical_half_bin']:.5f}`",
         f"- 1000 步 7-DoF 随机轨迹实测误差：Mean=`{tok_res['empirical_mean_err']:.5f}` · P99=`{tok_res['empirical_p99_err']:.5f}` · Max=`{tok_res['empirical_max_err']:.5f}`",
-        f"- 样本对比：",
+        "- 样本对比：",
         f"  - 输入连续动作：`{tok_res['sample_in']}`",
         f"  - 离散 Token ID：`{tok_res['sample_ids']}`",
         f"  - 解码还原动作：`{tok_res['sample_out']}`",
