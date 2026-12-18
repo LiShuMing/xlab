@@ -1,4 +1,5 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
 echo "=========================================="
 echo "      ROCm GPU 诊断脚本"
@@ -8,7 +9,7 @@ echo -e "\n【1】环境变量检查:"
 echo "HSA_OVERRIDE_GFX_VERSION=${HSA_OVERRIDE_GFX_VERSION:-未设置}"
 echo "PYTORCH_ROCM_ARCH=${PYTORCH_ROCM_ARCH:-未设置}"
 echo "LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-未设置}"
-echo "PATH 包含 rocm: $(echo $PATH | grep -o 'rocm' || echo '否')"
+echo "PATH 包含 rocm: $(echo "$PATH" | grep -o 'rocm' || echo '否')"
 
 echo -e "\n【2】ROCm 工具检查:"
 which rocminfo 2>/dev/null && echo "✅ rocminfo: $(which rocminfo)" || echo "❌ rocminfo 未安装"
@@ -42,14 +43,15 @@ fi
 echo -e "\n【5】ROCm 安装路径检查:"
 if [ -d /opt/rocm ]; then
     echo "✅ /opt/rocm 存在"
-    ls -la /opt/rocm/bin/ 2>/dev/null | head -10
+    (ls -la /opt/rocm/bin/ 2>/dev/null || true) | head -n 10
 else
     echo "❌ /opt/rocm 不存在"
 fi
 
 echo -e "\n【6】PyTorch GPU 检查:"
+# shellcheck disable=SC1090,SC1091
 source ~/pytorch_env/bin/activate 2>/dev/null || echo "⚠️ 无法激活虚拟环境"
-python3 << 'PYEOF'
+python3 << 'PYEOF' || true
 import sys
 try:
     import torch

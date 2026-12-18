@@ -7,6 +7,19 @@ make -s all
 # Use /var/tmp (disk-backed ext4/xfs) instead of /tmp (often tmpfs).
 TEST_FILE="${TEST_FILE:-/var/tmp/ebpf_pagecache.dat}"
 SIZE_MB="${SIZE_MB:-16}"
+TMP_DIR="$(mktemp -d)"
+BT_PID=""
+
+cleanup() {
+    if [[ -n "$BT_PID" ]]; then
+        sudo kill -INT "$BT_PID" 2>/dev/null || true
+        wait "$BT_PID" 2>/dev/null || true
+        BT_PID=""
+    fi
+    rm -rf "$TMP_DIR"
+    rm -f "$TEST_FILE"
+}
+trap cleanup EXIT
 
 echo "================================================================"
 echo "Experiment 1A: Page Cache Hit/Miss & Readahead (bpftrace)"
@@ -24,10 +37,12 @@ for mode in seq rand fadv_rand fadv_will warm; do
         sync
         echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
     fi
-    sudo bpftrace -q --no-warnings ./pagecache.bt >"/tmp/bt_pc_${mode}.log" 2>&1 &
+    bt_log="$TMP_DIR/bt_pc_${mode}.log"
+    : >"$bt_log"
+    sudo sh -c 'exec bpftrace -q --no-warnings ./pagecache.bt >"$1" 2>&1' _ "$bt_log" &
     BT_PID=$!
     for _ in $(seq 1 40); do
-        if grep -q "Tracing filemap" "/tmp/bt_pc_${mode}.log" 2>/dev/null; then
+        if grep -q "Tracing filemap" "$bt_log" 2>/dev/null; then
             break
         fi
         sleep 0.1
@@ -36,8 +51,9 @@ for mode in seq rand fadv_rand fadv_will warm; do
     sleep 0.3
     sudo kill -INT "$BT_PID" 2>/dev/null || true
     wait "$BT_PID" 2>/dev/null || true
-    cat "/tmp/bt_pc_${mode}.log"
-    rm -f "/tmp/bt_pc_${mode}.log"
+    BT_PID=""
+    cat "$bt_log"
+    rm -f "$bt_log"
 done
 
 echo ""
@@ -49,15 +65,16 @@ for cfg in "4 800 200 10" "4 800 200 400"; do
     read -r nthreads iters hold_us work_us <<< "$cfg"
     echo ""
     echo "--- Futex config: threads=$nthreads iters=$iters hold_us=$hold_us work_us=$work_us ---"
-    sudo bpftrace -q --no-warnings ./futex_latency.bt >"/tmp/bt_futex.log" 2>&1 &
+    bt_log="$TMP_DIR/bt_futex.log"
+    : >"$bt_log"
+    sudo sh -c 'exec bpftrace -q --no-warnings ./futex_latency.bt >"$1" 2>&1' _ "$bt_log" &
     BT_PID=$!
     sleep 1.2
     ./bin/futex_bench "$nthreads" "$iters" "$hold_us" "$work_us"
     sleep 0.3
     sudo kill -INT "$BT_PID" 2>/dev/null || true
     wait "$BT_PID" 2>/dev/null || true
-    cat "/tmp/bt_futex.log"
-    rm -f "/tmp/bt_futex.log"
+    BT_PID=""
+    cat "$bt_log"
+    rm -f "$bt_log"
 done
-
-rm -f "$TEST_FILE"
