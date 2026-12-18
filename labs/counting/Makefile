@@ -1,14 +1,15 @@
 UNAME_S  := $(shell uname -s)
 UNAME_M  := $(shell uname -m)
 
-CC       ?= clang
+CC       ?= $(shell command -v clang >/dev/null 2>&1 && echo clang || echo cc)
 CFLAGS   ?= -std=c11 -O3 -Wall -Wextra -Wpedantic -pthread -Icommon
 LDFLAGS  ?= -pthread
 
 IMPLS    := 01_atomic 02_stat_perthread 03_stat_end 04_lim_simple 05_lim_atomic 06_lim_sig 07_striped
 COMMON_H := common/counter.h common/os_platform.h
 
-BIN_DIR  := bin
+BIN_DIR  ?= bin
+RUN_DIR  := $(if $(filter /%,$(BIN_DIR)),$(BIN_DIR),./$(BIN_DIR))
 TESTS    := $(addprefix $(BIN_DIR)/test_,$(IMPLS))
 BENCHES  := $(addprefix $(BIN_DIR)/bench_,$(IMPLS))
 TSAN_BINS:= $(addprefix $(BIN_DIR)/tsan_,$(IMPLS))
@@ -39,7 +40,16 @@ DURATION_MS ?= 400
 WARMUP_MS   ?= 200
 REPEATS     ?= 1
 
-.PHONY: all test test-tsan bench bench-scaling bench-arm-atomics bench-false-sharing bench-rw-mix bench-batch disasm clean
+.PHONY: help all test test-tsan bench bench-scaling bench-arm-atomics bench-false-sharing bench-rw-mix bench-batch disasm clean
+
+help:
+	@echo "counting lab targets (CC=$(CC), BIN_DIR=$(BIN_DIR)):"
+	@echo "  make all                  # Compile all 7 counter tests and benchmarks"
+	@echo "  make test                 # Run correctness & invariant stress tests for all 7 counters"
+	@echo "  make test-tsan            # Run ThreadSanitizer tests for all 7 counters"
+	@echo "  make bench                # Run full benchmark suite (scaling/false-sharing/rw-mix/batch)"
+	@echo "  make disasm               # Disassemble hot counter_add paths"
+	@echo "  make clean                # Remove $(BIN_DIR)"
 
 all: $(TESTS) $(BENCHES) $(FS_SPECIAL) $(ARM_SPECIAL)
 
@@ -73,16 +83,16 @@ $(BIN_DIR)/bench_02_stat_cl128: impl/02_stat_perthread.c bench/bench_runner.c $(
 	$(CC) $(CFLAGS) -DCACHE_LINE_SIZE=128 -DARCH_TAG='"cl128"' -o $@ impl/02_stat_perthread.c bench/bench_runner.c $(LDFLAGS)
 
 test: $(TESTS)
-	@for t in $(TESTS); do ./$$t; done
+	@for impl in $(IMPLS); do "$(RUN_DIR)/test_$$impl"; done
 
 test-tsan: $(TSAN_BINS)
-	@for t in $(TSAN_BINS); do ./$$t; done
+	@for impl in $(IMPLS); do "$(RUN_DIR)/tsan_$$impl"; done
 
 bench-scaling: $(BENCHES)
 	@echo "=== Experiment 1: Pure-Write Scaling (1, 2, 4, 8, 10, 14 threads) ==="
 	@for impl in $(IMPLS); do \
 		for th in 1 2 4 8 10 14; do \
-			./$(BIN_DIR)/bench_$$impl --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
+			"$(RUN_DIR)/bench_$$impl" --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
 		done; \
 		echo "---"; \
 	done
@@ -91,23 +101,23 @@ bench-arm-atomics: $(ARM_SPECIAL)
 	@if [ -z "$(ARM_SPECIAL)" ]; then echo "Skipping ARM64 LL/SC vs LSE on $(UNAME_M)"; exit 0; fi
 	@echo "=== Experiment 2: ARM64 LL/SC (v8.0) vs LSE (v8.1+) ==="
 	@for th in 1 2 4 8 10 14; do \
-		./$(BIN_DIR)/bench_01_atomic_llsc --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
-		./$(BIN_DIR)/bench_01_atomic_lse  --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
+		"$(RUN_DIR)/bench_01_atomic_llsc" --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
+		"$(RUN_DIR)/bench_01_atomic_lse"  --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
 	done
 
 bench-false-sharing: $(FS_SPECIAL)
 	@echo "=== Experiment 3: Cache-Line False Sharing (8B vs 64B vs 128B) ==="
 	@for th in 1 2 4 8 10; do \
-		./$(BIN_DIR)/bench_02_stat_cl8   --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
-		./$(BIN_DIR)/bench_02_stat_cl64  --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
-		./$(BIN_DIR)/bench_02_stat_cl128 --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
+		"$(RUN_DIR)/bench_02_stat_cl8"   --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
+		"$(RUN_DIR)/bench_02_stat_cl64"  --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
+		"$(RUN_DIR)/bench_02_stat_cl128" --threads $$th --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
 	done
 
 bench-rw-mix: $(BIN_DIR)/bench_01_atomic $(BIN_DIR)/bench_02_stat_perthread $(BIN_DIR)/bench_04_lim_simple $(BIN_DIR)/bench_07_striped
 	@echo "=== Experiment 4: Read/Write Mix Crossover (8 threads, read=0%, 0.1%, 1%, 10%) ==="
 	@for pct in 0 0.1 1 10; do \
 		for impl in 01_atomic 02_stat_perthread 04_lim_simple 07_striped; do \
-			./$(BIN_DIR)/bench_$$impl --threads 8 --read-pct $$pct --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
+			"$(RUN_DIR)/bench_$$impl" --threads 8 --read-pct $$pct --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
 		done; \
 		echo "---"; \
 	done
@@ -116,7 +126,7 @@ bench-batch: $(BIN_DIR)/bench_04_lim_simple $(BIN_DIR)/bench_05_lim_atomic $(BIN
 	@echo "=== Experiment 5: Limit Counter Batch-Size Scaling (8 threads) ==="
 	@for b in 256 1024 8192 65536; do \
 		for impl in 04_lim_simple 05_lim_atomic 06_lim_sig; do \
-			./$(BIN_DIR)/bench_$$impl --threads 8 --batch $$b --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
+			"$(RUN_DIR)/bench_$$impl" --threads 8 --batch $$b --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
 		done; \
 		echo "---"; \
 	done

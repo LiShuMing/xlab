@@ -9,8 +9,14 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 from strata_review import (
-    ReviewError, Source, StrataClient, build_messages, diff_sources, read_source,
-    render_markdown, validate_review,
+    ReviewError,
+    Source,
+    StrataClient,
+    build_messages,
+    diff_sources,
+    read_source,
+    render_markdown,
+    validate_review,
 )
 
 

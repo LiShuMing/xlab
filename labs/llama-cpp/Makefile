@@ -13,11 +13,11 @@ LOCAL_DIR   := .local
 MODEL       ?=
 NGL         ?= 99
 
-.PHONY: help check-env list-models build build-debug inspect-gguf fit-params bench bench-cpu ablation profile-nsys profile-ncu clean
+.PHONY: help doctor check-env list-models build build-debug inspect-gguf fit-params bench bench-cpu ablation profile-nsys profile-ncu clean
 
 help:
 	@echo "llama-cpp lab targets:"
-	@echo "  make check-env                          # 体检 GPU / CUDA / 内存 / llama.cpp 源码"
+	@echo "  make doctor / check-env                 # 体检 GPU / CUDA / 内存 / llama.cpp 源码"
 	@echo "  make list-models                        # 查看 $$HOME/.MODELS 本机模型位置索引"
 	@echo "  make build [CUDA_ARCH=120]              # 编译 RelWithDebInfo (CUDA + AVX-512)"
 	@echo "  make build-debug [CUDA_ARCH=120]        # 编译 Debug (llama-cli/debug/test-backend-ops)"
@@ -29,6 +29,8 @@ help:
 	@echo "  make profile-nsys MODEL=<path.gguf>     # Lab 5: nsys 时间线采样 (-> .local/)"
 	@echo "  make profile-ncu  MODEL=<path.gguf>     # Lab 5: ncu mmvq 热点采样 (-> .local/)"
 	@echo "  make clean                              # 清理本 lab .local/ 报告与日志"
+
+doctor: check-env
 
 check-env:
 	@echo "=== Host & Kernel ==="

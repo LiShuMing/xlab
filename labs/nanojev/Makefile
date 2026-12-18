@@ -15,11 +15,11 @@ HOST           ?= 127.0.0.1
 PORT           ?= 8765
 WEB_PORT       ?= 8080
 
-.PHONY: help check-env setup setup-vizdoom download-model download-data test smoke smoke-http e2e e2e-games demo-router serve serve-web clean
+.PHONY: help doctor check-env setup setup-vizdoom download-model download-data test smoke smoke-http e2e e2e-games demo-router serve serve-web clean
 
 help:
 	@echo "nanojev lab targets:"
-	@echo "  make check-env                    # 检查本机硬件、uv/.venv、PyTorch MPS/CUDA 与 NanoJev 仓状态"
+	@echo "  make doctor / check-env           # 检查本机硬件、uv/.venv、PyTorch MPS/CUDA 与 NanoJev 仓状态"
 	@echo "  make setup                        # 用 uv 创建 .venv 并安装推理核心依赖"
 	@echo "  make setup-vizdoom                # 额外安装可选 ViZDoom + Gymnasium 射击环境依赖"
 	@echo "  make download-model               # 从 Hugging Face 下载 C-Tianyu/NanoJev (unified-games-v1)"
@@ -33,6 +33,8 @@ help:
 	@echo "  make demo-router [PORT=8765]      # 运行 System-1 本地并行决策路由器 / 风险门禁应用示例"
 	@echo "  make serve-web [WEB_PORT=8080]    # 仅启动纯静态录制回放 Web 服务"
 	@echo "  make clean                        # 清理 .local/ 临时日志"
+
+doctor: check-env
 
 check-env:
 	@echo "=== Host ==="

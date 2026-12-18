@@ -38,10 +38,8 @@ select = [
 # Historical/legacy directories: narrow only known style/typing debt while keeping
 # high-signal bug rules (E9, B904, PLW1641, S110, S112) active wherever cleaned.
 "cc/**" = ["E402", "E712", "F401", "F541", "F811", "F841", "I001", "UP", "B011", "B904", "SIM105", "S110", "S112"]
-"labs/ivm/dbsp/**" = ["F401", "F841", "I001", "UP", "B905", "SIM102", "SIM103", "SIM108", "SIM114", "SIM118"]
 "labs/ivm/sql-verifier/prototype/**" = ["E402", "F401", "F841", "I001", "UP", "B", "SIM"]
 "labs/llm/torch/**" = ["E402", "F401", "F541", "F811", "F841", "I001", "UP", "B007", "B905", "SIM102", "SIM105", "SIM108"]
 "python/projects/py-toydb/**" = ["E731", "F401", "F841", "I001", "UP", "B007", "B027", "B028", "SIM102", "SIM103", "SIM108", "SIM110", "SIM117", "SIM118"]
-"python/projects/strata-review/**" = ["I001", "UP", "B905", "SIM", "PLW1510"]
 "python/pylab/**" = ["E402", "E703", "E731", "E741", "F401", "F403", "F405", "F541", "F811", "F821", "F841", "I001", "UP", "B", "SIM", "PLW1510"]
 "python/tools/**" = ["E402", "F401", "F541", "F841", "I001", "UP", "B", "SIM"]

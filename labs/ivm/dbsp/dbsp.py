@@ -1,16 +1,10 @@
 from abc import ABC, abstractmethod
+from collections import OrderedDict
+from collections.abc import Callable, Iterable, Iterator
 from types import NotImplementedType
 from typing import (
-    Callable,
-    Dict,
     Generic,
-    Iterable,
-    Iterator,
-    List,
-    Optional,
-    OrderedDict,
     Protocol,
-    Tuple,
     TypeVar,
     cast,
 )
@@ -151,7 +145,7 @@ class Stream(Generic[T]):
     def is_identity(self) -> bool:
         return self.identity
 
-    def to_list(self) -> List[T]:
+    def to_list(self) -> list[T]:
         return list(iter(self))
 
     def __eq__(self, other: object) -> bool | NotImplementedType:
@@ -199,8 +193,8 @@ class UnaryOperator(Operator[T], ABC, Generic[T, R]):
 
     def __init__(
         self,
-        stream_handle: Optional[StreamHandle[T]],
-        output_stream_group: Optional[AbelianGroupOperation[R]],
+        stream_handle: StreamHandle[T] | None,
+        output_stream_group: AbelianGroupOperation[R] | None,
     ) -> None:
         # print(f"UnaryOperator Stream handle: {stream_handle}")
         if stream_handle is not None:
@@ -210,7 +204,7 @@ class UnaryOperator(Operator[T], ABC, Generic[T, R]):
     def set_input(
         self,
         stream_handle: StreamHandle[T],
-        output_stream_group: Optional[AbelianGroupOperation[R]],
+        output_stream_group: AbelianGroupOperation[R] | None,
     ) -> None:
         """Sets the input stream and initializes the output stream."""
         # print(f"Output stream:")
@@ -242,9 +236,9 @@ class BinaryOperator(Operator[S], ABC, Generic[T, R, S]):
 
     def __init__(
         self,
-        stream_a: Optional[StreamHandle[T]],
-        stream_b: Optional[StreamHandle[R]],
-        output_stream_group: Optional[AbelianGroupOperation[S]],
+        stream_a: StreamHandle[T] | None,
+        stream_b: StreamHandle[R] | None,
+        output_stream_group: AbelianGroupOperation[S] | None,
     ) -> None:
         if stream_a is not None:
             self.set_input_a(stream_a)
@@ -290,7 +284,7 @@ class Delay(UnaryOperator[T, T]):
     """
     Delays the input stream by one timestamp.
     """
-    def __init__(self, stream: Optional[StreamHandle[T]]) -> None:
+    def __init__(self, stream: StreamHandle[T] | None) -> None:
         # print(f"Delaying stream: {stream.get().to_list()}")
         # print(f"super:"+str(super()))
         super().__init__(stream, None)
@@ -315,9 +309,9 @@ class Lift1(UnaryOperator[T, R]):
 
     def __init__(
         self,
-        stream: Optional[StreamHandle[T]],
+        stream: StreamHandle[T] | None,
         f1: F1[T, R],
-        output_stream_group: Optional[AbelianGroupOperation[R]],
+        output_stream_group: AbelianGroupOperation[R] | None,
     ):
         self.f1 = f1
         self.frontier = 0
@@ -347,10 +341,10 @@ class Lift2(BinaryOperator[T, R, S]):
 
     def __init__(
         self,
-        stream_a: Optional[StreamHandle[T]],
-        stream_b: Optional[StreamHandle[R]],
+        stream_a: StreamHandle[T] | None,
+        stream_b: StreamHandle[R] | None,
         f2: F2[T, R, S],
-        output_stream_group: Optional[AbelianGroupOperation[S]],
+        output_stream_group: AbelianGroupOperation[S] | None,
     ) -> None:
         self.f2 = f2
         self.frontier_a = 0
@@ -381,7 +375,7 @@ class Lift2(BinaryOperator[T, R, S]):
 
 
 class LiftedGroupAdd(Lift2[T, T, T]):
-    def __init__(self, stream_a: StreamHandle[T], stream_b: Optional[StreamHandle[T]]):
+    def __init__(self, stream_a: StreamHandle[T], stream_b: StreamHandle[T] | None):
         super().__init__(
             stream_a,
             stream_b,
@@ -459,12 +453,12 @@ class ZSet(Generic[T]):
     """
 
     __hash__ = None  # type: ignore[assignment]
-    inner: Dict[T, int]
+    inner: dict[T, int]
 
-    def __init__(self, values: Dict[T, int]) -> None:
+    def __init__(self, values: dict[T, int]) -> None:
         self.inner = values
 
-    def items(self) -> Iterable[Tuple[T, int]]:
+    def items(self) -> Iterable[tuple[T, int]]:
         """Returns an iterable of (element, weight) pairs."""
         return self.inner.items()
 
@@ -586,7 +580,7 @@ def join(
     p: JoinCmp[T, R],
     f: PostJoinProjection[T, R, S],
 ) -> ZSet[S]:
-    output: Dict[S, int] = {}
+    output: dict[S, int] = {}
     for left_value, left_weight in left_zset.items():
         for right_value, right_weight in right_zset.items():
             if p(left_value, right_value):

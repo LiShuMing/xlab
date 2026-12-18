@@ -118,7 +118,7 @@ def main() -> int:
         source_path.write_text(code, encoding="utf-8")
         compile_result = subprocess.run(
             ["clang++", "-std=c++20", "-pthread", "-fsyntax-only", str(source_path)],
-            capture_output=True, text=True, timeout=30,
+            capture_output=True, text=True, check=False, timeout=30,
         )
         if compile_result.returncode:
             raise RuntimeError(compile_result.stderr)

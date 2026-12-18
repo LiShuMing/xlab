@@ -14,6 +14,7 @@ from dbsp import (
     step_until_fixpoint,
 )
 
+
 def test_integer_addition_is_commutative():
     a = 5
     b = 10

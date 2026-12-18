@@ -21,12 +21,12 @@ def main() -> int:
         "clang++", "-std=c++20", "-O0", "-g", "-fsanitize=address",
         "-fno-omit-frame-pointer", str(source), "-o", str(binary),
     ]
-    compiled = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    compiled = subprocess.run(command, capture_output=True, text=True, check=False, timeout=60)
     if compiled.returncode:
         raise SystemExit("ASan compilation failed: " + compiled.stderr)
     rows = []
     for mode, expected in [("bounds", "heap-buffer-overflow"), ("lifetime", "heap-use-after-free")]:
-        result = subprocess.run([str(binary), mode], capture_output=True, text=True, timeout=15)
+        result = subprocess.run([str(binary), mode], capture_output=True, text=True, check=False, timeout=15)
         detected = result.returncode != 0 and expected in result.stderr
         log = output / f"asan-{mode}.log"
         with log.open("x", encoding="utf-8") as handle:
@@ -45,14 +45,14 @@ def main() -> int:
         task_command = ["clang++", "-std=c++20", "-pthread", "-O0", "-g",
                         "-I", str(root / "cc/cclab/src/utils"),
                         str(project / "reproduce_task_thread.cpp"), "-o", str(task_binary)]
-        compiled = subprocess.run(task_command, capture_output=True, text=True, timeout=60)
+        compiled = subprocess.run(task_command, capture_output=True, text=True, check=False, timeout=60)
         if compiled.returncode:
             raise SystemExit("TaskThread compilation failed: " + compiled.stderr)
         task_rows = []
         for mode in ["control", "reentrant"]:
             timed_out = False
             try:
-                result = subprocess.run([str(task_binary), mode], capture_output=True, timeout=3)
+                result = subprocess.run([str(task_binary), mode], capture_output=True, check=False, timeout=3)
                 stderr, returncode = result.stderr.decode("utf-8"), result.returncode
             except subprocess.TimeoutExpired as exc:
                 timed_out = True

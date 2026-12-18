@@ -12,11 +12,11 @@ POLICY      ?=
 TASK        ?=
 EPISODES    ?= 5
 
-.PHONY: help check-env clone pull sync-lerobot smoke-sim bench-latency openvla-anatomy blackbox-demo eval-policy serve-env clean
+.PHONY: help doctor check-env clone pull sync-lerobot smoke-sim bench-latency openvla-anatomy blackbox-demo eval-policy serve-env clean
 
 help:
 	@echo "vla-lab targets (LEROBOT_DIR=$(LEROBOT_DIR), OPENVLA_DIR=$(OPENVLA_DIR)):"
-	@echo "  make check-env                            # 体检 Python/uv/GPU/MuJoCo 与两仓状态"
+	@echo "  make doctor / check-env                   # 体检 Python/uv/GPU/MuJoCo 与两仓状态"
 	@echo "  make clone                                # 浅克隆 lerobot 与 openvla 主干（跳过已有目录）"
 	@echo "  make pull                                 # 拉取 lerobot 与 openvla 最新主干提交"
 	@echo "  make sync-lerobot                         # 在 LEROBOT_DIR 下用 uv sync 构建仿真+VLA 隔离环境"
@@ -29,6 +29,8 @@ help:
 	@echo "                                            # 调用 lerobot-eval 评测指定策略权重"
 	@echo "  make serve-env CONFIG=<yaml> [TASK=...]   # 启动 LeRobot Zenoh 远程仿真环境服务端"
 	@echo "  make clean                                # 清理本 lab .local/ 生成报告与视频"
+
+doctor: check-env
 
 check-env:
 	LEROBOT_DIR="$(LEROBOT_DIR)" OPENVLA_DIR="$(OPENVLA_DIR)" bash scripts/setup.sh --check
