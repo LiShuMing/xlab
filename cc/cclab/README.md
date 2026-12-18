@@ -7,7 +7,7 @@ Initialize the pinned GoogleTest gitlink, or set `XLAB_FETCH_DEPENDENCIES=ON`.
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/CMake-3.22+-green.svg)](https://cmake.org/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](#license)
 
 A comprehensive C++ laboratory for experimenting with modern data structures, algorithms, concurrency primitives, and system programming utilities.
 

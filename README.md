@@ -42,7 +42,7 @@ xlab/
 |-- lean4/              Functional programming and machine-checked correctness proofs
 |-- shell/              Shell utilities, Docker/MySQL/FIO helpers
 |-- tools/              Repository maintenance and local environment/registry check scripts
-`-- docs/               Six sections: design/ systems/ playbooks/ qa/ notes/ archive/
+`-- docs/               Seven sections: design/ systems/ playbooks/ qa/ notes/ contracts/ archive/
 ```
 
 ### Migrated Projects
@@ -162,10 +162,21 @@ when requested), not the historical research reference catalog. Standalone
 
 [Native CI](.github/workflows/native-build.yml) covers portable C++ on
 Linux/Windows, Rust rlab tests and Clippy on Linux/Windows, and ToyDB on Windows.
-[Core quality](.github/workflows/core-quality.yml) adds Go vet/race/demo,
-IVM, LLM Benchmark, Linux ToyDB, DuckDB smoke, and portable C++ ASAN/UBSAN.
-[Repository checks](.github/workflows/repository-checks.yml) validate dependency
-metadata, offline fixtures and maintained navigation without an orphan-failure exception.
+[Core quality](.github/workflows/core-quality.yml) covers Go formatting/demo,
+IVM, `labs/libs` and `docs/contracts` checks, `labs/cache` tools, `labs/query-optimizer`,
+`python/projects/strata-review`, LLM Benchmark, Linux ToyDB, DuckDB smoke,
+`labs/lab-viewer`, `labs/slatedb-oss`, and portable C++ ASAN/UBSAN.
+[Systems quality](.github/workflows/systems-quality.yml) runs Go `golangci-lint`
+and 3x race tests for `labs/k8s-lab`, strict Rust checks for `kernel-lens`/`mac-lens`,
+ThreadSanitizer for `labs/runtime/pool`, Release + ASAN/UBSAN CTest for `labs/cache`,
+and C11 invariant tests for `labs/counting`.
+[Hashmap lab](.github/workflows/hashmap-lab.yml) and
+[IVM SQL verifier](.github/workflows/ivm-sql-verifier.yml) test their dedicated
+C++/Sanitizer and SQL/Iceberg verifier pipelines.
+[Repository checks](.github/workflows/repository-checks.yml) validate shell
+syntax/ShellCheck, committed-diff formatting, repository hygiene/security rules,
+dependency metadata, offline fixtures, and maintained navigation (including
+`tools/modules.toml` consistency) without an orphan-failure exception.
 CI configuration is not evidence that a run has completed. Run the commands
 locally and record any module that stays unverified in its own README.
 

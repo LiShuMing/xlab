@@ -56,11 +56,13 @@
 2. **实验是单元，不是库。** 每个实验自带源码与运行说明；`labs/<topic>/Makefile` 只做调度，
    不写编译细节。
 3. **共享代码只能上提。** 同主题共享放 `labs/<topic>/common/`，跨主题共享放 `labs/libs/`；
-   禁止用 `..` 越出本主题去引用兄弟语言目录（`python/`、`cc/`、`rust/` 等）。
-4. **每个实验可单独删除。** 删掉任一语言目录、或删掉另一个主题，本实验的构建与运行不变。
+   禁止用 `..` 越出本主题去引用兄弟语言目录（`python/`、`cc/`、`rust/` 等）或未声明的其他主题。
+4. **每个实验可单独删除。** 除在 [tools/modules.toml](../tools/modules.toml) 中显式声明的
+   `allowed_deps`（如 `libs`、`lab-viewer`）外，删掉任一语言目录或另一个主题，本实验的构建与运行不变。
    这条由 `tools/test_lab_isolation.py` 守着。
-5. **环境写清楚。** 前置条件（内核版本、glibc、CUDA（Compute Unified Device Architecture）、
-   Python 版本）写在实验 README 顶部，不假设宿主环境。
+5. **入口与环境约定。** 前置条件（内核版本、glibc、CUDA（Compute Unified Device Architecture）、
+   Python 版本）写在实验 README 顶部，不假设宿主环境；提供 `Makefile` 的实验推荐统一暴露
+   `help`、`doctor`、`test`、`clean` 目标，并将所有运行输出写入 `.local/`。
 
 ## 快速开始
 

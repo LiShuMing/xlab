@@ -1,0 +1,196 @@
+# Single source of truth for xlab module tiers, Ruff lint targets, CI scopes,
+# and explicit cross-lab dependency allowlists.
+#
+# Tiers:
+#   1 = Core / shared foundation (strict lint, offline tests, zero debt)
+#   2 = Offline-reproducible lab or active standalone tool
+#   3 = Hardware / GPU / kernel / cloud-dependent lab (CPU/mock/static CI)
+#   4 = Historical reference or language practice archive
+
+[versions]
+python = "3.13"
+ruff = "0.17.6"
+
+# Shared foundation directories outside `labs/`
+[trees.tools]
+path = "tools"
+tier = 1
+ruff_paths = ["tools"]
+
+[trees.contracts]
+path = "docs/contracts"
+tier = 1
+
+[trees.rust-rlab]
+path = "rust/rlab"
+tier = 1
+
+[trees.py-toydb]
+path = "python/projects/py-toydb"
+tier = 1
+ruff_paths = ["python/projects/py-toydb"]
+
+[trees.strata-review]
+path = "python/projects/strata-review"
+tier = 2
+ruff_paths = ["python/projects/strata-review"]
+
+[trees.cc-cclab]
+path = "cc/cclab"
+tier = 2
+
+[trees.go-golab]
+path = "go/golab"
+tier = 2
+
+[trees.ocaml]
+path = "ocaml"
+tier = 2
+
+[trees.lean4]
+path = "lean4"
+tier = 2
+
+[trees.cc-legacy]
+path = "cc"
+tier = 4
+
+[trees.java]
+path = "java"
+tier = 4
+
+[trees.python-pylab]
+path = "python/pylab"
+tier = 4
+
+[trees.python-tools]
+path = "python/tools"
+tier = 4
+
+[trees.shell]
+path = "shell"
+tier = 4
+
+# Every tracked top-level directory under `labs/` must be listed below.
+# Enforced by `tools/test_navigation.py` and `tools/test_lab_isolation.py`.
+
+[labs.async-io]
+tier = 3
+ruff_paths = ["labs/async-io"]
+
+[labs.blender-labs]
+tier = 3
+ruff_paths = ["labs/blender-labs"]
+
+[labs.cache]
+tier = 2
+ruff_paths = ["labs/cache"]
+allowed_deps = ["libs", "lab-viewer"]
+
+[labs.counting]
+tier = 2
+ruff_paths = ["labs/counting"]
+
+[labs.daft]
+tier = 3
+ruff_paths = ["labs/daft"]
+
+[labs.datus-lab]
+tier = 2
+ruff_paths = ["labs/datus-lab"]
+
+[labs.ebpf]
+tier = 3
+ruff_paths = ["labs/ebpf"]
+
+[labs.gpu-kernel]
+tier = 3
+ruff_paths = ["labs/gpu-kernel"]
+
+[labs.hashmap]
+tier = 2
+ruff_paths = ["labs/hashmap"]
+allowed_deps = ["libs", "lab-viewer"]
+
+[labs.interpreter]
+tier = 2
+ruff_paths = ["labs/interpreter"]
+
+[labs.ivm]
+tier = 1
+ruff_paths = ["labs/ivm/pyivm", "labs/ivm/dbsp"]
+allowed_deps = ["query-optimizer"]
+
+[labs.k8s-lab]
+tier = 1
+
+[labs.lab-viewer]
+tier = 1
+
+[labs.libs]
+tier = 1
+ruff_paths = ["labs/libs"]
+
+[labs.linux]
+tier = 3
+ruff_paths = ["labs/linux"]
+
+[labs.llama-cpp]
+tier = 3
+ruff_paths = ["labs/llama-cpp"]
+
+[labs.llm]
+tier = 2
+ruff_paths = ["labs/llm/bench", "labs/llm/train", "labs/llm/env"]
+
+[labs.llm-observability]
+tier = 2
+ruff_paths = ["labs/llm-observability"]
+
+[labs.llm-system]
+tier = 3
+ruff_paths = ["labs/llm-system"]
+
+[labs.lowlevel]
+tier = 3
+ruff_paths = ["labs/lowlevel"]
+
+[labs.mac-lens]
+tier = 3
+ruff_paths = ["labs/mac-lens"]
+
+[labs.nanojev]
+tier = 3
+ruff_paths = ["labs/nanojev"]
+
+[labs.optimizer-research]
+tier = 2
+ruff_paths = ["labs/optimizer-research"]
+
+[labs.query-optimizer]
+tier = 2
+ruff_paths = ["labs/query-optimizer"]
+
+[labs.raylab]
+tier = 3
+ruff_paths = ["labs/raylab"]
+
+[labs.runtime]
+tier = 2
+ruff_paths = ["labs/runtime"]
+
+[labs.sklearn]
+tier = 2
+ruff_paths = ["labs/sklearn"]
+
+[labs.slatedb-oss]
+tier = 1
+ruff_paths = ["labs/slatedb-oss"]
+
+[labs.tinykv]
+tier = 2
+ruff_paths = ["labs/tinykv"]
+
+[labs.vla-lab]
+tier = 3
+ruff_paths = ["labs/vla-lab"]

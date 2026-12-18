@@ -2,6 +2,7 @@
 
 import re
 import subprocess
+import tomllib
 import unittest
 from collections import defaultdict
 from pathlib import Path
@@ -25,12 +26,19 @@ def tracked_top_level_dirs(prefix: str) -> list[str]:
 
 GUIDES = [
     "README.md", "PROJECTS.md", "AGENTS.md", "labs/README.md",
+    "cc/README.md", "cc/cclab/README.md",
     "cc/cclab/docs/api/README.md", "cc/cclab/docs/architecture/README.md",
+    "rust/rlab/README.md",
+    "python/pylab/README.md",
+    "python/projects/py-toydb/README.md",
+    "python/projects/strata-review/README.md",
     "docs/README.md",
     "ocaml/README.md", "ocaml/TUTORIAL.md",
     "lean4/README.md", "lean4/TUTORIAL.md",
-    "labs/ivm/README.md", "labs/ivm/rust/README.md",
+    "labs/ivm/rust/README.md",
     "labs/ivm/rust/TUTORIAL.md", "labs/ivm/rust/AGENTS.md",
+    # Every tracked top-level lab README is a maintained navigation entry.
+    *[f"labs/{topic}/README.md" for topic in tracked_top_level_dirs("labs")],
     # Every tracked top-level docs directory is a maintained guide: adding one
     # without a README, or breaking a link inside one, fails here.
     *[f"docs/{section}/README.md" for section in tracked_top_level_dirs("docs")],
@@ -129,6 +137,25 @@ class NavigationTests(unittest.TestCase):
             f"extra={sorted(set(listed_labs) - set(tracked_labs))}",
         )
 
+    def test_modules_manifest_covers_tracked_labs(self):
+        tracked_labs = tracked_top_level_dirs("labs")
+        manifest_path = ROOT / "tools/modules.toml"
+        self.assertTrue(manifest_path.is_file(), "tools/modules.toml is missing")
+        with manifest_path.open("rb") as fh:
+            manifest = tomllib.load(fh)
+        listed_labs = sorted(manifest.get("labs", {}).keys())
+        self.assertEqual(
+            listed_labs,
+            tracked_labs,
+            f"tools/modules.toml labs mismatch: missing={sorted(set(tracked_labs) - set(listed_labs))}, "
+            f"extra={sorted(set(listed_labs) - set(tracked_labs))}",
+        )
+        for lab, entry in manifest.get("labs", {}).items():
+            for dep in entry.get("allowed_deps", ()):
+                with self.subTest(lab=lab, dep=dep):
+                    self.assertIn(dep, tracked_labs, f"unknown allowed_deps target {dep!r} for labs/{lab}")
+                    self.assertNotEqual(dep, lab, f"labs/{lab} must not list itself in allowed_deps")
+
     def test_populated_llm_lab_dirs_have_no_redundant_placeholder(self):
         for folder in ("configs", "src/llm_lab", "tests"):
             path = ROOT / "labs/llm/train" / folder
@@ -139,10 +166,11 @@ class NavigationTests(unittest.TestCase):
         checked = 0
         for name in GUIDES:
             path = ROOT / name
-            # Fenced templates are examples, not assertions of existing notes.
+            # Fenced templates and inline code spans are examples, not link assertions.
             source = re.sub(r"```.*?```", "", path.read_text(encoding="utf-8"), flags=re.DOTALL)
+            source = re.sub(r"`[^`\n]+`", "", source)
             for target in re.findall(r"\]\(([^)]+)\)", source):
-                parsed = urlsplit(target)
+                parsed = urlsplit(target.strip())
                 if parsed.scheme or not parsed.path:
                     continue
                 checked += 1

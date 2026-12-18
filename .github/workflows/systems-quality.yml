@@ -3,6 +3,8 @@ name: systems-quality
 on:
   push:
     paths:
+      - 'tools/modules.toml'
+      - 'tools/ci_scope.py'
       - 'rustfmt.toml'
       - '.clang-tidy'
       - '.clang-format'
@@ -10,6 +12,10 @@ on:
       - 'labs/linux/kernel-lens/**'
       - 'labs/mac-lens/**'
       - 'labs/runtime/pool/**'
+      - 'labs/cache/**'
+      - 'labs/libs/**'
+      - 'docs/contracts/**'
+      - 'labs/counting/**'
       - 'cmake/**'
       - 'CMakeLists.txt'
       - '.gitmodules'
@@ -17,6 +23,8 @@ on:
       - '.github/workflows/systems-quality.yml'
   pull_request:
     paths:
+      - 'tools/modules.toml'
+      - 'tools/ci_scope.py'
       - 'rustfmt.toml'
       - '.clang-tidy'
       - '.clang-format'
@@ -24,6 +32,10 @@ on:
       - 'labs/linux/kernel-lens/**'
       - 'labs/mac-lens/**'
       - 'labs/runtime/pool/**'
+      - 'labs/cache/**'
+      - 'labs/libs/**'
+      - 'docs/contracts/**'
+      - 'labs/counting/**'
       - 'cmake/**'
       - 'CMakeLists.txt'
       - '.gitmodules'
@@ -42,81 +54,20 @@ jobs:
       kernel_lens: ${{ steps.filter.outputs.kernel_lens }}
       mac_lens: ${{ steps.filter.outputs.mac_lens }}
       runtime_pool_tsan: ${{ steps.filter.outputs.runtime_pool_tsan }}
+      cache_lab: ${{ steps.filter.outputs.cache_lab }}
+      counting_lab: ${{ steps.filter.outputs.counting_lab }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Compute affected systems quality scopes
+      - name: Compute affected systems quality scopes from tools/modules.toml
         id: filter
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          python3 - <<'PY'
-          import os
-          import subprocess
-          from pathlib import Path
-
-          event = os.environ["EVENT_NAME"]
-          base = os.environ.get("BASE_SHA", "").strip()
-          head = os.environ.get("HEAD_SHA", "").strip() or "HEAD"
-          default_branch = os.environ.get("DEFAULT_BRANCH", "main").strip() or "main"
-
-          run_all = event == "workflow_dispatch"
-          changed: list[str] = []
-
-          if not run_all:
-              if not base or base == "0" * 40:
-                  proc = subprocess.run(
-                      ["git", "merge-base", head, f"refs/remotes/origin/{default_branch}"],
-                      capture_output=True,
-                      text=True,
-                      check=False,
-                  )
-                  base = proc.stdout.strip() if proc.returncode == 0 else ""
-
-              if base:
-                  diff_args = [f"{base}...{head}"] if event == "pull_request" else [base, head]
-                  proc = subprocess.run(
-                      ["git", "diff", "--name-only", *diff_args],
-                      capture_output=True,
-                      text=True,
-                      check=False,
-                  )
-                  if proc.returncode == 0:
-                      changed = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-                  else:
-                      run_all = True
-              else:
-                  run_all = True
-
-          if ".github/workflows/systems-quality.yml" in changed:
-              run_all = True
-
-          def any_match(prefixes: tuple[str, ...], exact: tuple[str, ...] = ()) -> bool:
-              if run_all:
-                  return True
-              return any(
-                  p in exact or any(p.startswith(pref) for pref in prefixes)
-                  for p in changed
-              )
-
-          outputs = {
-              "k8s_lab": "true" if any_match(("labs/k8s-lab/",)) else "false",
-              "kernel_lens": "true" if any_match(("labs/linux/kernel-lens/",), exact=("rustfmt.toml",)) else "false",
-              "mac_lens": "true" if any_match(("labs/mac-lens/",), exact=("rustfmt.toml",)) else "false",
-              "runtime_pool_tsan": "true" if any_match(
-                  ("labs/runtime/pool/", "cmake/"),
-                  exact=(".clang-tidy", ".clang-format", "CMakeLists.txt", ".gitmodules", "cc/thirdparty/googletest"),
-              ) else "false",
-          }
-          print(f"Changed files ({len(changed)}), run_all={run_all}: {outputs}")
-          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as fh:
-              for key, val in outputs.items():
-                  fh.write(f"{key}={val}\n")
-          PY
+        run: python3 tools/ci_scope.py --workflow systems-quality
 
   k8s-lab-lint-race:
     needs: changes
@@ -200,3 +151,32 @@ jobs:
         env:
           TSAN_OPTIONS: halt_on_error=1
         run: ctest --test-dir build-tsan --output-on-failure --no-tests=error --timeout 120
+
+  cache-lab-cpp:
+    needs: changes
+    if: needs.changes.outputs.cache_lab == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test Release offline core
+        run: |
+          cmake -S labs/cache -B labs/cache/.local/build-rel -DCMAKE_BUILD_TYPE=Release
+          cmake --build labs/cache/.local/build-rel --parallel 2
+          ctest --test-dir labs/cache/.local/build-rel --output-on-failure --no-tests=error --timeout 60
+      - name: Build and test Debug with ASAN and UBSAN
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          cmake -S labs/cache -B labs/cache/.local/build-san -DCMAKE_BUILD_TYPE=Debug -DCACHE_SANITIZE=ON
+          cmake --build labs/cache/.local/build-san --parallel 2
+          ctest --test-dir labs/cache/.local/build-san --output-on-failure --no-tests=error --timeout 120
+
+  counting-lab-c:
+    needs: changes
+    if: needs.changes.outputs.counting_lab == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify all 7 C11 parallel counter implementations
+        run: make -C labs/counting test

@@ -1,7 +1,7 @@
 # rlab - Rust Learning and Algorithms Library
 
 [![Rust](https://img.shields.io/badge/rust-1.70%2B-orange.svg)](https://www.rust-lang.org/)
-[![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](#license)
 
 A Rust workspace containing a library of algorithms, data structures, and CLI tools for learning and benchmarking.
 

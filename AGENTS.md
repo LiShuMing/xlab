@@ -18,7 +18,8 @@ instructions may tighten these rules but must not relax them.
 - [PROJECTS.md](PROJECTS.md) — **Sole project index and task-routing table** (do not duplicate
   directory trees or migration tables here; update `PROJECTS.md` whenever adding/moving/removing a project).
 - [README.md](README.md) — Human-facing overview, quick start, and [build/CI scope](README.md#build-and-ci-scope).
-- [docs/README.md](docs/README.md) — Six-section Obsidian knowledge vault (`design/`, `systems/`, `playbooks/`, `qa/`, `notes/`, `archive/`; no root site generator).
+- [docs/README.md](docs/README.md) — Seven-section Obsidian knowledge vault (`design/`, `systems/`, `playbooks/`, `qa/`, `notes/`, `contracts/`, `archive/`; no root site generator).
+- [tools/modules.toml](tools/modules.toml) — Machine-readable module tier, Ruff/CI scope, and allowed cross-lab dependency manifest.
 - [docs/playbooks/tools/agent-toolchains.md](docs/playbooks/tools/agent-toolchains.md) — Detailed per-language stack, build, style, and testing companion reference.
 - [FORMATTING.md](FORMATTING.md) — Path, placeholder, and text formatting conventions.
 
@@ -53,7 +54,7 @@ Rules for `labs/` (details in [labs/README.md](labs/README.md)):
 - Single-language applications stay in their language tree (`python/projects/py-toydb`,
   `strata-review`); mechanism reproductions belong in `labs/` even when one language suffices.
 - Adding, moving, or removing a lab must update [labs/README.md](labs/README.md),
-  [PROJECTS.md](PROJECTS.md), and any affected CI path filters.
+  [PROJECTS.md](PROJECTS.md), [tools/modules.toml](tools/modules.toml), and any affected CI path filters.
 
 ## Local Toolchain Environment (`~/.ENVS` & `~/.PROJECTS`)
 
@@ -79,7 +80,8 @@ and build manifest (see [PROJECTS.md](PROJECTS.md), [WINDOWS.md](WINDOWS.md), an
   ```bash
   python3 -B -m unittest discover -s tools -p 'test_*.py' -v
   python3 tools/check_formatting.py
-  bash tools/healthcheck.sh
+  python3 tools/check_repo_hygiene.py
+  bash tools/healthcheck.sh --fast
   ```
 - **Module defaults**: root CMake covers only portable `cc/cclab` and `labs/runtime/pool`
   (`CCLAB_PORTABLE_ONLY=ON`; opt-in `-DXLAB_FETCH_DEPENDENCIES=ON`). Rust has no `rust/Cargo.toml`
