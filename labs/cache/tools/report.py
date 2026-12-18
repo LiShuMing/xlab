@@ -442,7 +442,11 @@ def _env_from_manifest(manifest: dict[str, Any]) -> dict[str, str]:
     else:
         os_label = ""
     cpu_info = manifest.get("cpu")
-    cpu_model = str(cpu_info["model"]).strip() if isinstance(cpu_info, dict) and cpu_info.get("model") else ""
+    cpu_model = (
+        str(cpu_info["model"]).strip()
+        if isinstance(cpu_info, dict) and cpu_info.get("model")
+        else ""
+    )
     git_sha = str(manifest["git_head"]).strip() if manifest.get("git_head") else ""
     return {
         "os": os_label or fallback["os"],
@@ -460,7 +464,9 @@ def build_bench_report(
     """Convert summarized cache rows into a validated bench-report-v1 JSON envelope."""
     suite = str(manifest.get("suite") or "standard")
     raw_seed = manifest.get("matrix_seed", seed)
-    resolved_seed = raw_seed if isinstance(raw_seed, int) and not isinstance(raw_seed, bool) else seed
+    resolved_seed = (
+        raw_seed if isinstance(raw_seed, int) and not isinstance(raw_seed, bool) else seed
+    )
 
     grouped: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
     for row in rows:

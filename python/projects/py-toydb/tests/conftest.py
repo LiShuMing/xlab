@@ -1,12 +1,10 @@
-import os.path
-import tempfile
 from pathlib import Path
 
 import pytest  # type: ignore
-
+from toydb import JSONStorage, ToyDB
 from toydb.middlewares import CachingMiddleware
 from toydb.storages import MemoryStorage
-from toydb import ToyDB, JSONStorage
+
 
 @pytest.fixture(params=['memory', 'json'])
 def db(request, tmp_path: Path):

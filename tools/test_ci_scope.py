@@ -73,8 +73,16 @@ class CiScopeTests(unittest.TestCase):
         self.assertIn("labs/libs", targets)
         self.assertIn("python/projects/strata-review", targets)
 
+        fmt_targets = ci_scope.ruff_format_targets(self.manifest)
+        self.assertTrue(set(fmt_targets).issubset(set(targets)))
+        for core_dir in ("tools", "labs/libs", "labs/counting"):
+            self.assertIn(core_dir, fmt_targets)
+
     def test_libs_and_contracts_trigger_tests_ruff_and_lab_viewer(self):
-        for path in ("labs/libs/bench_report/envelope.py", "docs/contracts/bench-report-v1.schema.json"):
+        for path in (
+            "labs/libs/bench_report/envelope.py",
+            "docs/contracts/bench-report-v1.schema.json",
+        ):
             with self.subTest(path=path):
                 out = ci_scope.compute_core_quality([path], False, self.manifest)
                 py_matrix = json.loads(out["python_matrix"])
@@ -90,11 +98,15 @@ class CiScopeTests(unittest.TestCase):
         self.assertIn("ruff-tools", cnt_matrix)
 
     def test_query_optimizer_and_strata_review_trigger_python_jobs(self):
-        qo = ci_scope.compute_core_quality(["labs/query-optimizer/optimizer/expr.py"], False, self.manifest)
+        qo = ci_scope.compute_core_quality(
+            ["labs/query-optimizer/optimizer/expr.py"], False, self.manifest
+        )
         self.assertIn("query-optimizer", json.loads(qo["python_matrix"]))
         self.assertIn("ruff-tools", json.loads(qo["python_matrix"]))
 
-        sr = ci_scope.compute_core_quality(["python/projects/strata-review/strata_review.py"], False, self.manifest)
+        sr = ci_scope.compute_core_quality(
+            ["python/projects/strata-review/strata_review.py"], False, self.manifest
+        )
         self.assertIn("strata-review", json.loads(sr["python_matrix"]))
         self.assertIn("ruff-tools", json.loads(sr["python_matrix"]))
 
@@ -119,7 +131,14 @@ class CiScopeTests(unittest.TestCase):
     def test_systems_quality_path_scoping(self):
         out = ci_scope.compute_systems_quality(["labs/mac-lens/src/main.rs"], False, self.manifest)
         self.assertEqual(out["mac_lens"], "true")
-        for key in ("kernel_lens", "k8s_lab", "runtime_pool_tsan", "cache_lab", "counting_lab", "tinykv_lab"):
+        for key in (
+            "kernel_lens",
+            "k8s_lab",
+            "runtime_pool_tsan",
+            "cache_lab",
+            "counting_lab",
+            "tinykv_lab",
+        ):
             self.assertEqual(out[key], "false")
 
         cache_out = ci_scope.compute_systems_quality(["labs/cache/bench.cc"], False, self.manifest)
@@ -127,12 +146,16 @@ class CiScopeTests(unittest.TestCase):
         self.assertEqual(cache_out["counting_lab"], "false")
         self.assertEqual(cache_out["tinykv_lab"], "false")
 
-        counting_out = ci_scope.compute_systems_quality(["labs/counting/impl/01_atomic.c"], False, self.manifest)
+        counting_out = ci_scope.compute_systems_quality(
+            ["labs/counting/impl/01_atomic.c"], False, self.manifest
+        )
         self.assertEqual(counting_out["counting_lab"], "true")
         self.assertEqual(counting_out["cache_lab"], "false")
         self.assertEqual(counting_out["tinykv_lab"], "false")
 
-        tinykv_out = ci_scope.compute_systems_quality(["labs/tinykv/src/memtable/arena.cpp"], False, self.manifest)
+        tinykv_out = ci_scope.compute_systems_quality(
+            ["labs/tinykv/src/memtable/arena.cpp"], False, self.manifest
+        )
         self.assertEqual(tinykv_out["tinykv_lab"], "true")
         self.assertEqual(tinykv_out["cache_lab"], "false")
 
@@ -145,7 +168,9 @@ class CiScopeTests(unittest.TestCase):
                 push_paths = _extract_workflow_paths(wf, "push")
                 pr_paths = _extract_workflow_paths(wf, "pull_request")
                 self.assertTrue(push_paths, f"no push.paths parsed from {wf.name}")
-                self.assertEqual(push_paths, pr_paths, f"push/pull_request paths diverged in {wf.name}")
+                self.assertEqual(
+                    push_paths, pr_paths, f"push/pull_request paths diverged in {wf.name}"
+                )
 
         core_paths = _extract_workflow_paths(core_wf, "push")
         for target in ci_scope.ruff_targets(self.manifest):

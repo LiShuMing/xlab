@@ -134,9 +134,7 @@ def check_projects_sync(
         report.warn(f"stale entry in {projects_file.name}: ~/work/{name} does not exist")
 
     if not missing_in_registry and not stale_in_registry:
-        report.ok(
-            f"{projects_file.name} matches {len(actual_dirs)} directories under {work_dir}"
-        )
+        report.ok(f"{projects_file.name} matches {len(actual_dirs)} directories under {work_dir}")
 
     if not check_remotes:
         return

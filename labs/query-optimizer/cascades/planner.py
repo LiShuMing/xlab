@@ -68,8 +68,10 @@ class Group:
             if expr.total_cost < best_cost:
                 best_cost = expr.total_cost
                 best = expr
-            elif expr.total_cost == best_cost and best is not None and (
-                not expr.is_logical and best.is_logical
+            elif (
+                expr.total_cost == best_cost
+                and best is not None
+                and (not expr.is_logical and best.is_logical)
             ):
                 # Tie-breaker: prefer physical expressions
                 best = expr
@@ -223,10 +225,7 @@ class OptimizeGroup(Task):
         planner.trace.log(f"  Task: {self.name()}")
 
         # Check if already optimized within this bound
-        if (
-            self.group.state == GroupState.OPTIMIZED
-            and self.upper_bound >= self.group.upper_bound
-        ):
+        if self.group.state == GroupState.OPTIMIZED and self.upper_bound >= self.group.upper_bound:
             planner.trace.log(f"    → Already optimized, skip (ub={self.group.upper_bound})")
             return
 

@@ -3,8 +3,7 @@ Utility functions.
 """
 
 from collections import OrderedDict, abc
-from typing import List, Iterator, TypeVar, Generic, Union, Optional, Type, \
-    TYPE_CHECKING
+from typing import TYPE_CHECKING, Generic, Iterator, List, Optional, Type, TypeVar, Union
 
 K = TypeVar('K')
 V = TypeVar('V')

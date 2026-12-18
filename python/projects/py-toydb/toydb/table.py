@@ -3,18 +3,7 @@ This module implements tables, the central place for accessing and manipulating
 data in TinyDB.
 """
 
-from typing import (
-    Callable,
-    Dict,
-    Iterable,
-    Iterator,
-    List,
-    Mapping,
-    Optional,
-    Union,
-    cast,
-    Tuple
-)
+from typing import Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Tuple, Union, cast
 
 from .queries import QueryLike
 from .storages import Storage
@@ -686,7 +675,7 @@ class Table:
             return next_id
 
         # Determine the next ID based on the maximum ID that's currently in use
-        max_id = max(self.document_id_class(i) for i in table.keys())
+        max_id = max(self.document_id_class(i) for i in table)
         next_id = max_id + 1
 
         # The next ID we will return AFTER this call needs to be larger than

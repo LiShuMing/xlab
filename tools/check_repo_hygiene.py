@@ -20,14 +20,16 @@ DEFAULT_MAX_BYTES = 512 * 1024
 WINDOWS_RESERVED = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)", re.I)
 WINDOWS_BAD_CHARS = set('<>:"\\|?*')
 
-SECRET_FILENAMES = frozenset({
-    ".env",
-    ".secrect_key",
-    "id_rsa",
-    "id_ed25519",
-    "id_ecdsa",
-    "id_dsa",
-})
+SECRET_FILENAMES = frozenset(
+    {
+        ".env",
+        ".secrect_key",
+        "id_rsa",
+        "id_ed25519",
+        "id_ecdsa",
+        "id_dsa",
+    }
+)
 SECRET_SUFFIXES = frozenset({".pem", ".key", ".p12", ".pfx", ".jks"})
 
 CONTENT_PATTERNS = (
@@ -39,13 +41,15 @@ CONTENT_PATTERNS = (
     ("OpenAI/API secret key", re.compile(rb"\bsk-[A-Za-z0-9]{20,}\b")),
 )
 
-CONTENT_SCAN_SKIP = frozenset({
-    ".githooks/pre-commit",
-    "RULES.md",
-    "tools/check_repo_hygiene.py",
-    "tools/test_hooks.py",
-    "tools/test_repo_hygiene.py",
-})
+CONTENT_SCAN_SKIP = frozenset(
+    {
+        ".githooks/pre-commit",
+        "RULES.md",
+        "tools/check_repo_hygiene.py",
+        "tools/test_hooks.py",
+        "tools/test_repo_hygiene.py",
+    }
+)
 
 
 def git(*args: str) -> bytes:

@@ -1,4 +1,5 @@
-target-version = "py310"
+# Independent Ruff profile for `labs/ivm/sql-verifier` (aligned to requires-python >=3.11,<3.13).
+target-version = "py311"
 line-length = 100
 exclude = [".build-tools", "build", "build-*", ".venv", "prototype"]
 

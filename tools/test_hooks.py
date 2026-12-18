@@ -30,12 +30,14 @@ class GitHooksTests(unittest.TestCase):
 
     def _gmail_env(self) -> dict[str, str]:
         env = os.environ.copy()
-        env.update({
-            "GIT_AUTHOR_NAME": "shuming.li",
-            "GIT_AUTHOR_EMAIL": "ming.moriarty@gmail.com",
-            "GIT_COMMITTER_NAME": "shuming.li",
-            "GIT_COMMITTER_EMAIL": "ming.moriarty@gmail.com",
-        })
+        env.update(
+            {
+                "GIT_AUTHOR_NAME": "shuming.li",
+                "GIT_AUTHOR_EMAIL": "ming.moriarty@gmail.com",
+                "GIT_COMMITTER_NAME": "shuming.li",
+                "GIT_COMMITTER_EMAIL": "ming.moriarty@gmail.com",
+            }
+        )
         return env
 
     def test_install_hooks_check_and_valid_commit(self):
@@ -164,7 +166,9 @@ class GitHooksTests(unittest.TestCase):
             marker = Path(tmp) / "chained.log"
             for name in ("pre-commit", "commit-msg"):
                 hook = global_hooks / name
-                hook.write_text(f"#!/usr/bin/env bash\necho {name} >> '{marker}'\n", encoding="utf-8")
+                hook.write_text(
+                    f"#!/usr/bin/env bash\necho {name} >> '{marker}'\n", encoding="utf-8"
+                )
                 hook.chmod(0o755)
 
             subprocess.run(
@@ -185,7 +189,9 @@ class GitHooksTests(unittest.TestCase):
                 timeout=20,
             )
             self.assertEqual(commit.returncode, 0, commit.stderr)
-            self.assertEqual(marker.read_text(encoding="utf-8").splitlines(), ["pre-commit", "commit-msg"])
+            self.assertEqual(
+                marker.read_text(encoding="utf-8").splitlines(), ["pre-commit", "commit-msg"]
+            )
 
 
 if __name__ == "__main__":

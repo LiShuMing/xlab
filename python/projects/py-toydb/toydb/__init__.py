@@ -21,9 +21,9 @@ Usage example:
 5
 """
 
-from .queries import Query, where
-from .storages import Storage, JSONStorage
 from .db import ToyDB
-from .version import __version__
+from .queries import Query, where
+from .storages import JSONStorage, Storage
+from .version import __version__ as __version__
 
 __all__ = ('ToyDB', 'Storage', 'JSONStorage', 'Query', 'where')

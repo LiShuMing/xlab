@@ -156,7 +156,9 @@ def collect_env_info(
     resolved_sha = (git_sha or "").strip()
     if not resolved_sha:
         try:
-            resolved_sha = run_text_command(["git", "rev-parse", "HEAD"], cwd=cwd, timeout=5.0) or ""
+            resolved_sha = (
+                run_text_command(["git", "rev-parse", "HEAD"], cwd=cwd, timeout=5.0) or ""
+            )
         except (FileNotFoundError, subprocess.TimeoutExpired):
             resolved_sha = ""
     if not resolved_sha:

@@ -83,12 +83,16 @@ class RuntimeHelpersTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             target = Path(tmpdir) / "state.json"
             write_json_atomic(target, {"ok": True, "count": 3})
-            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"ok": True, "count": 3})
+            self.assertEqual(
+                json.loads(target.read_text(encoding="utf-8")), {"ok": True, "count": 3}
+            )
             self.assertTrue(target.read_text(encoding="utf-8").endswith("\n"))
             with self.assertRaises(ValueError):
                 write_json_atomic(target, {"bad": float("nan")})
             # Original file remains intact after failed write.
-            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"ok": True, "count": 3})
+            self.assertEqual(
+                json.loads(target.read_text(encoding="utf-8")), {"ok": True, "count": 3}
+            )
 
     def test_seed_random_is_deterministic_and_rejects_bool(self) -> None:
         seq_a = [seed_random(20261108).randrange(1000) for _ in range(5)]
@@ -119,7 +123,10 @@ class EnvelopeTests(unittest.TestCase):
                 make_section(
                     "Hit Rate & Latency",
                     [
-                        make_row("hot_shift/lru", {"hit_rate_pct": 62.5, "ns_per_op": 18.4, "delta": None}),
+                        make_row(
+                            "hot_shift/lru",
+                            {"hit_rate_pct": 62.5, "ns_per_op": 18.4, "delta": None},
+                        ),
                         make_row("hot_shift/wtinylfu", {"hit_rate_pct": 74.0, "ns_per_op": 21.1}),
                     ],
                 )

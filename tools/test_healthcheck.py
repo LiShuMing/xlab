@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline regression fixtures: python3 -m unittest discover -s tools -p 'test_*.py'."""
+
 import os
 import subprocess
 import tempfile
@@ -18,23 +19,34 @@ class HealthcheckTests(unittest.TestCase):
         self.git("init", "-q")
 
     def git(self, *args):
-        return subprocess.check_output(
-            ["git", "-C", str(self.repo), *args], stderr=subprocess.STDOUT
-        ).decode().strip()
+        return (
+            subprocess.check_output(["git", "-C", str(self.repo), *args], stderr=subprocess.STDOUT)
+            .decode()
+            .strip()
+        )
 
     def run_check(self, **env):
         result = subprocess.run(
-            ["bash", str(SCRIPT)], cwd=self.repo,
+            ["bash", str(SCRIPT)],
+            cwd=self.repo,
             env={**os.environ, "LC_ALL": "C", **env},
-            text=True, capture_output=True, check=False, timeout=20,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=20,
         )
         self.assertEqual(result.stderr, "")
         return result
 
     def declare(self, name, path):
         self.git("config", "-f", ".gitmodules", f"submodule.{name}.path", path)
-        self.git("config", "-f", ".gitmodules", f"submodule.{name}.url",
-                 "https://example.com/reference.git")
+        self.git(
+            "config",
+            "-f",
+            ".gitmodules",
+            f"submodule.{name}.url",
+            "https://example.com/reference.git",
+        )
 
     def test_empty_repo_reports_no_submodules(self):
         result = self.run_check()
@@ -59,8 +71,16 @@ class HealthcheckTests(unittest.TestCase):
         self.assertIn("missing or suspicious submodule URL", result.stdout)
 
     def make_gitlink(self, path):
-        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com",
-                       "commit", "--allow-empty", "-qm", "fixture")
+        self.git(
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.com",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "fixture",
+        )
         sha = self.git("rev-parse", "HEAD")
         self.git("update-index", "--add", "--cacheinfo", f"160000,{sha},{path}")
 
@@ -80,15 +100,25 @@ class HealthcheckTests(unittest.TestCase):
 
     def test_size_subtracts_git_metadata_independently(self):
         (self.repo / ".git" / "fixture-size").write_bytes(b"x" * (1024 * 1024))
+
         def kib(path):
             return int(subprocess.check_output(["du", "-sk", str(path)]).split()[0])
+
         expected = f"worktree: {(kib(self.repo) - kib(self.repo / '.git')) / 1024:.1f}M"
         result = self.run_check()
         self.assertIn(expected, result.stdout)
 
     def test_linked_worktree_size_excludes_only_pointer(self):
-        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com",
-                 "commit", "--allow-empty", "-qm", "fixture")
+        self.git(
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.com",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "fixture",
+        )
         linked = Path(self.temp.name) / "linked"
         self.git("worktree", "add", "-q", "-b", "linked", str(linked))
         self.repo = linked
@@ -98,8 +128,14 @@ class HealthcheckTests(unittest.TestCase):
 
     def test_invalid_gitmodules_is_failure(self):
         (self.repo / ".gitmodules").write_text("[broken\n")
-        result = subprocess.run(["bash", str(SCRIPT)], cwd=self.repo,
-                                text=True, capture_output=True, check=False, timeout=20)
+        result = subprocess.run(
+            ["bash", str(SCRIPT)],
+            cwd=self.repo,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=20,
+        )
         self.assertEqual(result.returncode, 1)
         self.assertIn(".gitmodules cannot be parsed", result.stdout)
 

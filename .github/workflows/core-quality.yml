@@ -193,7 +193,9 @@ jobs:
             ruff-tools)
               python -m pip install "ruff==${RUFF_VERSION}"
               mapfile -t RUFF_TARGETS < <(python3 tools/ci_scope.py --ruff-targets)
+              mapfile -t RUFF_FORMAT_TARGETS < <(python3 tools/ci_scope.py --ruff-format-targets)
               ruff check "${RUFF_TARGETS[@]}"
+              ruff format --check "${RUFF_FORMAT_TARGETS[@]}"
               ;;
             stdlib-labs)
               (cd labs/datus-lab && PYTHONPATH=src python -m unittest discover -s tests -v)

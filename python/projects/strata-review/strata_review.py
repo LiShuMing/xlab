@@ -83,7 +83,9 @@ def diff_sources(root: Path, paths: list[str], staged: bool) -> tuple[list[Sourc
         # Avoid reviewing a staged patch against a different working-tree version.
         changed = git(root, ["diff", "--name-only", "-z", "--", *selected])
         if changed:
-            raise ReviewError("Selected staged files also have unstaged edits; review files instead.")
+            raise ReviewError(
+                "Selected staged files also have unstaged edits; review files instead."
+            )
     sources = [read_source(root, name) for name in selected]
     patch = git(root, [*common, "--unified=5", "--", *selected]).decode("utf-8")
     return sources, patch
@@ -101,7 +103,7 @@ def build_messages(sources: list[Source], patch: str = "") -> list[dict[str, str
         "lifetime, bounds, race or deadlock defects supported by supplied code. Do not report style, "
         "hypothetical caller misuse or missing implementation as a proven defect. If no defect is "
         "supported, findings must be empty. Discuss uncertainty in limitations. Reply with one JSON "
-        "object, no markdown: {\"summary\":\"...\",\"limitations\":\"...\",\"findings\":[]} . "
+        'object, no markdown: {"summary":"...","limitations":"...","findings":[]} . '
         "Each finding must contain file (exact supplied name), line (integer, 1-based), "
         "category (bounds/lifetime/race/deadlock/logic/other), severity (high/medium/low), "
         "evidence (an exact nonempty substring of that source line), why (trigger and impact), "
@@ -135,15 +137,22 @@ def validate_review(value: Any, sources: list[Source]) -> dict[str, Any]:
             raise ReviewError("Finding refers to an unknown file or invalid line.")
         if finding["evidence"].strip() not in lines[line - 1]:
             raise ReviewError("Finding evidence does not match its cited source line.")
-        if finding["category"] not in CATEGORIES or finding["severity"] not in {"high", "medium", "low"}:
+        if finding["category"] not in CATEGORIES or finding["severity"] not in {
+            "high",
+            "medium",
+            "low",
+        }:
             raise ReviewError("Invalid finding category or severity.")
     return value
 
 
 class StrataClient:
     def __init__(
-        self, base_url: str = "http://127.0.0.1:8080/v1", model: str = MODEL,
-        timeout: float = 600, api_key: str = "",
+        self,
+        base_url: str = "http://127.0.0.1:8080/v1",
+        model: str = MODEL,
+        timeout: float = 600,
+        api_key: str = "",
     ) -> None:
         address = parse.urlsplit(base_url)
         if address.scheme not in {"http", "https"} or not address.hostname:
@@ -161,7 +170,8 @@ class StrataClient:
         if self.api_key:
             headers["Authorization"] = "Bearer " + self.api_key
         req = request.Request(
-            self.base_url + path, headers=headers,
+            self.base_url + path,
+            headers=headers,
             data=None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8"),
         )
         try:
@@ -180,29 +190,41 @@ class StrataClient:
         return self._call("/models")
 
     def review(
-        self, sources: list[Source], patch: str = "", effort: str = "none",
+        self,
+        sources: list[Source],
+        patch: str = "",
+        effort: str = "none",
         max_tokens: int = 2048,
     ) -> dict[str, Any]:
         started = time.monotonic()
         body = {
-            "model": self.model, "messages": build_messages(sources, patch),
-            "temperature": 0, "stream": False, "max_tokens": max_tokens,
-            "reasoning_effort": effort, "response_format": {"type": "json_object"},
+            "model": self.model,
+            "messages": build_messages(sources, patch),
+            "temperature": 0,
+            "stream": False,
+            "max_tokens": max_tokens,
+            "reasoning_effort": effort,
+            "response_format": {"type": "json_object"},
         }
         response = self._call("/chat/completions", body)
         elapsed = time.monotonic() - started
         try:
             choice = response["choices"][0]
             if choice.get("finish_reason") != "stop":
-                raise ReviewError(f"Incomplete response: finish_reason={choice.get('finish_reason')}")
+                raise ReviewError(
+                    f"Incomplete response: finish_reason={choice.get('finish_reason')}"
+                )
             value = json.loads(choice["message"]["content"])
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise ReviewError("API lacks a complete JSON review in message.content.") from exc
         review = validate_review(value, sources)
         return {
-            "model": response.get("model", self.model), "elapsed_seconds": round(elapsed, 3),
-            "usage": response.get("usage", {}), "timings": response.get("timings", {}),
-            "files": [s.name for s in sources], "review": review,
+            "model": response.get("model", self.model),
+            "elapsed_seconds": round(elapsed, 3),
+            "usage": response.get("usage", {}),
+            "timings": response.get("timings", {}),
+            "files": [s.name for s in sources],
+            "review": review,
             "evidence_validation": "Source anchors checked; defect correctness requires human/tests.",
         }
 
@@ -211,12 +233,21 @@ def render_markdown(result: dict[str, Any]) -> str:
     review = result["review"]
     lines = ["# Strata read-only code review", "", review["summary"], ""]
     for item in review["findings"]:
-        lines.extend([
-            f"## {item['severity']} / {item['category']} — {item['file']}:{item['line']}", "",
-            f"Evidence: `{item['evidence']}`", "", item["why"], "",
-            "Suggested reproduction: " + item["repro"], "",
-        ])
-    lines.extend(["## Limitations", "", review["limitations"], "", result["evidence_validation"], ""])
+        lines.extend(
+            [
+                f"## {item['severity']} / {item['category']} — {item['file']}:{item['line']}",
+                "",
+                f"Evidence: `{item['evidence']}`",
+                "",
+                item["why"],
+                "",
+                "Suggested reproduction: " + item["repro"],
+                "",
+            ]
+        )
+    lines.extend(
+        ["## Limitations", "", review["limitations"], "", result["evidence_validation"], ""]
+    )
     return "\n".join(lines)
 
 
@@ -224,12 +255,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--file", action="append", help="Repository-relative file; repeat for context")
+    mode.add_argument(
+        "--file", action="append", help="Repository-relative file; repeat for context"
+    )
     mode.add_argument("--diff", action="store_true")
     mode.add_argument("--check", action="store_true", help="Read /v1/models only")
-    parser.add_argument("--path", action="append", default=[], help="Explicit path scope for --diff")
+    parser.add_argument(
+        "--path", action="append", default=[], help="Explicit path scope for --diff"
+    )
     parser.add_argument("--staged", action="store_true")
-    parser.add_argument("--base-url", default=os.getenv("STRATA_BASE_URL", "http://127.0.0.1:8080/v1"))
+    parser.add_argument(
+        "--base-url", default=os.getenv("STRATA_BASE_URL", "http://127.0.0.1:8080/v1")
+    )
     parser.add_argument("--model", default=os.getenv("STRATA_MODEL", MODEL))
     parser.add_argument("--timeout", type=float, default=600)
     parser.add_argument("--effort", choices=["none", "low", "medium", "high"], default="none")
@@ -243,7 +280,9 @@ def main() -> int:
             raise ReviewError("--path and --staged require --diff.")
         if args.output and (args.output.exists() or args.output.suffix not in {".json", ".md"}):
             raise ReviewError("Output must be a new .json or .md file.")
-        client = StrataClient(args.base_url, args.model, args.timeout, os.getenv("STRATA_API_KEY", ""))
+        client = StrataClient(
+            args.base_url, args.model, args.timeout, os.getenv("STRATA_API_KEY", "")
+        )
         if args.check:
             result = client.models()
         else:

@@ -1,3 +1,5 @@
+"""Correctness regression tests for relational algebra, Volcano, and Cascades planners."""
+
 import unittest
 
 from cascades.planner import CascadesPlanner

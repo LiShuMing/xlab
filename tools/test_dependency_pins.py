@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline checks for the two explicitly restored dependency gitlinks."""
+
 import subprocess
 import unittest
 from pathlib import Path
@@ -10,10 +11,14 @@ PINS = {
     "benchmark": "c58e6d0710581e3a08d65c349664128a8d9a2461",
 }
 
+
 class DependencyPinTests(unittest.TestCase):
     def test_gitlinks_match_cmake_and_official_urls(self):
-        rows = subprocess.check_output(
-            ["git", "ls-files", "--stage", "-z"], cwd=ROOT).decode().split("\0")
+        rows = (
+            subprocess.check_output(["git", "ls-files", "--stage", "-z"], cwd=ROOT)
+            .decode()
+            .split("\0")
+        )
         links = {}
         for row in rows:
             if row.startswith("160000 "):
@@ -24,10 +29,23 @@ class DependencyPinTests(unittest.TestCase):
         for name, sha in PINS.items():
             with self.subTest(dependency=name):
                 self.assertIn(sha, cmake)
-                url = subprocess.check_output([
-                    "git", "config", "--file", ".gitmodules", "--get",
-                    f"submodule.cc/thirdparty/{name}.url"], cwd=ROOT).decode().strip()
+                url = (
+                    subprocess.check_output(
+                        [
+                            "git",
+                            "config",
+                            "--file",
+                            ".gitmodules",
+                            "--get",
+                            f"submodule.cc/thirdparty/{name}.url",
+                        ],
+                        cwd=ROOT,
+                    )
+                    .decode()
+                    .strip()
+                )
                 self.assertEqual(url, f"https://github.com/google/{name}.git")
+
 
 if __name__ == "__main__":
     unittest.main()

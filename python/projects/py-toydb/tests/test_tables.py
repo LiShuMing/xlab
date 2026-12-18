@@ -1,8 +1,8 @@
 import re
 
 import pytest
-
 from toydb import where
+
 
 def test_next_id(db):
     db.truncate()
@@ -77,7 +77,9 @@ def test_query_cache_with_mutable_callable(db):
     table.insert({'val': 5})
 
     mutable = 5
-    increase = lambda x: x + mutable
+
+    def increase(x):
+        return x + mutable
 
     assert where('val').is_cacheable()
     assert not where('val').map(increase).is_cacheable()

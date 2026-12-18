@@ -3,9 +3,8 @@ This module contains the main component of ToyDB: the database.
 """
 from typing import Dict, Iterator, Set, Type
 
-from . import JSONStorage
-from .storages import Storage
-from .table import Table, Document
+from .storages import JSONStorage, Storage
+from .table import Document, Table
 from .utils import with_typehint
 
 # The table's base class. This is used to add type hinting from the Table

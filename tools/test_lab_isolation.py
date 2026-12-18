@@ -21,8 +21,24 @@ LABS = ROOT / "labs"
 MANIFEST_PATH = ROOT / "tools/modules.toml"
 
 TEXT_SUFFIXES = {
-    ".md", ".cc", ".c", ".h", ".hh", ".py", ".sh", ".toml",
-    ".json", ".txt", ".mk", ".rs", ".go", ".ts", ".js", ".cjs", ".yaml", ".yml",
+    ".md",
+    ".cc",
+    ".c",
+    ".h",
+    ".hh",
+    ".py",
+    ".sh",
+    ".toml",
+    ".json",
+    ".txt",
+    ".mk",
+    ".rs",
+    ".go",
+    ".ts",
+    ".js",
+    ".cjs",
+    ".yaml",
+    ".yml",
 }
 CODE_SUFFIXES = TEXT_SUFFIXES - {".md", ".txt"}
 TEXT_FILENAMES = {"Makefile", "CMakeLists.txt"}
@@ -52,11 +68,9 @@ def tracked_lab_paths():
 
 
 def tracked_lab_topics():
-    topics = sorted({
-        parts[1]
-        for name in tracked_lab_paths()
-        if len(parts := Path(name).parts) >= 3
-    })
+    topics = sorted(
+        {parts[1] for name in tracked_lab_paths() if len(parts := Path(name).parts) >= 3}
+    )
     return [LABS / topic for topic in topics]
 
 
@@ -75,8 +89,7 @@ def load_allowed_lab_deps() -> dict[str, set[str]]:
     with MANIFEST_PATH.open("rb") as fh:
         data = tomllib.load(fh)
     return {
-        topic: set(entry.get("allowed_deps", ()))
-        for topic, entry in data.get("labs", {}).items()
+        topic: set(entry.get("allowed_deps", ())) for topic, entry in data.get("labs", {}).items()
     }
 
 

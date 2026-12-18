@@ -2,7 +2,6 @@
 Contains the :class:`base class <toydb.middlewares.Middleware>` for
 middlewares and implementations.
 """
-from typing import Optional
 
 from toydb import Storage
 

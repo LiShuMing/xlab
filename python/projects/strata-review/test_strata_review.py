@@ -26,11 +26,19 @@ class ReviewTests(unittest.TestCase):
 
     def response(self) -> dict:
         return {
-            "summary": "Use after free.", "limitations": "Not executed.",
-            "findings": [{
-                "file": "sample.cpp", "line": 3, "category": "lifetime", "severity": "high",
-                "evidence": "return *p;", "why": "p was deleted", "repro": "Call under ASan",
-            }],
+            "summary": "Use after free.",
+            "limitations": "Not executed.",
+            "findings": [
+                {
+                    "file": "sample.cpp",
+                    "line": 3,
+                    "category": "lifetime",
+                    "severity": "high",
+                    "evidence": "return *p;",
+                    "why": "p was deleted",
+                    "repro": "Call under ASan",
+                }
+            ],
         }
 
     def test_good_response(self) -> None:
@@ -42,8 +50,13 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(validate_review(value, [self.source])["findings"], [])
 
     def test_invalid_anchors(self) -> None:
-        for field, value in [("file", "invented.cpp"), ("line", 0), ("line", True),
-                             ("line", 99), ("evidence", "invented code")]:
+        for field, value in [
+            ("file", "invented.cpp"),
+            ("line", 0),
+            ("line", True),
+            ("line", 99),
+            ("evidence", "invented code"),
+        ]:
             with self.subTest(field=field, value=value):
                 response = self.response()
                 response["findings"][0][field] = value
@@ -85,13 +98,23 @@ class ReviewTests(unittest.TestCase):
     def test_read_only_diff(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
+
             def run(*args: str) -> None:
                 subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
             run("init")
             path = root / "sample.cpp"
             path.write_text("int x = 0;\n", encoding="utf-8")
             run("add", "sample.cpp")
-            run("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "test")
+            run(
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-m",
+                "test",
+            )
             path.write_text("int x = 1;\n", encoding="utf-8")
             sources, patch = diff_sources(root, ["sample.cpp"], False)
             self.assertIn("+int x = 1;", patch)
@@ -108,8 +131,13 @@ class ReviewTests(unittest.TestCase):
 
     def test_client_transport(self) -> None:
         client = StrataClient()
-        data = {"model": "local", "choices": [{"finish_reason": "stop", "message": {
-            "content": json.dumps(self.response())}}], "usage": {"total_tokens": 20}}
+        data = {
+            "model": "local",
+            "choices": [
+                {"finish_reason": "stop", "message": {"content": json.dumps(self.response())}}
+            ],
+            "usage": {"total_tokens": 20},
+        }
         opened = MagicMock()
         opened.__enter__.return_value = io.StringIO(json.dumps(data))
         client.opener = MagicMock()
@@ -133,7 +161,11 @@ class ReviewTests(unittest.TestCase):
             client.review([self.source])
 
     def test_url_safety_and_markdown(self) -> None:
-        for url in ["file:///tmp/file", "http://192.168.1.1:8080/v1", "http://user:secret@localhost/v1"]:
+        for url in [
+            "file:///tmp/file",
+            "http://192.168.1.1:8080/v1",
+            "http://user:secret@localhost/v1",
+        ]:
             with self.assertRaises(ReviewError):
                 StrataClient(url)
         output = render_markdown({"review": self.response(), "evidence_validation": "not run"})

@@ -1,6 +1,6 @@
 import io
-import pytest
 
+import pytest
 from toydb.storages import JSONStorage
 
 
@@ -18,8 +18,10 @@ def test_json_storage_read_only_write_chains_oserror(tmp_path):
     db_file = tmp_path / "readonly.json"
     db_file.write_text("{}", encoding="utf-8")
 
-    with JSONStorage(str(db_file), access_mode="r") as storage:
-        with pytest.raises(OSError, match="Cannot write to the database") as exc_info:
-            storage.write({"_default": {}})
+    with (
+        JSONStorage(str(db_file), access_mode="r") as storage,
+        pytest.raises(OSError, match="Cannot write to the database") as exc_info,
+    ):
+        storage.write({"_default": {}})
 
     assert isinstance(exc_info.value.__cause__, io.UnsupportedOperation)

@@ -25,18 +25,26 @@ def tracked_top_level_dirs(prefix: str) -> list[str]:
 
 
 GUIDES = [
-    "README.md", "PROJECTS.md", "AGENTS.md", "labs/README.md",
-    "cc/README.md", "cc/cclab/README.md",
-    "cc/cclab/docs/api/README.md", "cc/cclab/docs/architecture/README.md",
+    "README.md",
+    "PROJECTS.md",
+    "AGENTS.md",
+    "labs/README.md",
+    "cc/README.md",
+    "cc/cclab/README.md",
+    "cc/cclab/docs/api/README.md",
+    "cc/cclab/docs/architecture/README.md",
     "rust/rlab/README.md",
     "python/pylab/README.md",
     "python/projects/py-toydb/README.md",
     "python/projects/strata-review/README.md",
     "docs/README.md",
-    "ocaml/README.md", "ocaml/TUTORIAL.md",
-    "lean4/README.md", "lean4/TUTORIAL.md",
+    "ocaml/README.md",
+    "ocaml/TUTORIAL.md",
+    "lean4/README.md",
+    "lean4/TUTORIAL.md",
     "labs/ivm/rust/README.md",
-    "labs/ivm/rust/TUTORIAL.md", "labs/ivm/rust/AGENTS.md",
+    "labs/ivm/rust/TUTORIAL.md",
+    "labs/ivm/rust/AGENTS.md",
     # Every tracked top-level lab README is a maintained navigation entry.
     *[f"labs/{topic}/README.md" for topic in tracked_top_level_dirs("labs")],
     # Every tracked top-level docs directory is a maintained guide: adding one
@@ -106,7 +114,13 @@ class NavigationTests(unittest.TestCase):
             if not line.startswith("|") or line.startswith("| ---"):
                 continue
             cols = [c.strip() for c in line.strip().strip("|").split("|")]
-            if not cols or cols[0] in ("需求或关键词", "项目目录", "路径", "当前目录", "目录或文件"):
+            if not cols or cols[0] in (
+                "需求或关键词",
+                "项目目录",
+                "路径",
+                "当前目录",
+                "目录或文件",
+            ):
                 continue
             rows_by_section[section].append(cols[0])
 
@@ -153,8 +167,12 @@ class NavigationTests(unittest.TestCase):
         for lab, entry in manifest.get("labs", {}).items():
             for dep in entry.get("allowed_deps", ()):
                 with self.subTest(lab=lab, dep=dep):
-                    self.assertIn(dep, tracked_labs, f"unknown allowed_deps target {dep!r} for labs/{lab}")
-                    self.assertNotEqual(dep, lab, f"labs/{lab} must not list itself in allowed_deps")
+                    self.assertIn(
+                        dep, tracked_labs, f"unknown allowed_deps target {dep!r} for labs/{lab}"
+                    )
+                    self.assertNotEqual(
+                        dep, lab, f"labs/{lab} must not list itself in allowed_deps"
+                    )
 
     def test_populated_llm_lab_dirs_have_no_redundant_placeholder(self):
         for folder in ("configs", "src/llm_lab", "tests"):

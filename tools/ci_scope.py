@@ -35,6 +35,20 @@ def ruff_targets(manifest: dict | None = None) -> list[str]:
     return targets
 
 
+def ruff_format_targets(manifest: dict | None = None) -> list[str]:
+    """Return first-party directories enforced by `ruff format --check`."""
+    data = manifest if manifest is not None else load_manifest()
+    targets: list[str] = []
+    for section in ("trees", "labs"):
+        for entry in data.get(section, {}).values():
+            if not entry.get("ruff_format"):
+                continue
+            for rel in entry.get("ruff_paths", ()):
+                if rel not in targets:
+                    targets.append(rel)
+    return targets
+
+
 def _any_match(
     changed: list[str],
     run_all: bool,
@@ -47,7 +61,11 @@ def _any_match(
 
 
 def compute_core_quality(changed: list[str], run_all: bool, manifest: dict) -> dict[str, str]:
-    if ".github/workflows/core-quality.yml" in changed or "tools/modules.toml" in changed or "tools/ci_scope.py" in changed:
+    if (
+        ".github/workflows/core-quality.yml" in changed
+        or "tools/modules.toml" in changed
+        or "tools/ci_scope.py" in changed
+    ):
         run_all = True
 
     ruff_prefixes = tuple(f"{target.rstrip('/')}/" for target in ruff_targets(manifest))
@@ -75,7 +93,9 @@ def compute_core_quality(changed: list[str], run_all: bool, manifest: dict) -> d
         py_projects.append("query-optimizer")
     if _any_match(changed, run_all, ruff_prefixes, exact=("ruff.toml",)):
         py_projects.append("ruff-tools")
-    if _any_match(changed, run_all, ("labs/datus-lab/", "labs/ebpf/scripts/", "labs/blender-labs/")):
+    if _any_match(
+        changed, run_all, ("labs/datus-lab/", "labs/ebpf/scripts/", "labs/blender-labs/")
+    ):
         py_projects.append("stdlib-labs")
     if _any_match(changed, run_all, ("labs/llm-observability/",)):
         py_projects.append("llm-observability")
@@ -85,7 +105,9 @@ def compute_core_quality(changed: list[str], run_all: bool, manifest: dict) -> d
         py_projects.append("llm-system-cpu")
 
     slatedb_rust = _any_match(changed, run_all, ("labs/slatedb-oss/",))
-    lab_viewer_ts = _any_match(changed, run_all, ("labs/lab-viewer/", "docs/contracts/", "labs/libs/"))
+    lab_viewer_ts = _any_match(
+        changed, run_all, ("labs/lab-viewer/", "docs/contracts/", "labs/libs/")
+    )
     ivm_rust = _any_match(changed, run_all, ("labs/ivm/rust/",))
     cpp_sanitizers = _any_match(
         changed,
@@ -107,7 +129,11 @@ def compute_core_quality(changed: list[str], run_all: bool, manifest: dict) -> d
 
 def compute_systems_quality(changed: list[str], run_all: bool, manifest: dict) -> dict[str, str]:
     del manifest
-    if ".github/workflows/systems-quality.yml" in changed or "tools/modules.toml" in changed or "tools/ci_scope.py" in changed:
+    if (
+        ".github/workflows/systems-quality.yml" in changed
+        or "tools/modules.toml" in changed
+        or "tools/ci_scope.py" in changed
+    ):
         run_all = True
 
     return {
@@ -123,7 +149,13 @@ def compute_systems_quality(changed: list[str], run_all: bool, manifest: dict) -
             changed,
             run_all,
             ("labs/runtime/pool/", "cmake/"),
-            exact=(".clang-tidy", ".clang-format", "CMakeLists.txt", ".gitmodules", "cc/thirdparty/googletest"),
+            exact=(
+                ".clang-tidy",
+                ".clang-format",
+                "CMakeLists.txt",
+                ".gitmodules",
+                "cc/thirdparty/googletest",
+            ),
         )
         else "false",
         "cache_lab": "true"
@@ -169,7 +201,11 @@ def detect_changed_files(
     if not resolved_base:
         return [], True
 
-    diff_args = [f"{resolved_base}...{resolved_head}"] if event == "pull_request" else [resolved_base, resolved_head]
+    diff_args = (
+        [f"{resolved_base}...{resolved_head}"]
+        if event == "pull_request"
+        else [resolved_base, resolved_head]
+    )
     proc = subprocess.run(
         ["git", "diff", "--name-only", *diff_args],
         cwd=cwd,
@@ -196,6 +232,11 @@ def main() -> int:
         help="Print Ruff target paths (one per line) from tools/modules.toml",
     )
     parser.add_argument(
+        "--ruff-format-targets",
+        action="store_true",
+        help="Print Ruff format-checked target paths (one per line) from tools/modules.toml",
+    )
+    parser.add_argument(
         "--ruff-version",
         action="store_true",
         help="Print pinned Ruff version from tools/modules.toml",
@@ -220,12 +261,17 @@ def main() -> int:
             print(target)
         return 0
 
+    if args.ruff_format_targets:
+        for target in ruff_format_targets(manifest):
+            print(target)
+        return 0
+
     if args.ruff_version:
         print(manifest["versions"]["ruff"])
         return 0
 
     if not args.workflow:
-        parser.error("Provide --workflow, --ruff-targets, or --ruff-version")
+        parser.error("Provide --workflow, --ruff-targets, --ruff-format-targets, or --ruff-version")
 
     if args.changed is not None:
         changed, run_all = args.changed, False

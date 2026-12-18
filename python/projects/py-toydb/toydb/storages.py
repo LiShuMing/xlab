@@ -8,7 +8,7 @@ import json
 import os
 import warnings
 from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
 
 __all__ = ('Storage', 'JSONStorage', 'MemoryStorage')
 
@@ -110,7 +110,8 @@ class JSONStorage(Storage):
         if access_mode not in ('r', 'rb', 'r+', 'rb+'):
             warnings.warn(
                 'Using an `access_mode` other than \'r\', \'rb\', \'r+\' '
-                'or \'rb+\' can cause data loss or corruption'
+                'or \'rb+\' can cause data loss or corruption',
+                stacklevel=2,
             )
 
         # Create the file if it doesn't exist and creating is allowed by the
