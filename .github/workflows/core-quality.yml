@@ -59,7 +59,132 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      python_any: ${{ steps.filter.outputs.python_any }}
+      python_matrix: ${{ steps.filter.outputs.python_matrix }}
+      slatedb_rust: ${{ steps.filter.outputs.slatedb_rust }}
+      lab_viewer_ts: ${{ steps.filter.outputs.lab_viewer_ts }}
+      ivm_rust: ${{ steps.filter.outputs.ivm_rust }}
+      cpp_sanitizers: ${{ steps.filter.outputs.cpp_sanitizers }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compute affected job scopes
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          event = os.environ["EVENT_NAME"]
+          base = os.environ.get("BASE_SHA", "").strip()
+          head = os.environ.get("HEAD_SHA", "").strip() or "HEAD"
+          default_branch = os.environ.get("DEFAULT_BRANCH", "main").strip() or "main"
+
+          run_all = event == "workflow_dispatch"
+          changed: list[str] = []
+
+          if not run_all:
+              if not base or base == "0" * 40:
+                  proc = subprocess.run(
+                      ["git", "merge-base", head, f"refs/remotes/origin/{default_branch}"],
+                      capture_output=True,
+                      text=True,
+                      check=False,
+                  )
+                  base = proc.stdout.strip() if proc.returncode == 0 else ""
+
+              if base:
+                  diff_args = [f"{base}...{head}"] if event == "pull_request" else [base, head]
+                  proc = subprocess.run(
+                      ["git", "diff", "--name-only", *diff_args],
+                      capture_output=True,
+                      text=True,
+                      check=False,
+                  )
+                  if proc.returncode == 0:
+                      changed = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+                  else:
+                      run_all = True
+              else:
+                  run_all = True
+
+          if ".github/workflows/core-quality.yml" in changed:
+              run_all = True
+
+          def any_match(prefixes: tuple[str, ...], exact: tuple[str, ...] = ()) -> bool:
+              if run_all:
+                  return True
+              return any(
+                  p in exact or any(p.startswith(pref) for pref in prefixes)
+                  for p in changed
+              )
+
+          go = any_match(("labs/k8s-lab/", "go/golab/"))
+          py_projects = []
+          if any_match(("labs/ivm/pyivm/", "labs/ivm/dbsp/")):
+              py_projects.append("ivm")
+          if any_match(("labs/llm/bench/",)):
+              py_projects.append("llm-benchmark")
+          if any_match(("python/projects/py-toydb/",)):
+              py_projects.append("toydb")
+          if any_match(("python/pylab/",)):
+              py_projects.append("pylab-smoke")
+          if any_match(
+              (),
+              exact=(
+                  "tools/check_workspace_env.py",
+                  "tools/test_workspace_env.py",
+                  "labs/slatedb-oss/compare/duckdb_oss_compare.py",
+              ),
+          ):
+              py_projects.append("ruff-tools")
+          if any_match(("labs/datus-lab/", "labs/ebpf/scripts/", "labs/blender-labs/")):
+              py_projects.append("stdlib-labs")
+          if any_match(("labs/llm-observability/",)):
+              py_projects.append("llm-observability")
+          if any_match(("labs/sklearn/",)):
+              py_projects.append("sklearn")
+          if any_match(("labs/llm-system/",)):
+              py_projects.append("llm-system-cpu")
+
+          slatedb_rust = any_match(("labs/slatedb-oss/",))
+          lab_viewer_ts = any_match(("labs/lab-viewer/",))
+          ivm_rust = any_match(("labs/ivm/rust/",))
+          cpp_sanitizers = any_match(
+              ("cmake/", "cc/cclab/", "labs/runtime/pool/"),
+              exact=("tools/cpp_smoke.cc", ".gitmodules", "cc/thirdparty/googletest", "CMakeLists.txt"),
+          )
+
+          outputs = {
+              "go": "true" if go else "false",
+              "python_any": "true" if py_projects else "false",
+              "python_matrix": json.dumps(py_projects),
+              "slatedb_rust": "true" if slatedb_rust else "false",
+              "lab_viewer_ts": "true" if lab_viewer_ts else "false",
+              "ivm_rust": "true" if ivm_rust else "false",
+              "cpp_sanitizers": "true" if cpp_sanitizers else "false",
+          }
+          print(f"Changed files ({len(changed)}), run_all={run_all}: {outputs}")
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as fh:
+              for key, val in outputs.items():
+                  fh.write(f"{key}={val}\n")
+          PY
+
   go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -85,20 +210,13 @@ jobs:
           path: labs/k8s-lab/coverage.out
 
   python:
+    needs: changes
+    if: needs.changes.outputs.python_any == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        project:
-          - ivm
-          - llm-benchmark
-          - toydb
-          - pylab-smoke
-          - ruff-tools
-          - stdlib-labs
-          - llm-observability
-          - sklearn
-          - llm-system-cpu
+        project: ${{ fromJSON(needs.changes.outputs.python_matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -176,6 +294,8 @@ jobs:
           esac
 
   slatedb-oss-rust:
+    needs: changes
+    if: needs.changes.outputs.slatedb_rust == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -192,6 +312,8 @@ jobs:
           cargo test
 
   lab-viewer-ts:
+    needs: changes
+    if: needs.changes.outputs.lab_viewer_ts == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -209,6 +331,8 @@ jobs:
           npm test
 
   ivm-rust:
+    needs: changes
+    if: needs.changes.outputs.ivm_rust == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -235,6 +359,8 @@ jobs:
           cargo run --offline --locked --release --example time_series
 
   cpp-sanitizers:
+    needs: changes
+    if: needs.changes.outputs.cpp_sanitizers == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
