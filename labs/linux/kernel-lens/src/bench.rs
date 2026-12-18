@@ -2,6 +2,7 @@ use crate::collectors::Kernel;
 use crate::model::{Snapshot, Topic};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+use std::fmt;
 use std::fs::{File, OpenOptions};
 use std::hint::black_box;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -10,6 +11,63 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+#[derive(Debug)]
+pub enum BenchError {
+    UnknownKind(String),
+    InvalidConfig(&'static str),
+    InvalidSamples(&'static str),
+    Io(std::io::Error),
+    Json(serde_json::Error),
+    Channel(&'static str),
+    WorkerPanicked(&'static str),
+    WorkerFailed(String),
+    Cleanup(String),
+    Timeout(String),
+    OutputLimit(&'static str),
+    Cancelled,
+}
+
+impl fmt::Display for BenchError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownKind(kind) => write!(f, "unknown benchmark {kind}"),
+            Self::InvalidConfig(msg)
+            | Self::InvalidSamples(msg)
+            | Self::Channel(msg)
+            | Self::WorkerPanicked(msg)
+            | Self::OutputLimit(msg) => f.write_str(msg),
+            Self::Io(err) => write!(f, "{err}"),
+            Self::Json(err) => write!(f, "{err}"),
+            Self::WorkerFailed(msg) | Self::Cleanup(msg) | Self::Timeout(msg) => f.write_str(msg),
+            Self::Cancelled => {
+                f.write_str("cancelled; owned worker stopped and temporary files cleaned")
+            }
+        }
+    }
+}
+
+impl std::error::Error for BenchError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(err) => Some(err),
+            Self::Json(err) => Some(err),
+            _ => None,
+        }
+    }
+}
+
+impl From<std::io::Error> for BenchError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io(err)
+    }
+}
+
+impl From<serde_json::Error> for BenchError {
+    fn from(err: serde_json::Error) -> Self {
+        Self::Json(err)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -37,11 +95,11 @@ impl Kind {
             Self::FileIo => "file-io",
         }
     }
-    pub fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse(text: &str) -> Result<Self, BenchError> {
         Self::ALL
             .into_iter()
             .find(|kind| kind.id() == text)
-            .ok_or_else(|| format!("unknown benchmark {text}"))
+            .ok_or_else(|| BenchError::UnknownKind(text.to_owned()))
     }
     pub fn label(self) -> &'static str {
         match self {
@@ -81,23 +139,26 @@ impl Default for Config {
     }
 }
 impl Config {
-    pub fn validate(&self, kind: Kind) -> Result<(), String> {
+    pub fn validate(&self, kind: Kind) -> Result<(), BenchError> {
         if !(100..=2000).contains(&self.duration_ms) {
-            return Err("--bench-duration-ms must be 100..2000".into());
+            return Err(BenchError::InvalidConfig(
+                "--bench-duration-ms must be 100..2000",
+            ));
         }
         if !(1..=7).contains(&self.rounds) {
-            return Err("--bench-rounds must be 1..7".into());
+            return Err(BenchError::InvalidConfig("--bench-rounds must be 1..7"));
         }
         if !(1..=64).contains(&self.size_mib) {
-            return Err("--bench-size-mib must be 1..64".into());
+            return Err(BenchError::InvalidConfig("--bench-size-mib must be 1..64"));
         }
         if kind == Kind::FileIo {
-            let directory = self
-                .directory
-                .as_ref()
-                .ok_or("file-io requires --bench-dir pointing to an existing writable directory")?;
+            let directory = self.directory.as_ref().ok_or(BenchError::InvalidConfig(
+                "file-io requires --bench-dir pointing to an existing writable directory",
+            ))?;
             if !directory.is_dir() {
-                return Err("--bench-dir is not an existing directory".into());
+                return Err(BenchError::InvalidConfig(
+                    "--bench-dir is not an existing directory",
+                ));
             }
         }
         Ok(())
@@ -114,9 +175,9 @@ pub struct Measurement {
     pub max: f64,
 }
 impl Measurement {
-    fn new(name: &str, unit: &str, values: Vec<f64>) -> Result<Self, String> {
+    fn new(name: &str, unit: &str, values: Vec<f64>) -> Result<Self, BenchError> {
         if values.is_empty() || values.iter().any(|n| !n.is_finite() || *n < 0.0) {
-            return Err("invalid measurement samples".into());
+            return Err(BenchError::InvalidSamples("invalid measurement samples"));
         }
         let mut sorted = values.clone();
         sorted.sort_by(f64::total_cmp);
@@ -182,7 +243,7 @@ pub struct Report {
     pub notes: Vec<String>,
 }
 
-fn cpu(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)>, String> {
+fn cpu(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)>, BenchError> {
     let start = Instant::now();
     let mut count = 0_u64;
     let mut x = black_box(1_u64);
@@ -205,7 +266,7 @@ fn cpu(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)>, Str
 fn memory(
     duration: Duration,
     size: usize,
-) -> Result<Vec<(&'static str, &'static str, f64)>, String> {
+) -> Result<Vec<(&'static str, &'static str, f64)>, BenchError> {
     let source = vec![0xa5_u8; size];
     let mut target = vec![0x5a_u8; size];
     // Touch both buffers before timing so allocation and initial faults are excluded.
@@ -224,7 +285,7 @@ fn memory(
         copies as f64 * size as f64 / start.elapsed().as_secs_f64() / 1073741824.0,
     )])
 }
-fn scheduler(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)>, String> {
+fn scheduler(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)>, BenchError> {
     let (request_tx, request_rx) = std::sync::mpsc::sync_channel::<()>(0);
     let (reply_tx, reply_rx) = std::sync::mpsc::sync_channel::<()>(0);
     let worker = std::thread::spawn(move || {
@@ -235,44 +296,48 @@ fn scheduler(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)
         }
     });
     for _ in 0..16 {
-        request_tx.send(()).map_err(|e| e.to_string())?;
-        reply_rx.recv().map_err(|e| e.to_string())?;
+        request_tx
+            .send(())
+            .map_err(|_| BenchError::Channel("scheduler request channel disconnected"))?;
+        reply_rx
+            .recv()
+            .map_err(|_| BenchError::Channel("scheduler reply channel disconnected"))?;
     }
     let start = Instant::now();
     let mut rounds = 0;
     while start.elapsed() < duration {
-        request_tx.send(()).map_err(|e| e.to_string())?;
-        reply_rx.recv().map_err(|e| e.to_string())?;
+        request_tx
+            .send(())
+            .map_err(|_| BenchError::Channel("scheduler request channel disconnected"))?;
+        reply_rx
+            .recv()
+            .map_err(|_| BenchError::Channel("scheduler reply channel disconnected"))?;
         rounds += 1;
     }
     let elapsed = start.elapsed();
     drop(request_tx);
     drop(reply_rx);
-    worker.join().map_err(|_| "scheduler worker panicked")?;
+    worker
+        .join()
+        .map_err(|_| BenchError::WorkerPanicked("scheduler worker panicked"))?;
     Ok(vec![(
         "channel request/reply mean",
         "µs/roundtrip",
         elapsed.as_secs_f64() * 1e6 / rounds as f64,
     )])
 }
-fn tcp(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)>, String> {
-    let listener =
-        TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).map_err(|e| e.to_string())?;
-    let address = listener.local_addr().map_err(|e| e.to_string())?;
-    let mut client =
-        TcpStream::connect_timeout(&address, Duration::from_secs(1)).map_err(|e| e.to_string())?;
-    let (mut server, _) = listener.accept().map_err(|e| e.to_string())?;
-    client
-        .set_write_timeout(Some(Duration::from_secs(1)))
-        .map_err(|e| e.to_string())?;
-    server
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .map_err(|e| e.to_string())?;
-    let worker = std::thread::spawn(move || -> Result<u64, String> {
+fn tcp(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)>, BenchError> {
+    let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
+    let address = listener.local_addr()?;
+    let mut client = TcpStream::connect_timeout(&address, Duration::from_secs(1))?;
+    let (mut server, _) = listener.accept()?;
+    client.set_write_timeout(Some(Duration::from_secs(1)))?;
+    server.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let worker = std::thread::spawn(move || -> Result<u64, BenchError> {
         let mut buffer = [0_u8; 65536];
         let mut received = 0;
         loop {
-            let n = server.read(&mut buffer).map_err(|e| e.to_string())?;
+            let n = server.read(&mut buffer)?;
             if n == 0 {
                 break;
             }
@@ -285,12 +350,14 @@ fn tcp(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)>, Str
     let mut error = None;
     while start.elapsed() < duration {
         if let Err(e) = client.write_all(&buffer) {
-            error = Some(e.to_string());
+            error = Some(BenchError::Io(e));
             break;
         }
     }
-    let shutdown = client.shutdown(Shutdown::Write).map_err(|e| e.to_string());
-    let received = worker.join().map_err(|_| "TCP receiver panicked")??;
+    let shutdown = client.shutdown(Shutdown::Write).map_err(BenchError::Io);
+    let received = worker
+        .join()
+        .map_err(|_| BenchError::WorkerPanicked("TCP receiver panicked"))??;
     let elapsed = start.elapsed();
     shutdown?;
     if let Some(error) = error {
@@ -308,7 +375,7 @@ struct Scratch {
     path: PathBuf,
 }
 impl Scratch {
-    fn new(directory: &std::path::Path) -> Result<Self, String> {
+    fn new(directory: &std::path::Path) -> Result<Self, BenchError> {
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -321,8 +388,7 @@ impl Scratch {
             .read(true)
             .write(true)
             .create_new(true)
-            .open(&path)
-            .map_err(|e| e.to_string())?;
+            .open(&path)?;
         Ok(Self { file, path })
     }
 }
@@ -337,41 +403,35 @@ impl Drop for Scratch {
         }
     }
 }
-fn file_io(config: &Config) -> Result<Vec<(&'static str, &'static str, f64)>, String> {
+fn file_io(config: &Config) -> Result<Vec<(&'static str, &'static str, f64)>, BenchError> {
     let mut scratch = Scratch::new(
         config
             .directory
             .as_ref()
-            .ok_or("missing benchmark directory")?,
+            .ok_or(BenchError::InvalidConfig("missing benchmark directory"))?,
     )?;
     let mut buffer = vec![0_u8; config.size_mib * 1048576];
     // Deterministic varying data reduces the all-zero/compression shortcut;
     // preparation is excluded from the write timing.
     let mut data = 0x123456789abcdef_u64;
-    for word in buffer.chunks_exact_mut(8) {
+    for word in buffer.as_chunks_mut::<8>().0 {
         data ^= data << 13;
         data ^= data >> 7;
         data ^= data << 17;
         word.copy_from_slice(&data.to_ne_bytes());
     }
     let start = Instant::now();
-    scratch.file.write_all(&buffer).map_err(|e| e.to_string())?;
-    scratch.file.sync_data().map_err(|e| e.to_string())?;
+    scratch.file.write_all(&buffer)?;
+    scratch.file.sync_data()?;
     let write_seconds = start.elapsed().as_secs_f64();
-    scratch
-        .file
-        .seek(SeekFrom::Start(0))
-        .map_err(|e| e.to_string())?;
+    scratch.file.seek(SeekFrom::Start(0))?;
     let start = Instant::now();
-    scratch
-        .file
-        .read_exact(&mut buffer)
-        .map_err(|e| e.to_string())?;
+    scratch.file.read_exact(&mut buffer)?;
     let read_seconds = start.elapsed().as_secs_f64();
     black_box(&buffer);
     // Report cleanup failures rather than silently leaving a normal completed run's file.
     std::fs::remove_file(&scratch.path)
-        .map_err(|e| format!("temporary file cleanup failed: {e}"))?;
+        .map_err(|e| BenchError::Cleanup(format!("temporary file cleanup failed: {e}")))?;
     Ok(vec![
         (
             "file write + sync_data",
@@ -386,16 +446,17 @@ fn file_io(config: &Config) -> Result<Vec<(&'static str, &'static str, f64)>, St
     ])
 }
 
-fn directory_filesystem(directory: &std::path::Path) -> Result<String, String> {
+fn directory_filesystem(directory: &std::path::Path) -> Result<String, BenchError> {
     use std::os::unix::ffi::OsStrExt;
-    let path =
-        std::ffi::CString::new(directory.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
+    let path = std::ffi::CString::new(directory.as_os_str().as_bytes())
+        .map_err(|_| BenchError::InvalidConfig("benchmark directory path contains interior NUL"))?;
     let mut data = std::mem::MaybeUninit::<libc::statfs>::uninit();
-    // statfs initializes the output structure on success; the CString remains
-    // alive through the call and contains exactly the selected directory path.
+    // SAFETY: `path` is a valid NUL-terminated C string alive for the duration of the call,
+    // `data` points to valid writable storage for `libc::statfs`, and `assume_init()` is
+    // called only after `libc::statfs` returns 0 (success).
     let data = unsafe {
         if libc::statfs(path.as_ptr(), data.as_mut_ptr()) != 0 {
-            return Err(std::io::Error::last_os_error().to_string());
+            return Err(BenchError::Io(std::io::Error::last_os_error()));
         }
         data.assume_init()
     };
@@ -412,7 +473,7 @@ fn directory_filesystem(directory: &std::path::Path) -> Result<String, String> {
     Ok(format!("{name} (statfs magic 0x{magic:x})"))
 }
 
-pub fn execute(kind: Kind, config: Config) -> Result<Report, String> {
+pub fn execute(kind: Kind, config: Config) -> Result<Report, BenchError> {
     config.validate(kind)?;
     let mut kernel = Kernel::live();
     let before = kernel.sample();
@@ -432,7 +493,10 @@ pub fn execute(kind: Kind, config: Config) -> Result<Report, String> {
         .map(|m| (m.name.clone(), m.value.chars().take(256).collect()))
         .collect();
     if kind == Kind::FileIo {
-        let directory = config.directory.as_ref().ok_or("missing directory")?;
+        let directory = config
+            .directory
+            .as_ref()
+            .ok_or(BenchError::InvalidConfig("missing directory"))?;
         environment.push((
             "文件测试 · 实际目录文件系统".into(),
             directory_filesystem(directory).unwrap_or_else(|e| format!("N/A: {e}")),
@@ -499,14 +563,12 @@ pub fn execute(kind: Kind, config: Config) -> Result<Report, String> {
     })
 }
 
-fn reader(pipe: impl Read + Send + 'static) -> JoinHandle<Result<Vec<u8>, String>> {
+fn reader(pipe: impl Read + Send + 'static) -> JoinHandle<Result<Vec<u8>, BenchError>> {
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        pipe.take(65537)
-            .read_to_end(&mut bytes)
-            .map_err(|e| e.to_string())?;
+        pipe.take(65537).read_to_end(&mut bytes)?;
         if bytes.len() > 65536 {
-            Err("benchmark output exceeded 64 KiB".into())
+            Err(BenchError::OutputLimit("benchmark output exceeded 64 KiB"))
         } else {
             Ok(bytes)
         }
@@ -520,18 +582,15 @@ struct ScratchDirectory {
     cleaned: bool,
 }
 impl ScratchDirectory {
-    fn new(parent: &std::path::Path) -> Result<Self, String> {
+    fn new(parent: &std::path::Path) -> Result<Self, BenchError> {
         use std::os::unix::fs::{DirBuilderExt, MetadataExt};
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
         let path = parent.join(format!(".kernel-lens-run-{}-{nonce}", std::process::id()));
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&path)
-            .map_err(|e| e.to_string())?;
-        let metadata = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        std::fs::DirBuilder::new().mode(0o700).create(&path)?;
+        let metadata = std::fs::symlink_metadata(&path)?;
         Ok(Self {
             path,
             identity: (metadata.dev(), metadata.ino(), metadata.uid()),
@@ -539,22 +598,24 @@ impl ScratchDirectory {
             cleaned: false,
         })
     }
-    fn cleanup(&mut self) -> Result<(), String> {
+    fn cleanup(&mut self) -> Result<(), BenchError> {
         use std::os::unix::fs::MetadataExt;
         if self.cleaned {
             return Ok(());
         }
-        let metadata = std::fs::symlink_metadata(&self.path).map_err(|e| e.to_string())?;
+        let metadata = std::fs::symlink_metadata(&self.path)?;
         if !metadata.is_dir() || (metadata.dev(), metadata.ino(), metadata.uid()) != self.identity {
-            return Err("scratch directory identity changed; retained".into());
+            return Err(BenchError::Cleanup(
+                "scratch directory identity changed; retained".into(),
+            ));
         }
-        let entries = std::fs::read_dir(&self.path)
-            .map_err(|e| e.to_string())?
+        let entries = std::fs::read_dir(&self.path)?
             .take(9)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
+            .collect::<Result<Vec<_>, _>>()?;
         if entries.len() > 8 {
-            return Err("unexpected scratch contents; retained".into());
+            return Err(BenchError::Cleanup(
+                "unexpected scratch contents; retained".into(),
+            ));
         }
         let prefix = self
             .worker_pid
@@ -567,16 +628,18 @@ impl ScratchDirectory {
                 .is_some_and(|suffix| {
                     !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit())
                 });
-            let file = std::fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
+            let file = std::fs::symlink_metadata(entry.path())?;
             if !valid_name || !file.is_file() || file.nlink() != 1 || file.uid() != self.identity.2
             {
-                return Err("unrecognized scratch file; retained".into());
+                return Err(BenchError::Cleanup(
+                    "unrecognized scratch file; retained".into(),
+                ));
             }
         }
         for entry in entries {
-            std::fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
+            std::fs::remove_file(entry.path())?;
         }
-        std::fs::remove_dir(&self.path).map_err(|e| e.to_string())?;
+        std::fs::remove_dir(&self.path)?;
         self.cleaned = true;
         Ok(())
     }
@@ -589,23 +652,26 @@ impl Drop for ScratchDirectory {
 
 pub struct Runner {
     child: Option<Child>,
-    stdout: Option<JoinHandle<Result<Vec<u8>, String>>>,
-    stderr: Option<JoinHandle<Result<Vec<u8>, String>>>,
+    stdout: Option<JoinHandle<Result<Vec<u8>, BenchError>>>,
+    stderr: Option<JoinHandle<Result<Vec<u8>, BenchError>>>,
     started: Instant,
     scratch: Option<ScratchDirectory>,
     requested: Config,
 }
 impl Runner {
-    pub fn start(kind: Kind, config: &Config) -> Result<Self, String> {
+    pub fn start(kind: Kind, config: &Config) -> Result<Self, BenchError> {
         config.validate(kind)?;
         let mut scratch = if kind == Kind::FileIo {
             Some(ScratchDirectory::new(
-                config.directory.as_ref().ok_or("missing directory")?,
+                config
+                    .directory
+                    .as_ref()
+                    .ok_or(BenchError::InvalidConfig("missing directory"))?,
             )?)
         } else {
             None
         };
-        let mut command = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
+        let mut command = Command::new(std::env::current_exe()?);
         command.args([
             "--bench-worker",
             kind.id(),
@@ -626,30 +692,40 @@ impl Runner {
         // The worker has no subprocesses. Stop this exact owned worker if its
         // parent exits abruptly; the post-prctl parent check closes the fork race.
         #[cfg(target_os = "linux")]
-        unsafe {
-            use std::os::unix::process::CommandExt;
-            let parent = libc::getpid();
-            command.pre_exec(move || {
-                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                if libc::getppid() != parent {
-                    return Err(std::io::Error::other("benchmark parent exited"));
-                }
-                Ok(())
-            });
+        {
+            // SAFETY: `pre_exec` runs between `fork` and `exec` in the child process and only
+            // invokes async-signal-safe syscalls (`libc::prctl`, `libc::getppid`) and builds
+            // OS errors without heap allocation (`last_os_error`, `from_raw_os_error`).
+            unsafe {
+                use std::os::unix::process::CommandExt;
+                let parent = libc::getpid();
+                command.pre_exec(move || {
+                    if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    if libc::getppid() != parent {
+                        return Err(std::io::Error::from_raw_os_error(libc::ESRCH));
+                    }
+                    Ok(())
+                });
+            }
         }
         let mut child = command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| e.to_string())?;
+            .spawn()?;
         if let Some(scratch) = &mut scratch {
             scratch.worker_pid = Some(child.id());
         }
-        let stdout = Some(reader(child.stdout.take().ok_or("missing worker stdout")?));
-        let stderr = Some(reader(child.stderr.take().ok_or("missing worker stderr")?));
+        let stdout =
+            Some(reader(child.stdout.take().ok_or(
+                BenchError::WorkerFailed("missing worker stdout".into()),
+            )?));
+        let stderr =
+            Some(reader(child.stderr.take().ok_or(
+                BenchError::WorkerFailed("missing worker stderr".into()),
+            )?));
         Ok(Self {
             child: Some(child),
             stdout,
@@ -659,23 +735,25 @@ impl Runner {
             requested: config.clone(),
         })
     }
-    pub fn poll(&mut self) -> Option<Result<Report, String>> {
+    pub fn poll(&mut self) -> Option<Result<Report, BenchError>> {
         if self.started.elapsed() > Duration::from_secs(30) {
             let cleanup = self.stop();
-            return Some(Err(format!(
+            return Some(Err(BenchError::Timeout(format!(
                 "benchmark exceeded 30 s; worker terminated{}",
                 cleanup
                     .err()
                     .map(|e| format!("; cleanup: {e}"))
                     .unwrap_or_default()
-            )));
+            ))));
         }
         let status = match self.child.as_mut()?.try_wait() {
             Ok(None) => return None,
             Ok(Some(status)) => status,
             Err(e) => {
                 let cleanup = self.stop();
-                return Some(Err(format!("{e}; cleanup={cleanup:?}")));
+                return Some(Err(BenchError::WorkerFailed(format!(
+                    "{e}; cleanup={cleanup:?}"
+                ))));
             }
         };
         self.child.take();
@@ -683,12 +761,12 @@ impl Runner {
             .stdout
             .take()?
             .join()
-            .unwrap_or_else(|_| Err("stdout reader panicked".into()));
+            .unwrap_or(Err(BenchError::WorkerPanicked("stdout reader panicked")));
         let stderr = self
             .stderr
             .take()?
             .join()
-            .unwrap_or_else(|_| Err("stderr reader panicked".into()));
+            .unwrap_or(Err(BenchError::WorkerPanicked("stderr reader panicked")));
         let cleanup = self.cleanup();
         Some((|| {
             let stdout = stdout?;
@@ -700,28 +778,28 @@ impl Runner {
                     .chars()
                     .take(2048)
                     .collect::<String>();
-                return Err(if error.is_empty() {
+                return Err(BenchError::WorkerFailed(if error.is_empty() {
                     format!("benchmark worker exited {status}")
                 } else {
                     error
-                });
+                }));
             }
-            let mut report: Report = serde_json::from_slice(&stdout).map_err(|e| e.to_string())?;
+            let mut report: Report = serde_json::from_slice(&stdout)?;
             report.config = self.requested.clone();
             Ok(report)
         })())
     }
-    fn cleanup(&mut self) -> Result<(), String> {
+    fn cleanup(&mut self) -> Result<(), BenchError> {
         if let Some(scratch) = &mut self.scratch {
             scratch.cleanup()?;
         }
         self.scratch = None;
         Ok(())
     }
-    pub fn stop(&mut self) -> Result<(), String> {
+    pub fn stop(&mut self) -> Result<(), BenchError> {
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
-            child.wait().map_err(|e| e.to_string())?;
+            child.wait()?;
         }
         if let Some(reader) = self.stdout.take() {
             let _ = reader.join();
@@ -744,7 +822,7 @@ pub struct Session {
     pub cursor: usize,
     pub detail: bool,
     pub result_scroll: u16,
-    pub results: Vec<(Kind, Result<Report, String>)>,
+    pub results: Vec<(Kind, Result<Report, BenchError>)>,
     pub message: String,
     pub active: Option<Kind>,
     pending: VecDeque<Kind>,
@@ -813,16 +891,14 @@ impl Session {
             if let Err(error) = runner.stop() {
                 self.message = format!("取消后清理失败: {error}");
                 if let Some(kind) = self.active.take() {
-                    self.results.push((kind, Err(self.message.clone())));
+                    self.results
+                        .push((kind, Err(BenchError::Cleanup(self.message.clone()))));
                 }
                 return;
             }
         }
         if let Some(kind) = self.active.take() {
-            self.results.push((
-                kind,
-                Err("cancelled; owned worker stopped and temporary files cleaned".into()),
-            ));
+            self.results.push((kind, Err(BenchError::Cancelled)));
         }
         self.message = "已取消当前批次".into();
     }

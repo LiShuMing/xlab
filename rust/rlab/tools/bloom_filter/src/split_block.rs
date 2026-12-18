@@ -33,7 +33,7 @@ impl SplitBlockBloomFilter {
         // For SBBF with 8 hashes per block, optimal block size calculation
         // Similar to classic BF but with block-level organization
         let bits_needed = ((-(capacity as f64) * fp_rate.ln()) / (2.0_f64.ln().powi(2))).ceil() as usize;
-        let num_blocks = (bits_needed + BLOCK_BITS - 1) / BLOCK_BITS;
+        let num_blocks = bits_needed.div_ceil(BLOCK_BITS);
         
         // Use 8 hashes per block for 256-bit blocks
         let num_hashes_per_block = 8;
@@ -62,8 +62,8 @@ impl SplitBlockBloomFilter {
         let block = &mut self.blocks[block_idx];
         
         // Set bits within the block using the 8 hash values
-        for i in 0..self.num_hashes_per_block {
-            let bit_idx = (hashes[i] as usize) % BLOCK_BITS;
+        for &hash in hashes.iter().take(self.num_hashes_per_block) {
+            let bit_idx = (hash as usize) % BLOCK_BITS;
             let word_idx = bit_idx / 64;
             let bit_offset = bit_idx % 64;
             block[word_idx] |= 1u64 << bit_offset;
@@ -78,11 +78,11 @@ impl SplitBlockBloomFilter {
         let block = &self.blocks[block_idx];
         
         // Check all 8 bits in the block
-        for i in 0..self.num_hashes_per_block {
-            let bit_idx = (hashes[i] as usize) % BLOCK_BITS;
+        for &hash in hashes.iter().take(self.num_hashes_per_block) {
+            let bit_idx = (hash as usize) % BLOCK_BITS;
             let word_idx = bit_idx / 64;
             let bit_offset = bit_idx % 64;
-            
+
             if (block[word_idx] >> bit_offset) & 1 == 0 {
                 return false;
             }
@@ -95,31 +95,31 @@ impl SplitBlockBloomFilter {
     /// Useful for SIMD batch processing
     pub fn insert_raw(&mut self, block_idx: usize, hashes: &[u32; 8]) {
         let block = &mut self.blocks[block_idx];
-        
-        for i in 0..self.num_hashes_per_block {
-            let bit_idx = (hashes[i] as usize) % BLOCK_BITS;
+
+        for &hash in hashes.iter().take(self.num_hashes_per_block) {
+            let bit_idx = (hash as usize) % BLOCK_BITS;
             let word_idx = bit_idx / 64;
             let bit_offset = bit_idx % 64;
             block[word_idx] |= 1u64 << bit_offset;
         }
-        
+
         self.num_items += 1;
     }
 
     /// Check if item exists (batch-friendly version)
     pub fn contains_raw(&self, block_idx: usize, hashes: &[u32; 8]) -> bool {
         let block = &self.blocks[block_idx];
-        
-        for i in 0..self.num_hashes_per_block {
-            let bit_idx = (hashes[i] as usize) % BLOCK_BITS;
+
+        for &hash in hashes.iter().take(self.num_hashes_per_block) {
+            let bit_idx = (hash as usize) % BLOCK_BITS;
             let word_idx = bit_idx / 64;
             let bit_offset = bit_idx % 64;
-            
+
             if (block[word_idx] >> bit_offset) & 1 == 0 {
                 return false;
             }
         }
-        
+
         true
     }
 
@@ -136,12 +136,12 @@ impl SplitBlockBloomFilter {
         // Using splitmix64-like mixing for additional hashes
         let mut hashes = [0u32; 8];
         let mut h = hash;
-        for i in 0..8 {
+        for slot in &mut hashes {
             h = h.wrapping_mul(0x9e3779b97f4a7c15);
             h = (h ^ (h >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
             h = (h ^ (h >> 27)).wrapping_mul(0x94d049bb133111eb);
-            h = h ^ (h >> 31);
-            hashes[i] = h as u32;
+            h ^= h >> 31;
+            *slot = h as u32;
         }
         
         (block_idx, hashes)
@@ -179,16 +179,13 @@ impl SplitBlockBloomFilter {
     /// Estimate current false positive rate
     pub fn current_fp_rate(&self) -> f64 {
         // For each block: (1 - (1 - 1/BLOCK_BITS)^k)^k where k = num_hashes_per_block
-        let block_fp = (1.0 - (1.0 - 1.0 / BLOCK_BITS as f64).powi(self.num_hashes_per_block as i32))
-            .powi(self.num_hashes_per_block as i32);
-        block_fp
+        (1.0 - (1.0 - 1.0 / BLOCK_BITS as f64).powi(self.num_hashes_per_block as i32))
+            .powi(self.num_hashes_per_block as i32)
     }
 
     /// Clear all items
     pub fn clear(&mut self) {
-        for block in &mut self.blocks {
-            *block = [0u64; BLOCK_U64S];
-        }
+        self.blocks.fill([0u64; BLOCK_U64S]);
         self.num_items = 0;
     }
 
@@ -236,7 +233,7 @@ mod tests {
         assert_eq!(BLOCK_U64S, 4);
         
         // Memory should be a multiple of 32 bytes per block
-        assert!(bf.memory_usage() % 32 == 0);
+        assert!(bf.memory_usage().is_multiple_of(32));
     }
 
     #[test]

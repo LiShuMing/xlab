@@ -35,7 +35,7 @@ impl BloomFilter {
         // Ensure at least 1 hash function
         let num_hashes = num_hashes.max(1);
         // Round up bits to multiple of 64
-        let num_u64s = (num_bits + 63) / 64;
+        let num_u64s = num_bits.div_ceil(64);
         
         Self {
             bits: vec![0; num_u64s],
@@ -47,7 +47,7 @@ impl BloomFilter {
 
     /// Create with specific parameters
     pub fn with_params(num_bits: usize, num_hashes: usize) -> Self {
-        let num_u64s = (num_bits + 63) / 64;
+        let num_u64s = num_bits.div_ceil(64);
         Self {
             bits: vec![0; num_u64s],
             num_bits: num_u64s * 64,

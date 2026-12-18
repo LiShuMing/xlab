@@ -1,17 +1,18 @@
 [package]
 name = "rlab-tools"
-version = "0.1.0"
-edition = "2021"
-authors = ["Your Name <you@example.com>"]
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
 description = "Tools for rlab - addr2line, benchmarks, and more"
-license = "MIT OR Apache-2.0"
+license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "rlab"
 path = "src/main.rs"
 
 [dependencies]
-rlab = { path = "../../lib/rlab" }
+rlab.workspace = true
 
 # DWARF debug info parsing
 gimli = { version = "0.29.0", features = ["read"] }
@@ -19,6 +20,9 @@ object = "0.36.0"
 memmap2 = "0.9.4"
 
 # Error handling
-anyhow = "1.0"
+anyhow.workspace = true
 
 [dev-dependencies]
+
+[lints]
+workspace = true

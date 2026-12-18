@@ -1,11 +1,12 @@
-extern crate reqwest;
-extern crate serde_json;
-
+use futures::channel::oneshot;
 use serde_json::Value;
 use std::fmt::{Display, Error, Formatter};
+use std::sync::OnceLock;
+use std::time::Duration;
 
 const PROBLEMS_URL: &str = "https://leetcode.com/api/problems/algorithms/";
 const GRAPHQL_URL: &str = "https://leetcode.com/graphql";
+const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 const QUESTION_QUERY_STRING: &str = r#"
 query questionData($titleSlug: String!) {
     question(titleSlug: $titleSlug) {
@@ -18,88 +19,94 @@ query questionData($titleSlug: String!) {
 }"#;
 const QUESTION_QUERY_OPERATION: &str = "questionData";
 
-pub fn get_problem(frontend_question_id: u32) -> Option<Problem> {
-    let problems = get_problems().unwrap();
-    for problem in problems.stat_status_pairs.iter() {
-        if problem.stat.frontend_question_id == frontend_question_id {
-            if problem.paid_only {
-                return None;
-            }
-
-            let client = reqwest::Client::new();
-            let resp: RawProblem = client
-                .post(GRAPHQL_URL)
-                .json(&Query::question_query(
-                    problem.stat.question_title_slug.as_ref().unwrap(),
-                ))
-                .send()
-                .unwrap()
-                .json()
-                .unwrap();
-            return Some(Problem {
-                title: problem.stat.question_title.clone().unwrap(),
-                title_slug: problem.stat.question_title_slug.clone().unwrap(),
-                code_definition: serde_json::from_str(&resp.data.question.code_definition).unwrap(),
-                content: resp.data.question.content,
-                sample_test_case: resp.data.question.sample_test_case,
-                difficulty: problem.difficulty.to_string(),
-                question_id: problem.stat.frontend_question_id,
-                return_type: {
-                    let v: Value = serde_json::from_str(&resp.data.question.meta_data).unwrap();
-                    v["return"]["type"].to_string().replace("\"", "")
-                },
-            });
-        }
-    }
-    None
+fn http_client() -> Option<&'static reqwest::Client> {
+    static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .timeout(HTTP_TIMEOUT)
+                .build()
+                .ok()
+        })
+        .as_ref()
 }
 
-pub async fn get_problem_async(problem_stat: StatWithStatus) -> Option<Problem> {
+fn fetch_problem_blocking(problem_stat: &StatWithStatus) -> Option<Problem> {
     if problem_stat.paid_only {
         println!(
             "Problem {} is paid-only",
-            &problem_stat.stat.frontend_question_id
+            problem_stat.stat.frontend_question_id
         );
         return None;
     }
-    // Uses the blocking `reqwest` client, which is already a dependency, instead of `surf`.
-    // `surf` pulls in isahc -> curl -> curl-sys, and the curl-sys vendored curl requires
-    // OpenSSL >= 3.0 while this host only ships 1.0.2, which made the whole workspace
-    // unbuildable. The `async` signature is kept so the caller's thread-pool tasks are unchanged.
-    let resp = reqwest::Client::new()
+
+    let title = problem_stat.stat.question_title.clone()?;
+    let title_slug = problem_stat.stat.question_title_slug.clone()?;
+    let client = http_client()?;
+
+    let resp: RawProblem = match client
         .post(GRAPHQL_URL)
-        .json(&Query::question_query(
-            problem_stat.stat.question_title_slug.as_ref().unwrap(),
-        ))
+        .json(&Query::question_query(&title_slug))
         .send()
-        .and_then(|mut r| r.json::<RawProblem>());
-    let resp: RawProblem = match resp {
+        .and_then(|mut r| r.json::<RawProblem>())
+    {
         Ok(r) => r,
-        Err(_) => {
-            println!(
-                "Problem {} not initialized due to some error",
-                &problem_stat.stat.frontend_question_id
+        Err(err) => {
+            eprintln!(
+                "Problem {} fetch failed: {err}",
+                problem_stat.stat.frontend_question_id
             );
             return None;
         }
     };
-    return Some(Problem {
-        title: problem_stat.stat.question_title.clone().unwrap(),
-        title_slug: problem_stat.stat.question_title_slug.clone().unwrap(),
-        code_definition: serde_json::from_str(&resp.data.question.code_definition).unwrap(),
+
+    let code_definition = serde_json::from_str(&resp.data.question.code_definition).ok()?;
+    let meta: Value = serde_json::from_str(&resp.data.question.meta_data).ok()?;
+    let return_type = meta["return"]["type"]
+        .as_str()
+        .map(str::to_owned)
+        .unwrap_or_else(|| meta["return"]["type"].to_string().replace('"', ""));
+
+    Some(Problem {
+        title,
+        title_slug,
+        code_definition,
         content: resp.data.question.content,
         sample_test_case: resp.data.question.sample_test_case,
         difficulty: problem_stat.difficulty.to_string(),
         question_id: problem_stat.stat.frontend_question_id,
-        return_type: {
-            let v: Value = serde_json::from_str(&resp.data.question.meta_data).unwrap();
-            v["return"]["type"].to_string().replace("\"", "")
-        },
-    });
+        return_type,
+    })
+}
+
+pub fn get_problem(frontend_question_id: u32) -> Option<Problem> {
+    let problems = get_problems()?;
+    let problem = problems
+        .stat_status_pairs
+        .iter()
+        .find(|p| p.stat.frontend_question_id == frontend_question_id)?;
+    fetch_problem_blocking(problem)
+}
+
+pub async fn get_problem_async(problem_stat: StatWithStatus) -> Option<Problem> {
+    // Offload blocking `reqwest` 0.9 I/O onto a dedicated OS thread so the async
+    // executor's worker threads are never blocked waiting on network calls.
+    let (tx, rx) = oneshot::channel();
+    if std::thread::Builder::new()
+        .name("leetcode-fetch".into())
+        .spawn(move || {
+            let _ = tx.send(fetch_problem_blocking(&problem_stat));
+        })
+        .is_err()
+    {
+        return None;
+    }
+    rx.await.ok().flatten()
 }
 
 pub fn get_problems() -> Option<Problems> {
-    reqwest::get(PROBLEMS_URL).unwrap().json().unwrap()
+    let client = http_client()?;
+    client.get(PROBLEMS_URL).send().ok()?.json().ok()
 }
 
 #[derive(Serialize, Deserialize)]

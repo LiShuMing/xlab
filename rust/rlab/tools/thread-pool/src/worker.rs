@@ -1,7 +1,8 @@
 //! Worker thread implementation
 
 use crate::{Message, PoolError};
-use std::sync::{Arc, Mutex, mpsc};
+use crossbeam::channel::Receiver;
+use std::panic::{self, AssertUnwindSafe};
 use std::thread::{self, JoinHandle};
 
 /// A worker thread that executes tasks from a shared queue
@@ -18,11 +19,11 @@ impl Worker {
     /// The worker will wait for tasks on the given receiver and execute them
     pub(crate) fn spawn(
         id: usize,
-        receiver: Arc<Mutex<mpsc::Receiver<Message>>>,
+        receiver: Receiver<Message>,
         name_prefix: &str,
         stack_size: usize,
     ) -> Result<Self, PoolError> {
-        let name = format!("{}-{}", name_prefix, id);
+        let name = format!("{name_prefix}-{id}");
 
         let mut builder = thread::Builder::new().name(name);
         if stack_size > 0 {
@@ -42,31 +43,13 @@ impl Worker {
     }
 
     /// Main worker loop
-    fn run(id: usize, receiver: Arc<Mutex<mpsc::Receiver<Message>>>) {
-        loop {
-            // Acquire lock and receive message
-            let message = {
-                let lock = receiver.lock();
-                match lock {
-                    Ok(rx) => rx.recv().ok(),
-                    Err(_) => {
-                        // Mutex poisoned, shut down
-                        eprintln!("Worker {}: Mutex poisoned, shutting down", id);
-                        break;
-                    }
-                }
-            };
-
+    fn run(id: usize, receiver: Receiver<Message>) {
+        while let Ok(message) = receiver.recv() {
             match message {
-                Some(Message::Work(task)) => {
-                    task();
-                }
-                Some(Message::Terminate) => {
-                    break;
-                }
-                None => {
-                    // Channel closed, no more work
-                    break;
+                Message::Work(task) => {
+                    if let Err(err) = panic::catch_unwind(AssertUnwindSafe(task)) {
+                        eprintln!("Worker {id}: task panicked ({err:?}); continuing");
+                    }
                 }
             }
         }
@@ -76,31 +59,34 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crossbeam::channel;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
 
     #[test]
     fn test_worker_spawn() {
-        let (sender, receiver) = mpsc::channel();
-        let receiver = Arc::new(Mutex::new(receiver));
+        let (sender, receiver) = channel::unbounded();
 
-        let worker = Worker::spawn(0, receiver, "test", 0).unwrap();
+        let mut worker = Worker::spawn(0, receiver, "test", 0).unwrap();
         assert_eq!(worker.id, 0);
 
-        // Send a task
+        // Send a task and wait deterministically for completion
         let counter = Arc::new(AtomicUsize::new(0));
         let counter_clone = Arc::clone(&counter);
+        let (done_tx, done_rx) = channel::bounded(1);
         sender
             .send(Message::Work(Box::new(move || {
                 counter_clone.fetch_add(1, Ordering::SeqCst);
+                let _ = done_tx.send(());
             })))
             .unwrap();
 
-        // Give time for execution
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        done_rx.recv_timeout(Duration::from_secs(2)).unwrap();
         assert_eq!(counter.load(Ordering::SeqCst), 1);
 
-        // Terminate the worker
-        sender.send(Message::Terminate).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        // Close channel and join worker cleanly
+        drop(sender);
+        worker.thread.take().unwrap().join().unwrap();
     }
 }

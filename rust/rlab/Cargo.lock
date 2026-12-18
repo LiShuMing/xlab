@@ -114,8 +114,6 @@ version = "0.1.0"
 dependencies = [
  "ahash",
  "criterion",
- "fastrand",
- "rlab",
 ]
 
 [[package]]

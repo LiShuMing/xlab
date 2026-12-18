@@ -3,14 +3,45 @@ use crossterm::execute;
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
 };
-use kernel_lens::bench::{self, Config, Kind, Session};
+use kernel_lens::bench::{self, BenchError, Config, Kind, Session};
 use kernel_lens::collectors::Kernel;
 use kernel_lens::model::Topic;
 use kernel_lens::ui::{self, View};
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
+use std::fmt;
 use std::io::{self, IsTerminal, Write};
 use std::time::{Duration, Instant};
+
+#[derive(Debug)]
+enum CliError {
+    InvalidArgument(String),
+    Bench(BenchError),
+}
+
+impl fmt::Display for CliError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidArgument(msg) => f.write_str(msg),
+            Self::Bench(err) => write!(f, "{err}"),
+        }
+    }
+}
+
+impl std::error::Error for CliError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Bench(err) => Some(err),
+            Self::InvalidArgument(_) => None,
+        }
+    }
+}
+
+impl From<BenchError> for CliError {
+    fn from(err: BenchError) -> Self {
+        Self::Bench(err)
+    }
+}
 
 enum Action {
     Tui,
@@ -28,13 +59,13 @@ struct Options {
 fn number<T: std::str::FromStr>(
     args: &mut impl Iterator<Item = String>,
     name: &str,
-) -> Result<T, String> {
+) -> Result<T, CliError> {
     args.next()
-        .ok_or_else(|| format!("missing {name} value"))?
+        .ok_or_else(|| CliError::InvalidArgument(format!("missing {name} value")))?
         .parse()
-        .map_err(|_| format!("invalid {name}"))
+        .map_err(|_| CliError::InvalidArgument(format!("invalid {name}")))
 }
-fn options() -> Result<Option<Options>, String> {
+fn options() -> Result<Option<Options>, CliError> {
     let mut result = Options {
         action: Action::Tui,
         samples: 2,
@@ -59,7 +90,10 @@ fn options() -> Result<Option<Options>, String> {
                 actions += 1;
             }
             "--benchmark" | "--bench-worker" => {
-                let kind = Kind::parse(&args.next().ok_or("missing benchmark kind")?)?;
+                let kind_arg = args
+                    .next()
+                    .ok_or_else(|| CliError::InvalidArgument("missing benchmark kind".into()))?;
+                let kind = Kind::parse(&kind_arg)?;
                 result.action = if arg == "--bench-worker" {
                     Action::Worker(kind)
                 } else {
@@ -74,7 +108,9 @@ fn options() -> Result<Option<Options>, String> {
             "--interval-ms" => {
                 let ms = number(&mut args, "--interval-ms")?;
                 if !(200..=60000).contains(&ms) {
-                    return Err("--interval-ms must be 200..60000".into());
+                    return Err(CliError::InvalidArgument(
+                        "--interval-ms must be 200..60000".into(),
+                    ));
                 }
                 result.interval = Duration::from_millis(ms);
             }
@@ -84,19 +120,33 @@ fn options() -> Result<Option<Options>, String> {
             "--bench-rounds" => result.bench.rounds = number(&mut args, "--bench-rounds")?,
             "--bench-size-mib" => result.bench.size_mib = number(&mut args, "--bench-size-mib")?,
             "--bench-dir" => {
-                result.bench.directory = Some(args.next().ok_or("missing --bench-dir")?.into())
+                result.bench.directory = Some(
+                    args.next()
+                        .ok_or_else(|| CliError::InvalidArgument("missing --bench-dir".into()))?
+                        .into(),
+                )
             }
-            _ => return Err(format!("unknown argument: {arg}; use --help")),
+            _ => {
+                return Err(CliError::InvalidArgument(format!(
+                    "unknown argument: {arg}; use --help"
+                )))
+            }
         }
     }
     if actions > 1 {
-        return Err("choose only one of --summary, --snapshot or --benchmark".into());
+        return Err(CliError::InvalidArgument(
+            "choose only one of --summary, --snapshot or --benchmark".into(),
+        ));
     }
     if samples_given && !matches!(result.action, Action::Snapshot) {
-        return Err("--samples requires --snapshot".into());
+        return Err(CliError::InvalidArgument(
+            "--samples requires --snapshot".into(),
+        ));
     }
     if !(1..=100000).contains(&result.samples) {
-        return Err("--samples must be 1..100000".into());
+        return Err(CliError::InvalidArgument(
+            "--samples must be 1..100000".into(),
+        ));
     }
     result.bench.validate(Kind::Cpu)?;
     Ok(Some(result))

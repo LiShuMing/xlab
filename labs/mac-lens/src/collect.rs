@@ -1,4 +1,4 @@
-use crate::inference::Reader;
+use crate::inference::{InferenceError, Reader};
 use crate::model::{self, Disk, Memory, Network, Process, Rates, Snapshot};
 use crate::native::{self, GpuSampler};
 use std::collections::HashSet;
@@ -67,11 +67,11 @@ impl Worker {
                         });
                     }
                 }
-                Ok::<(), String>(())
+                Ok::<(), InferenceError>(())
             }));
             let reason = match result {
                 Ok(Ok(())) => return,
-                Ok(Err(e)) => e,
+                Ok(Err(e)) => e.to_string(),
                 Err(_) => "Sampler thread panicked; displayed snapshot is stale".into(),
             };
             if let Ok(mut latest) = shared.lock() {
@@ -104,7 +104,7 @@ struct Collector {
 }
 
 impl Collector {
-    fn new(config: Config) -> Result<Self, String> {
+    fn new(config: Config) -> Result<Self, InferenceError> {
         let mut system = System::new_with_specifics(
             RefreshKind::nothing().with_cpu(CpuRefreshKind::everything()),
         );

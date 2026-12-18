@@ -62,7 +62,7 @@ async fn test_concurrent_tasks() {
 
 #[tokio::test]
 async fn test_async_closure_capture() {
-    let data = vec![1, 2, 3, 4, 5];
+    let data = [1, 2, 3, 4, 5];
 
     let join = task::spawn(async move { data.iter().sum::<i32>() });
 

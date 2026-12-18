@@ -1,7 +1,10 @@
 [package]
 name = "lockfree-queue"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Lock-free queue implementations for learning concurrency and atomic operations"
 
 [dependencies]
@@ -9,7 +12,7 @@ crossbeam-utils = "0.8"
 crossbeam-queue = "0.3"
 
 [dev-dependencies]
-criterion = "0.5"
+criterion.workspace = true
 
 [[bench]]
 name = "queue_bench"
@@ -26,3 +29,6 @@ path = "examples/mpsc_demo.rs"
 [[example]]
 name = "compare"
 path = "examples/compare.rs"
+
+[lints]
+workspace = true

@@ -1,7 +1,6 @@
 //! Thread pool builder for configurable pool creation
 
 use crate::{create_workers, PoolConfig, PoolError, ThreadPool};
-use std::sync::{mpsc, Arc, Mutex};
 
 /// Builder for constructing a [`ThreadPool`](crate::ThreadPool) with custom configuration
 ///
@@ -69,10 +68,7 @@ impl ThreadPoolBuilder {
             )));
         }
 
-        let (sender, receiver) = mpsc::channel();
-        let receiver = Arc::new(Mutex::new(receiver));
-
-        let workers = create_workers(&self.config, receiver)?;
+        let (sender, workers) = create_workers(&self.config)?;
 
         Ok(ThreadPool {
             sender: Some(sender),

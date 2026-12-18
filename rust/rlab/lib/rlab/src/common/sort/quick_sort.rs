@@ -70,7 +70,6 @@ fn partition<T: Ord>(arr: &mut [T], low: usize, high: usize) -> usize {
 /// Sorts a slice using a randomized pivot for better average performance.
 /// 
 /// This variant helps avoid worst-case O(n²) performance on already sorted arrays.
-#[allow(dead_code)]
 pub fn quick_sort_random<T: Ord>(arr: &mut [T]) {
     use std::cell::RefCell;
     
