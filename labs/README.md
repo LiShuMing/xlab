@@ -14,6 +14,7 @@
 | `mac-lens/` | macOS 推理性能观察：Apple GPU、CPU、内存压力与 swap、磁盘/网络、进程及可选 vLLM 指标 | [mac-lens/README.md](mac-lens/README.md) |
 | `llm-observability/` | LLM 请求链路、Prometheus 指标、OTel traces 与系统背景的可复现实验平台 | [llm-observability/README.md](llm-observability/README.md) |
 | `datus-lab/` | Datus-Agent 四阶段本地验证实验台：OTLP 全链路观测、EXPLAIN 成本熔断 / 结果压缩 / OS 沙箱 / 作用域隔离实测与 Cygnus 治理元数据脱敏演练 | [datus-lab/README.md](datus-lab/README.md) |
+| `blender-labs/` | Blender 5.x 内核原理剖析、工程师+亲子学习路径、LLM 协同双闭环架构，以及 Cycles Metal 陀螺仪与 EEVEE 日-地-月 3D 渲染实验 | [blender-labs/README.md](blender-labs/README.md) |
 | `llm/` | 大语言模型（Large Language Model）：环境、训练、评测三阶段，外加 PyTorch 与 NumPy/pandas 基础 | [llm/README.md](llm/README.md) |
 | `sklearn/` | LLM 时代视角下的 scikit-learn 学习计划与 8 组确定性机制实验：零泄漏 Pipeline、切分语义、正则化对拍、HistGB、概率校准与代价阈值、Nested CV / 置换重要性、无监督异常与 LLM 路由 | [sklearn/README.md](sklearn/README.md) |
 | `gpu-kernel/` | 单卡 GPU Roofline 标定、CUDA C++ / Triton 融合算子（Fused RMSNorm / Online Softmax）与 CUDA Graph / 单卡共享实验 | [gpu-kernel/README.md](gpu-kernel/README.md) |
@@ -77,4 +78,5 @@ make -C labs/lowlevel     # SIMD 基准、NASM 教程与 LLVM IR 实验（需 AV
 make -C labs/gpu-kernel test && make -C labs/gpu-kernel roofline   # RTX GPU 对拍测试与 Roofline 标定
 make -C labs/llama-cpp check-env   # llama.cpp 实验环境体检与构建/基准调度入口
 make -C labs/datus-lab test && make -C labs/datus-lab doctor   # Datus-Agent 本地验证实验台离线单测与体检
+make -C labs/blender-labs doctor && make -C labs/blender-labs test   # Blender 5.x 实验台体检与单测
 ```

@@ -27,6 +27,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | macOS / Apple Silicon GPU、CPU、内存压力、推理进程、vLLM 性能 TUI | [mac-lens](labs/mac-lens/README.md) |
 | LLM 可观测性、Prometheus、OpenTelemetry、Jaeger、SSE 请求链路 | [llm-observability](labs/llm-observability/README.md) |
 | Datus-Agent、Data Agent、语义层 Dosi、EXPLAIN 熔断、OTLP 追踪、Cygnus 治理元数据 | [datus-lab](labs/datus-lab/README.md)、[验证方案](labs/datus-lab/PLAN.md)、[实测报告](labs/datus-lab/RESULTS.md) |
+| Blender、3D 渲染、Cycles Metal、EEVEE、bpy 脚本、LLM 3D 协同、天文日地月模型 | [blender-labs](labs/blender-labs/README.md)、[原理剖析](labs/blender-labs/ARCHITECTURE.md)、[学习路径](labs/blender-labs/LEARNING_PATH.md)、[LLM 协同分析](labs/blender-labs/LLM_WORKFLOW.md) |
 | 工作日记、菜单栏、提醒、SwiftUI | [carina/apps/daylog](https://github.com/LiShuMing/carina/tree/main/apps/daylog)（刻白，已迁移） |
 | Kubernetes、控制面、MVCC、Informer | [labs/k8s-lab/](labs/k8s-lab/) |
 | LLM 训练与推理实验 | [labs/llm/train/](labs/llm/train/) |
@@ -94,6 +95,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/mac-lens/](labs/mac-lens/) | Rust macOS 推理性能 TUI：整机 Apple GPU/CPU/内存压力、swap、磁盘/网络、候选进程及可选回环 vLLM Prometheus | [README](labs/mac-lens/README.md)、[Cargo.toml](labs/mac-lens/Cargo.toml) |
 | [labs/llm-observability/](labs/llm-observability/) | 本地 LLM 可观测性平台：原生 Prometheus/Jaeger、系统 exporter、流式 traces 与生命周期脚本 | [README](labs/llm-observability/README.md)、[pyproject.toml](labs/llm-observability/pyproject.toml) |
 | [labs/datus-lab/](labs/datus-lab/) | Datus-Agent 四阶段本地验证实验台：零拷贝环境体检、OTLP 追踪配置、四大机制确定性反例验证、实机 E2E 与 Cygnus 治理元数据脱敏导出 | [README](labs/datus-lab/README.md)、[PLAN](labs/datus-lab/PLAN.md)、[RESULTS](labs/datus-lab/RESULTS.md)、[Makefile](labs/datus-lab/Makefile) |
+| [labs/blender-labs/](labs/blender-labs/) | Blender 5.x 内核原理、学习路径、LLM 空间自省+视觉审片双闭环分析，及 Cycles Metal 陀螺仪 / EEVEE 日-地-月 3D 渲染实验 | [README](labs/blender-labs/README.md)、[ARCHITECTURE](labs/blender-labs/ARCHITECTURE.md)、[LEARNING_PATH](labs/blender-labs/LEARNING_PATH.md)、[LLM_WORKFLOW](labs/blender-labs/LLM_WORKFLOW.md)、[Makefile](labs/blender-labs/Makefile) |
 | [labs/llm/](labs/llm/) | 大模型三阶段：GPU 环境与诊断、Tiny Transformer 训练、量化评测 | [README](labs/llm/README.md)、[train](labs/llm/train/README.md)、[bench](labs/llm/bench/README.md) |
 | [labs/sklearn/](labs/sklearn/) | LLM 时代 scikit-learn 四周学习计划与 8 组可复现实验：防泄漏 Pipeline、切分、正则化对拍、HistGB、概率校准/阈值、置换重要性、无监督异常与 LLM 路由 | [README](labs/sklearn/README.md)、[STUDY_PLAN](labs/sklearn/STUDY_PLAN.md)、[lab.py](labs/sklearn/lab.py) |
 | [labs/gpu-kernel/](labs/gpu-kernel/) | 单卡 GPU Roofline 标定、CUDA C++ / Triton 融合算子、CUDA Graph 与单卡多进程干扰实验 | [README](labs/gpu-kernel/README.md)、[Makefile](labs/gpu-kernel/Makefile)、[RESULTS](labs/gpu-kernel/RESULTS.md) |

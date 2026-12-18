@@ -61,6 +61,7 @@ xlab/
 │   ├── ivm/              # Incremental view maintenance and DBSP prototypes
 │   ├── slatedb-oss/      # SlateDB over Aliyun OSS via OpenDAL E2E verification
 │   ├── datus-lab/        # Datus-Agent local verification harness, OTLP tracing, and mechanism probes
+│   ├── blender-labs/     # Blender 5.x internals, bpy experiments, and LLM 3D collaboration workflows
 │   └── daft/             # Daft columnar execution experiments
 ├── rust/                 # Rust laboratory
 │   ├── rlab/             # Workspace-based Rust lab
