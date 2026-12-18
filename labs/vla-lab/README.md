@@ -49,6 +49,9 @@ make openvla-anatomy
 
 # 6. 原生 MuJoCo 500Hz 六维接触力仿真 -> Parquet + MP4 黑匣子录制与力超限切片检索（-> .local/blackbox/）
 make blackbox-demo
+
+# 7. 纯位控盲打 vs 500Hz 恒力导纳闭环双臂对拍 -> 并排 HUD 对比视频与报告（-> .local/blackbox-compare/）
+make blackbox-compare
 ```
 
 ---

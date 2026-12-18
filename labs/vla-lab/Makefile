@@ -12,7 +12,7 @@ POLICY      ?=
 TASK        ?=
 EPISODES    ?= 5
 
-.PHONY: help doctor check-env clone pull sync-lerobot smoke-sim bench-latency openvla-anatomy blackbox-demo eval-policy serve-env clean
+.PHONY: help doctor check-env clone pull sync-lerobot smoke-sim bench-latency openvla-anatomy blackbox-demo blackbox-compare eval-policy serve-env clean
 
 help:
 	@echo "vla-lab targets (LEROBOT_DIR=$(LEROBOT_DIR), OPENVLA_DIR=$(OPENVLA_DIR)):"
@@ -25,6 +25,7 @@ help:
 	@echo "  make bench-latency [ENV=aloha]            # 延迟注入与 Action Chunking 抖动微实验 (-> .local/)"
 	@echo "  make openvla-anatomy                      # OpenVLA 256-bin 动作离散化误差实测 + 两代 VLA 源码对照"
 	@echo "  make blackbox-demo                        # MuJoCo 六维接触力仿真 -> Parquet+MP4 黑匣子录制与异常切片检索"
+	@echo "  make blackbox-compare                     # 纯位控盲打 vs 500Hz 恒力导纳双臂对拍 + 并排 HUD 录像与对比报告"
 	@echo "  make eval-policy POLICY=<repo_or_dir> ENV=<aloha|pusht|metaworld|libero> [TASK=...] [EPISODES=5]"
 	@echo "                                            # 调用 lerobot-eval 评测指定策略权重"
 	@echo "  make serve-env CONFIG=<yaml> [TASK=...]   # 启动 LeRobot Zenoh 远程仿真环境服务端"
@@ -67,6 +68,12 @@ blackbox-demo:
 	@mkdir -p "$(LOCAL_DIR)"
 	MUJOCO_GL="$(MUJOCO_GL)" "$(LEROBOT_PY)" scripts/mujoco_force_blackbox.py \
 	  --out-dir "$(LOCAL_DIR)/blackbox"
+
+blackbox-compare:
+	@test -x "$(LEROBOT_PY)" || (echo "ERROR: missing $(LEROBOT_PY); run 'make sync-lerobot' first"; exit 1)
+	@mkdir -p "$(LOCAL_DIR)"
+	MUJOCO_GL="$(MUJOCO_GL)" "$(LEROBOT_PY)" scripts/mujoco_force_blackbox.py \
+	  --mode compare --out-dir "$(LOCAL_DIR)/blackbox-compare"
 
 eval-policy:
 	@test -n "$(POLICY)" || (echo "Usage: make eval-policy POLICY=<hf_id_or_path> ENV=<aloha|pusht|metaworld|libero> [TASK=...] [EPISODES=5]"; exit 1)
