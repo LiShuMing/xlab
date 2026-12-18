@@ -45,6 +45,8 @@ class AnalysisHarness:
 
         self.client = None
         self.openai_client = None
+        self._norma_client = None
+        self._norma_provider = None
         self.mock = mock
         self.provenance_mode = "mock" if mock else "llm_unverified"
         self._original_tasks = []
@@ -72,6 +74,44 @@ class AnalysisHarness:
         if not api_key:
             raise ValueError("Analysis requires LLM_API_KEY (or explicit --mock)")
         try:
+            from norma.llm.client import (
+                AnthropicProvider as NormaAnthropicProvider,
+            )
+            from norma.llm.client import (
+                ChatClient as NormaChatClient,
+            )
+            from norma.llm.client import (
+                OpenAICompatibleProvider as NormaOpenAIProvider,
+            )
+            from norma.llm.client import (
+                RetryPolicy as NormaRetryPolicy,
+            )
+
+            if provider == "openai":
+                self._norma_provider = NormaOpenAIProvider(
+                    base_url=base_url,
+                    api_key=api_key,
+                    timeout_s=float(settings.llm_timeout),
+                )
+            else:
+                anth_url = (
+                    "https://api.anthropic.com"
+                    if base_url == "https://api.openai.com/v1"
+                    else base_url
+                )
+                self._norma_provider = NormaAnthropicProvider(
+                    api_key=api_key,
+                    base_url=anth_url,
+                    timeout_s=float(settings.llm_timeout),
+                )
+            self._norma_client = NormaChatClient(
+                self._norma_provider,
+                retry=NormaRetryPolicy(max_attempts=3, base_delay_s=1.0),
+            )
+            return
+        except ImportError:
+            pass
+        try:
             if provider == "openai":
                 from openai import OpenAI
 
@@ -86,7 +126,9 @@ class AnalysisHarness:
                     kwargs["base_url"] = base_url
                 self.client = Anthropic(**kwargs)
         except ImportError as exc:
-            raise ValueError("Install vela-optimizer-scanner[llm] for live analysis") from exc
+            raise ValueError(
+                "Install norma or vela-optimizer-scanner[llm] for live analysis"
+            ) from exc
 
     def _load_prompts(self) -> dict[str, str]:
         """Load prompt templates."""
@@ -190,11 +232,14 @@ class AnalysisHarness:
         """Analyze a single task using LLM."""
         if self.mock:
             return self._mock_result(task)
-        if not self.client and not self.openai_client:
+        if not self._norma_client and not self.client and not self.openai_client:
             raise RuntimeError("No configured analysis client")
 
         # Build prompt
         prompt = self._build_prompt(task)
+
+        if self._norma_client is not None:
+            return self._analyze_with_norma(prompt)
 
         # Use OpenAI-compatible client (qwen, glm, etc.)
         if self.openai_client:
@@ -202,6 +247,29 @@ class AnalysisHarness:
 
         # Use Anthropic client (Claude)
         return self._analyze_with_anthropic(prompt)
+
+    def _analyze_with_norma(self, prompt: str) -> dict[str, Any] | None:
+        """Analyze using Norma's unified OpenAI/Anthropic ChatClient."""
+        from norma.core.types import ChatMessage as NormaChatMessage
+
+        eff_temp = None if (self.model or "").strip().lower() == "auto" else 0.0
+        for attempt in range(3):
+            try:
+                resp = self._norma_client.complete(
+                    [NormaChatMessage(role="user", content=prompt)],
+                    model=self.model,
+                    max_tokens=2000,
+                    temperature=eff_temp,
+                    use_cache=False,
+                )
+                result = self._parse_json_response(resp.content)
+                if result:
+                    return result
+                print("  Failed to parse JSON, retrying...")
+            except Exception as e:
+                print(f"API error (attempt {attempt + 1}): {e}")
+                time.sleep(2**attempt)
+        return None
 
     def _analyze_with_openai(self, prompt: str) -> dict[str, Any] | None:
         """Analyze using OpenAI-compatible API."""

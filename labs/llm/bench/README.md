@@ -145,25 +145,52 @@ llm-bench compare results/math_model-a.json results/math_model-b.json
 
 # 在同一个 OpenAI-compatible endpoint 下对比多个模型
 llm-bench compare-models \
-  --models qwen3.7-max,qwen3.8 \
+  --models qwen4-max,glm-5.4,deepseek-v4.1-flash-1214 \
   --dataset all \
   --max-samples 10 \
-  --max-concurrent 8 \
+  --max-concurrent 2 \
+  --no-trust-env \
   --repeat 1
 
 # 生成 HTML 可视化报告
 llm-bench report results/math_gpt-4_2026-01-01T00-00-00.json
 ```
 
+### 5. 多场景与多模态能力套件（由 Norma 统一驱动）
+
+`suite` 命令不依赖 HuggingFace 下载，内置零外部依赖的确定性评测场景，安装 `norma` 后自动复用 `norma.llm` 的 OpenAI / Anthropic / SystemOne Provider、安全白名单 `~/.env` 加载与 `SQLiteUsageLedger` 用量台账（未安装 `norma` 时自动回退到内置 `httpx` 客户端）：
+
+```bash
+# 查看所有内置多场景/多模态套件
+llm-bench suite --list
+
+# 对比最新主力模型：推理数学 + 严格 JSON Schema + 工具调用 + 代码定位 + 合成视觉 VLM
+llm-bench suite \
+  --models qwen4-max,glm-5.4,deepseek-v4.1-flash-1214 \
+  --suites default \
+  --no-trust-env \
+  --ledger-db results/suites/usage.db
+
+# 含跨协议一致性（OpenAI vs Anthropic）与 System-1 决策模型（/systemone）
+llm-bench suite --models qwen4-max --suites all --no-trust-env
+
+# 可选：文生图 -> PNG 校验 -> VLM 闭环验证
+llm-bench suite --models qwen4-max --suites t2i-vlm-loop --no-trust-env
+```
+
 ## 项目结构
 
 ```
 llm_benchmark/
-├── cli.py                  # CLI 入口 (click)
-├── config.py               # ~/.env 配置加载
+├── cli.py                  # CLI 入口 (click: run/compare-models/suite/strata)
+├── config.py               # ~/.env 白名单配置加载（优先复用 norma.llm.env）
 ├── api/
-│   ├── client.py           # OpenAI-compatible 客户端
+│   ├── client.py           # OpenAI/Anthropic/SystemOne 客户端（优先复用 norma.llm）
 │   └── retry.py            # 指数退避重试
+├── scenarios/
+│   ├── vision_gen.py       # 纯标准库确定性 PNG 生成器（象限/计数/柱状图/数字矩阵/异常网格）
+│   ├── suites.py           # 多场景与多模态评测用例与确定性评分器
+│   └── runner.py           # 套件执行器、Norma SQLiteUsageLedger 记账与报告输出
 ├── datasets/
 │   ├── base.py             # 抽象基类 + 注册机制
 │   ├── math_dataset.py     # MATH
@@ -171,7 +198,7 @@ llm_benchmark/
 │   ├── humaneval_dataset.py
 │   └── mbpp_dataset.py
 ├── metrics/
-│   ├── math_metrics.py     # exact_match, numeric_match
+│   ├── math_metrics.py     # exact_match, numeric_match, gsm8k_score
 │   └── code_metrics.py     # pass@k
 ├── runner/
 │   ├── executor.py         # 评测编排器

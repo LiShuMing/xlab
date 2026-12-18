@@ -77,16 +77,16 @@ def gsm8k_score(prediction: str, reference: str) -> float:
 
 
 def _extract_numbers(text: str) -> list[float]:
-    """Extract all numeric values (including negative, decimal, fractions) from text."""
-    # Match: optional sign, digits, optional decimal, optional scientific notation
-    # Also match fractions like 3/4
+    """Extract all numeric values (including comma-grouped, negative, decimal, fractions)."""
+    # Strip thousands separators inside digits (e.g., 1,234 -> 1234) without touching lists.
+    normalized = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     numbers = []
     # Match standard numbers
-    for m in re.finditer(r"-?\d+\.?\d*(?:[eE][+-]?\d+)?", text):
+    for m in re.finditer(r"-?\d+\.?\d*(?:[eE][+-]?\d+)?", normalized):
         with suppress(ValueError):
             numbers.append(float(m.group()))
     # Match fractions
-    for m in re.finditer(r"(\d+)\s*/\s*(\d+)", text):
+    for m in re.finditer(r"(\d+)\s*/\s*(\d+)", normalized):
         num = int(m.group(1))
         den = int(m.group(2))
         if den != 0:
