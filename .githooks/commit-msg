@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Enforce RULES.md commit identity (Gmail-only) and commit message size limit.
+set -euo pipefail
+
+MSG_FILE="${1:-}"
+if [[ -z "${MSG_FILE}" || ! -f "${MSG_FILE}" ]]; then
+  echo "commit-msg: missing commit message file argument" >&2
+  exit 2
+fi
+
+EXPECTED_IDENT="shuming.li <ming.moriarty@gmail.com>"
+AUTHOR_IDENT="$(git var GIT_AUTHOR_IDENT | sed -E 's/ [0-9]+ [+-][0-9]{4}$//')"
+COMMITTER_IDENT="$(git var GIT_COMMITTER_IDENT | sed -E 's/ [0-9]+ [+-][0-9]{4}$//')"
+
+if [[ "${AUTHOR_IDENT}" != "${EXPECTED_IDENT}" || "${COMMITTER_IDENT}" != "${EXPECTED_IDENT}" ]]; then
+  cat >&2 <<EOF
+commit-msg: blocked by RULES.md identity policy.
+  expected:  ${EXPECTED_IDENT}
+  author:    ${AUTHOR_IDENT}
+  committer: ${COMMITTER_IDENT}
+Set repo-local user.name/user.email or pass explicit GIT_AUTHOR_*/GIT_COMMITTER_*.
+EOF
+  exit 1
+fi
+
+python3 - "${MSG_FILE}" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+
+msg_path = Path(sys.argv[1])
+raw = msg_path.read_bytes()
+cleaned = subprocess.check_output(
+    ["git", "stripspace", "--strip-comments"],
+    input=raw,
+)
+try:
+    text = cleaned.decode("utf-8")
+except UnicodeDecodeError as exc:
+    print(f"commit-msg: commit message is not valid UTF-8: {exc}", file=sys.stderr)
+    sys.exit(1)
+
+if not text.strip():
+    print("commit-msg: empty commit message", file=sys.stderr)
+    sys.exit(1)
+
+byte_len = len(cleaned)
+char_len = len(text)
+if byte_len > 2048 or char_len > 2048:
+    print(
+        f"commit-msg: message exceeds RULES.md limit "
+        f"({char_len} chars, {byte_len} UTF-8 bytes; max 2048).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+PY
