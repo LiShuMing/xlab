@@ -18,3 +18,19 @@ jobs:
         run: |
           cmake --build labs/hashmap/.local/build --parallel 2
           ctest --test-dir labs/hashmap/.local/build --output-on-failure --no-tests=error --timeout 60
+
+  sanitizer-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Debug with ASAN and UBSAN
+        run: >-
+          cmake -S labs/hashmap -B labs/hashmap/.local/build-san
+          -DCMAKE_BUILD_TYPE=Debug -DHASHMAP_SANITIZE=ON
+      - name: Build and verify with fatal sanitizer findings
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          cmake --build labs/hashmap/.local/build-san --parallel 2
+          ctest --test-dir labs/hashmap/.local/build-san --output-on-failure --no-tests=error --timeout 120
