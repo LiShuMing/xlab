@@ -26,7 +26,11 @@ fn main() {
 
     for &size in &test_sizes {
         println!("\n{}", "=".repeat(60));
-        println!("Testing with {} items, target FP rate: {:.1}%", size, target_fp_rate * 100.0);
+        println!(
+            "Testing with {} items, target FP rate: {:.1}%",
+            size,
+            target_fp_rate * 100.0
+        );
         println!("{}\n", ":".repeat(60));
 
         test_false_positive_rate(size, target_fp_rate);
@@ -156,7 +160,12 @@ fn test_performance(num_items: usize, target_fp_rate: f64) {
         }
         let lookup_time = start.elapsed();
 
-        print_perf_stats("Split Block Bloom Filter", insert_time, lookup_time, num_items);
+        print_perf_stats(
+            "Split Block Bloom Filter",
+            insert_time,
+            lookup_time,
+            num_items,
+        );
     }
 
     // XOR Filter (construction is bulk)
@@ -173,11 +182,13 @@ fn test_performance(num_items: usize, target_fp_rate: f64) {
         let lookup_time = start.elapsed();
 
         println!("XOR Filter:");
-        println!("  Construction:  {:?} ({:.2} ns/op)",
+        println!(
+            "  Construction:  {:?} ({:.2} ns/op)",
             construct_time,
             construct_time.as_nanos() as f64 / num_items as f64
         );
-        println!("  Lookup:        {:?} ({:.2} ns/op)",
+        println!(
+            "  Lookup:        {:?} ({:.2} ns/op)",
             lookup_time,
             lookup_time.as_nanos() as f64 / num_items as f64
         );
@@ -187,11 +198,13 @@ fn test_performance(num_items: usize, target_fp_rate: f64) {
 
 fn print_perf_stats(name: &str, insert_time: Duration, lookup_time: Duration, num_items: usize) {
     println!("{}:", name);
-    println!("  Insert:  {:?} ({:.2} ns/op)",
+    println!(
+        "  Insert:  {:?} ({:.2} ns/op)",
         insert_time,
         insert_time.as_nanos() as f64 / num_items as f64
     );
-    println!("  Lookup:  {:?} ({:.2} ns/op)",
+    println!(
+        "  Lookup:  {:?} ({:.2} ns/op)",
         lookup_time,
         lookup_time.as_nanos() as f64 / num_items as f64
     );
@@ -209,7 +222,10 @@ fn test_memory_usage(num_items: usize, target_fp_rate: f64) {
         let bf = BloomFilter::new(num_items, target_fp_rate);
         let bytes = bf.memory_usage();
         let bits_per_item = (bytes * 8) as f64 / num_items as f64;
-        println!("Classic Bloom Filter:     {:>8} bytes ({:.2} bits/item)", bytes, bits_per_item);
+        println!(
+            "Classic Bloom Filter:     {:>8} bytes ({:.2} bits/item)",
+            bytes, bits_per_item
+        );
     }
 
     // Split Block Bloom Filter
@@ -217,7 +233,10 @@ fn test_memory_usage(num_items: usize, target_fp_rate: f64) {
         let bf = SplitBlockBloomFilter::new(num_items, target_fp_rate);
         let bytes = bf.memory_usage();
         let bits_per_item = (bytes * 8) as f64 / num_items as f64;
-        println!("Split Block Bloom Filter: {:>8} bytes ({:.2} bits/item)", bytes, bits_per_item);
+        println!(
+            "Split Block Bloom Filter: {:>8} bytes ({:.2} bits/item)",
+            bytes, bits_per_item
+        );
     }
 
     // XOR Filter
@@ -225,7 +244,10 @@ fn test_memory_usage(num_items: usize, target_fp_rate: f64) {
         let bf = XorFilter::from_items(items.into_iter()).unwrap();
         let bytes = bf.memory_usage();
         let bits_per_item = (bytes * 8) as f64 / num_items as f64;
-        println!("XOR Filter:               {:>8} bytes ({:.2} bits/item)", bytes, bits_per_item);
+        println!(
+            "XOR Filter:               {:>8} bytes ({:.2} bits/item)",
+            bytes, bits_per_item
+        );
     }
 
     println!();
@@ -236,11 +258,23 @@ fn print_summary() {
     println!("Comparison Summary:\n");
 
     println!("┌─────────────────────────┬────────────┬────────────┬────────────┐");
-    println!("│ {:<23} │ {:<10} │ {:<10} │ {:<10} │", "Filter Type", "Memory", "Insert", "Lookup");
+    println!(
+        "│ {:<23} │ {:<10} │ {:<10} │ {:<10} │",
+        "Filter Type", "Memory", "Insert", "Lookup"
+    );
     println!("├─────────────────────────┼────────────┼────────────┼────────────┤");
-    println!("│ {:<23} │ {:<10} │ {:<10} │ {:<10} │", "Classic Bloom", "High", "Fast", "Fast");
-    println!("│ {:<23} │ {:<10} │ {:<10} │ {:<10} │", "Split Block", "High", "Fastest", "Fastest");
-    println!("│ {:<23} │ {:<10} │ {:<10} │ {:<10} │", "XOR Filter", "Lowest", "N/A*", "Fast");
+    println!(
+        "│ {:<23} │ {:<10} │ {:<10} │ {:<10} │",
+        "Classic Bloom", "High", "Fast", "Fast"
+    );
+    println!(
+        "│ {:<23} │ {:<10} │ {:<10} │ {:<10} │",
+        "Split Block", "High", "Fastest", "Fastest"
+    );
+    println!(
+        "│ {:<23} │ {:<10} │ {:<10} │ {:<10} │",
+        "XOR Filter", "Lowest", "N/A*", "Fast"
+    );
     println!("└─────────────────────────┴────────────┴────────────┴────────────┘");
     println!("* XOR Filter requires bulk construction\n");
 

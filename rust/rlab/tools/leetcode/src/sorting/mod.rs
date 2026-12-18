@@ -17,7 +17,7 @@ pub fn sort_array(nums: Vec<i32>) -> Vec<i32> {
 pub fn merge(nums1: &mut [i32], m: i32, nums2: &mut [i32], n: i32) {
     let (mut m, mut n) = (m as usize, n as usize);
     let mut k = m + n;
-    
+
     while n > 0 {
         if m > 0 && nums1[m - 1] > nums2[n - 1] {
             nums1[k - 1] = nums1[m - 1];
@@ -36,11 +36,11 @@ pub fn merge(nums1: &mut [i32], m: i32, nums2: &mut [i32], n: i32) {
 pub fn search(nums: Vec<i32>, target: i32) -> i32 {
     let mut left = 0i32;
     let mut right = nums.len() as i32 - 1;
-    
+
     while left <= right {
         let mid = left + (right - left) / 2;
         let mid_val = nums[mid as usize];
-        
+
         if mid_val == target {
             return mid;
         } else if mid_val < target {
@@ -49,7 +49,7 @@ pub fn search(nums: Vec<i32>, target: i32) -> i32 {
             right = mid - 1;
         }
     }
-    
+
     -1
 }
 
@@ -60,15 +60,15 @@ pub fn search_matrix(matrix: Vec<Vec<i32>>, target: i32) -> bool {
     if matrix.is_empty() || matrix[0].is_empty() {
         return false;
     }
-    
+
     let (m, n) = (matrix.len(), matrix[0].len());
     let mut left = 0i32;
     let mut right = (m * n) as i32 - 1;
-    
+
     while left <= right {
         let mid = left + (right - left) / 2;
         let mid_val = matrix[(mid / n as i32) as usize][(mid % n as i32) as usize];
-        
+
         if mid_val == target {
             return true;
         } else if mid_val < target {
@@ -77,7 +77,7 @@ pub fn search_matrix(matrix: Vec<Vec<i32>>, target: i32) -> bool {
             right = mid - 1;
         }
     }
-    
+
     false
 }
 
@@ -86,17 +86,17 @@ pub fn search_matrix(matrix: Vec<Vec<i32>>, target: i32) -> bool {
 /// Find the kth largest element in an unsorted array.
 pub fn find_kth_largest(nums: Vec<i32>, k: i32) -> i32 {
     use std::collections::BinaryHeap;
-    
+
     let mut heap = BinaryHeap::new();
-    
+
     for num in nums {
         heap.push(num);
     }
-    
+
     for _ in 0..k - 1 {
         heap.pop();
     }
-    
+
     heap.pop().unwrap()
 }
 
@@ -105,16 +105,20 @@ pub fn find_kth_largest(nums: Vec<i32>, k: i32) -> i32 {
 /// Return the k most frequent elements.
 pub fn top_k_frequent(nums: Vec<i32>, k: i32) -> Vec<i32> {
     use std::collections::HashMap;
-    
+
     let mut freq = HashMap::new();
     for num in nums {
         *freq.entry(num).or_insert(0) += 1;
     }
-    
+
     let mut pairs: Vec<(i32, i32)> = freq.into_iter().collect();
     pairs.sort_by_key(|pair| std::cmp::Reverse(pair.1));
-    
-    pairs.into_iter().take(k as usize).map(|(num, _)| num).collect()
+
+    pairs
+        .into_iter()
+        .take(k as usize)
+        .map(|(num, _)| num)
+        .collect()
 }
 
 /// LeetCode 33: Search in Rotated Sorted Array
@@ -124,18 +128,18 @@ pub fn search_rotated(nums: Vec<i32>, target: i32) -> i32 {
     if nums.is_empty() {
         return -1;
     }
-    
+
     let mut left = 0i32;
     let mut right = nums.len() as i32 - 1;
-    
+
     while left <= right {
         let mid = left + (right - left) / 2;
         let mid_val = nums[mid as usize];
-        
+
         if mid_val == target {
             return mid;
         }
-        
+
         // Check which half is sorted
         if nums[left as usize] <= mid_val {
             // Left half is sorted
@@ -153,7 +157,7 @@ pub fn search_rotated(nums: Vec<i32>, target: i32) -> i32 {
             }
         }
     }
-    
+
     -1
 }
 
@@ -183,11 +187,7 @@ mod tests {
 
     #[test]
     fn test_search_matrix() {
-        let matrix = vec![
-            vec![1, 3, 5, 7],
-            vec![10, 11, 16, 20],
-            vec![23, 30, 34, 60],
-        ];
+        let matrix = vec![vec![1, 3, 5, 7], vec![10, 11, 16, 20], vec![23, 30, 34, 60]];
         assert!(search_matrix(matrix.clone(), 3));
         assert!(!search_matrix(matrix, 13));
     }

@@ -13,7 +13,7 @@ use std::fmt::Display;
 trait HasArea {
     /// Calculate the area of the shape
     fn area(&self) -> f64;
-    
+
     /// Check if the shape has any area
     fn has_positive_area(&self) -> bool {
         self.area() > 0.0
@@ -30,7 +30,7 @@ impl Rectangle {
     fn new(length: f64, height: f64) -> Self {
         Rectangle { length, height }
     }
-    
+
     fn is_square(&self) -> bool {
         (self.length - self.height).abs() < f64::EPSILON
     }
@@ -97,7 +97,7 @@ fn test_rectangle_area() {
 fn test_rectangle_is_square() {
     let square = Rectangle::new(5.0, 5.0);
     assert!(square.is_square());
-    
+
     let rect = Rectangle::new(5.0, 4.0);
     assert!(!rect.is_square());
 }
@@ -112,7 +112,7 @@ fn test_triangle_area() {
 fn test_generic_area() {
     let rect = Rectangle::new(3.0, 4.0);
     let tri = Triangle::new(3.0, 4.0);
-    
+
     assert_eq!(area(&rect), 12.0);
     assert_eq!(area(&tri), 6.0);
 }
@@ -135,12 +135,12 @@ fn test_describe_shape() {
 #[test]
 fn test_vector_operations() {
     let mut v: Vec<i32> = Vec::with_capacity(10);
-    
+
     // Push elements
     for i in 0..5 {
         v.push(i);
     }
-    
+
     assert_eq!(v.len(), 5);
     assert_eq!(v.capacity(), 10);
     assert_eq!(v[0], 0);

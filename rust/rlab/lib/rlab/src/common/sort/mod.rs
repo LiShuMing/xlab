@@ -349,7 +349,16 @@ impl SortAlgorithm {
         use SortAlgorithm::*;
         matches!(
             self,
-            Bubble | Selection | Insertion | Shell | Gnome | Comb | Quick | Merge | Heap | Tim
+            Bubble
+                | Selection
+                | Insertion
+                | Shell
+                | Gnome
+                | Comb
+                | Quick
+                | Merge
+                | Heap
+                | Tim
                 | Intro
         )
     }

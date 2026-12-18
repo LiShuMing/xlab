@@ -144,7 +144,11 @@ fn farthest_from(tree: &Tree, start: usize) -> (usize, i64) {
 
 /// Index of the largest entry, preferring the smallest index on ties.
 fn argmax(values: &[i64]) -> Option<usize> {
-    values.iter().enumerate().max_by_key(|&(i, &d)| (d, std::cmp::Reverse(i))).map(|(i, _)| i)
+    values
+        .iter()
+        .enumerate()
+        .max_by_key(|&(i, &d)| (d, std::cmp::Reverse(i)))
+        .map(|(i, _)| i)
 }
 
 #[cfg(test)]
@@ -178,8 +182,7 @@ mod tests {
     fn weighted_tree_uses_edge_weights() {
         // Long in edge count but short in weight: 0 -1- 1 -1- 2 -1- 3
         // Shorter in edge count but heavy:       0 -10- 4
-        let tree =
-            Tree::from_weighted_edges(5, &[(0, 1, 1), (1, 2, 1), (2, 3, 1), (0, 4, 10)]);
+        let tree = Tree::from_weighted_edges(5, &[(0, 1, 1), (1, 2, 1), (2, 3, 1), (0, 4, 10)]);
         // 3 -> 2 -> 1 -> 0 -> 4 has length 1 + 1 + 1 + 10 = 13, which beats
         // both the three-edge chain (3) and the direct heavy edge (10).
         assert_eq!(tree_diameter(&tree), 13);

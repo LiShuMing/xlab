@@ -12,7 +12,7 @@ use std::hash::{Hash, Hasher};
 /// where n = items, m = bits, k = hash functions
 #[derive(Clone, Debug)]
 pub struct BloomFilter {
-    bits: Vec<u64>,  // Bit array stored as u64 chunks for efficiency
+    bits: Vec<u64>, // Bit array stored as u64 chunks for efficiency
     num_bits: usize,
     num_hashes: usize,
     num_items: usize,
@@ -28,15 +28,16 @@ impl BloomFilter {
     /// * `fp_rate` - Target false positive rate (e.g., 0.01 for 1%)
     pub fn new(capacity: usize, fp_rate: f64) -> Self {
         // Optimal number of bits: m = -n * ln(p) / (ln(2)^2)
-        let num_bits = ((-(capacity as f64) * fp_rate.ln()) / (2.0_f64.ln().powi(2))).ceil() as usize;
+        let num_bits =
+            ((-(capacity as f64) * fp_rate.ln()) / (2.0_f64.ln().powi(2))).ceil() as usize;
         // Optimal number of hash functions: k = m/n * ln(2)
         let num_hashes = ((num_bits as f64 / capacity as f64) * 2.0_f64.ln()).round() as usize;
-        
+
         // Ensure at least 1 hash function
         let num_hashes = num_hashes.max(1);
         // Round up bits to multiple of 64
         let num_u64s = num_bits.div_ceil(64);
-        
+
         Self {
             bits: vec![0; num_u64s],
             num_bits: num_u64s * 64,
@@ -146,26 +147,26 @@ mod tests {
     #[test]
     fn test_basic_operations() {
         let mut bf = BloomFilter::new(1000, 0.01);
-        
+
         bf.insert(&"hello");
         bf.insert(&"world");
-        
+
         assert!(bf.contains(&"hello"));
         assert!(bf.contains(&"world"));
         assert!(!bf.contains(&"unknown"));
-        
+
         assert_eq!(bf.len(), 2);
     }
 
     #[test]
     fn test_no_false_negatives() {
         let mut bf = BloomFilter::new(1000, 0.01);
-        
+
         // Insert 100 items
         for i in 0..100 {
             bf.insert(&i);
         }
-        
+
         // All inserted items should be found
         for i in 0..100 {
             assert!(bf.contains(&i), "Item {} should be found", i);
@@ -177,7 +178,7 @@ mod tests {
         let mut bf = BloomFilter::new(100, 0.01);
         bf.insert(&"test");
         assert!(bf.contains(&"test"));
-        
+
         bf.clear();
         assert!(!bf.contains(&"test"));
         assert_eq!(bf.len(), 0);

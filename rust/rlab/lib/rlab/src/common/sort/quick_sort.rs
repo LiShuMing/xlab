@@ -1,5 +1,5 @@
 //! Quick Sort Implementation
-//! 
+//!
 //! This module demonstrates:
 //! - Generic programming with trait bounds
 //! - In-place sorting algorithms
@@ -30,13 +30,13 @@ pub fn quick_sort<T: Ord>(arr: &mut [T]) {
 }
 
 /// Internal recursive quicksort function.
-/// 
+///
 /// Uses `usize` indices rather than `isize` for type safety,
 /// with careful bounds checking.
 fn _quick_sort<T: Ord>(arr: &mut [T], low: usize, high: usize) {
     if low < high {
         let p = partition(arr, low, high);
-        
+
         // Recursively sort elements before and after partition
         // We need to be careful about underflow when p is 0
         if p > 0 {
@@ -47,13 +47,13 @@ fn _quick_sort<T: Ord>(arr: &mut [T], low: usize, high: usize) {
 }
 
 /// Partitions the array around a pivot (last element).
-/// 
+///
 /// Returns the final index of the pivot element.
 fn partition<T: Ord>(arr: &mut [T], low: usize, high: usize) -> usize {
     // Choose the last element as pivot
     let pivot_index = high;
     let mut i = low;
-    
+
     // Move all elements smaller than pivot to the left
     for j in low..high {
         if arr[j] <= arr[pivot_index] {
@@ -61,28 +61,28 @@ fn partition<T: Ord>(arr: &mut [T], low: usize, high: usize) -> usize {
             i += 1;
         }
     }
-    
+
     // Place pivot in its correct position
     arr.swap(i, pivot_index);
     i
 }
 
 /// Sorts a slice using a randomized pivot for better average performance.
-/// 
+///
 /// This variant helps avoid worst-case O(n²) performance on already sorted arrays.
 pub fn quick_sort_random<T: Ord>(arr: &mut [T]) {
     use std::cell::RefCell;
-    
+
     thread_local! {
         static RNG: RefCell<fastrand::Rng> = RefCell::new(fastrand::Rng::new());
     }
-    
+
     fn _quick_sort_random<T: Ord>(arr: &mut [T], low: usize, high: usize) {
         if low < high {
             let p = partition_random(arr, low, high, &mut || {
                 RNG.with(|rng| rng.borrow_mut().usize(low..=high))
             });
-            
+
             if p > 0 {
                 _quick_sort_random(arr, low, p - 1);
             }
@@ -91,17 +91,17 @@ pub fn quick_sort_random<T: Ord>(arr: &mut [T]) {
             }
         }
     }
-    
+
     fn partition_random<T: Ord, F: FnMut() -> usize>(
-        arr: &mut [T], 
-        low: usize, 
+        arr: &mut [T],
+        low: usize,
         high: usize,
-        rng: &mut F
+        rng: &mut F,
     ) -> usize {
         // Choose random pivot and swap with last element
         let pivot_idx = rng();
         arr.swap(pivot_idx, high);
-        
+
         let mut i = low;
         for j in low..high {
             if arr[j] <= arr[high] {
@@ -112,7 +112,7 @@ pub fn quick_sort_random<T: Ord>(arr: &mut [T]) {
         arr.swap(i, high);
         i
     }
-    
+
     if arr.len() <= 1 {
         return;
     }

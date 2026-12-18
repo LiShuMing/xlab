@@ -130,9 +130,7 @@ fn bench_lookup_single(c: &mut Criterion) {
         }
         let test_item = 999999u64;
 
-        group.bench_function("classic", |b| {
-            b.iter(|| bf.contains(black_box(&test_item)))
-        });
+        group.bench_function("classic", |b| b.iter(|| bf.contains(black_box(&test_item))));
     }
 
     // Split Block Bloom Filter
@@ -161,10 +159,5 @@ fn bench_lookup_single(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(
-    benches,
-    bench_insertion,
-    bench_lookup,
-    bench_lookup_single
-);
+criterion_group!(benches, bench_insertion, bench_lookup, bench_lookup_single);
 criterion_main!(benches);

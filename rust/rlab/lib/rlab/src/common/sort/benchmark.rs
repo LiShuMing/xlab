@@ -110,9 +110,7 @@ impl DataDistribution {
         let mut rng = Rng::new();
 
         match self {
-            DataDistribution::Random => {
-                (0..size).map(|_| rng.i32(0..1_000_000)).collect()
-            }
+            DataDistribution::Random => (0..size).map(|_| rng.i32(0..1_000_000)).collect(),
             DataDistribution::Sorted => (0..size as i32).collect(),
             DataDistribution::Reverse => (0..size as i32).rev().collect(),
             DataDistribution::NearlySorted => {
@@ -125,9 +123,7 @@ impl DataDistribution {
                 }
                 arr
             }
-            DataDistribution::FewUnique => {
-                (0..size).map(|_| rng.i32(0..10)).collect()
-            }
+            DataDistribution::FewUnique => (0..size).map(|_| rng.i32(0..10)).collect(),
             DataDistribution::AllEqual => vec![42; size],
         }
     }
@@ -221,8 +217,8 @@ fn should_skip(algorithm: SortAlgorithm, size: usize) -> bool {
 
 /// Run the specified sort algorithm on the data
 fn run_sort(algorithm: SortAlgorithm, data: &mut [i32]) {
-    use SortAlgorithm::*;
     use super::*;
+    use SortAlgorithm::*;
 
     match algorithm {
         Bubble => bubble_sort(data),
@@ -421,8 +417,16 @@ mod tests {
 
     #[test]
     fn test_verify_sort() {
-        assert!(verify_sort(SortAlgorithm::Quick, DataDistribution::Random, 100));
-        assert!(verify_sort(SortAlgorithm::Merge, DataDistribution::Random, 100));
+        assert!(verify_sort(
+            SortAlgorithm::Quick,
+            DataDistribution::Random,
+            100
+        ));
+        assert!(verify_sort(
+            SortAlgorithm::Merge,
+            DataDistribution::Random,
+            100
+        ));
     }
 
     #[test]

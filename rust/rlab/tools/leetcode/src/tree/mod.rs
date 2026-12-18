@@ -64,17 +64,13 @@ pub fn invert_tree(root: Option<Rc<RefCell<TreeNode>>>) -> Option<Rc<RefCell<Tre
 ///
 /// Determine if a binary tree is a valid BST.
 pub fn is_valid_bst(root: Option<Rc<RefCell<TreeNode>>>) -> bool {
-    fn helper(
-        node: Option<Rc<RefCell<TreeNode>>>,
-        min: Option<i64>,
-        max: Option<i64>,
-    ) -> bool {
+    fn helper(node: Option<Rc<RefCell<TreeNode>>>, min: Option<i64>, max: Option<i64>) -> bool {
         match node {
             None => true,
             Some(n) => {
                 let n = n.borrow();
                 let val = n.val as i64;
-                
+
                 if let Some(min) = min {
                     if val <= min {
                         return false;
@@ -85,12 +81,12 @@ pub fn is_valid_bst(root: Option<Rc<RefCell<TreeNode>>>) -> bool {
                         return false;
                     }
                 }
-                
+
                 helper(n.left.clone(), min, Some(val)) && helper(n.right.clone(), Some(val), max)
             }
         }
     }
-    
+
     helper(root, None, None)
 }
 
@@ -99,24 +95,24 @@ pub fn is_valid_bst(root: Option<Rc<RefCell<TreeNode>>>) -> bool {
 /// Return the level order traversal of a binary tree's nodes' values.
 pub fn level_order(root: Option<Rc<RefCell<TreeNode>>>) -> Vec<Vec<i32>> {
     use std::collections::VecDeque;
-    
+
     let mut result = vec![];
     if root.is_none() {
         return result;
     }
-    
+
     let mut queue = VecDeque::new();
     queue.push_back(root.unwrap());
-    
+
     while !queue.is_empty() {
         let level_size = queue.len();
         let mut current_level = vec![];
-        
+
         for _ in 0..level_size {
             let node = queue.pop_front().unwrap();
             let n = node.borrow();
             current_level.push(n.val);
-            
+
             if let Some(left) = n.left.clone() {
                 queue.push_back(left);
             }
@@ -124,10 +120,10 @@ pub fn level_order(root: Option<Rc<RefCell<TreeNode>>>) -> Vec<Vec<i32>> {
                 queue.push_back(right);
             }
         }
-        
+
         result.push(current_level);
     }
-    
+
     result
 }
 
@@ -151,7 +147,7 @@ mod tests {
                 right: Some(Rc::new(RefCell::new(TreeNode::new(7)))),
             }))),
         })));
-        
+
         assert_eq!(max_depth(root), 3);
     }
 
@@ -171,7 +167,7 @@ mod tests {
                 right: Some(Rc::new(RefCell::new(TreeNode::new(7)))),
             }))),
         })));
-        
+
         assert_eq!(level_order(root), vec![vec![3], vec![9, 20], vec![15, 7]]);
     }
 }

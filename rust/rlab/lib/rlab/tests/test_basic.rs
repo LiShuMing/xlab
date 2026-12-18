@@ -17,7 +17,7 @@ fn test_lib_add() {
 fn test_ownership_clone() {
     let s = String::from("hello");
     let s2 = s.clone();
-    
+
     // Both s and s2 are valid because we cloned
     assert_eq!(s, "hello");
     assert_eq!(s2, "hello");
@@ -26,14 +26,14 @@ fn test_ownership_clone() {
 #[test]
 fn test_ownership_mutable_borrow() {
     let mut s = String::from("hello");
-    
+
     {
         let s2 = &mut s;
         s2.push_str(" world");
         assert_eq!(*s2, "hello world");
     }
     // s2 is out of scope, so we can use s again
-    
+
     assert_eq!(s, "hello world");
 }
 
@@ -41,10 +41,10 @@ fn test_ownership_mutable_borrow() {
 fn test_reference_borrowing() {
     let mut s = String::from("hello");
     let s2 = &mut s;
-    
+
     // Can read through mutable reference
     assert_eq!(s2, "hello");
-    
+
     // Modify through the reference
     s2.push('!');
     assert_eq!(s2, "hello!");
@@ -54,7 +54,7 @@ fn test_reference_borrowing() {
 fn test_clone_behavior() {
     let s3 = String::from("hello");
     let s4 = s3.clone();
-    
+
     // Both are valid after clone
     assert_eq!(s3, "hello");
     assert_eq!(s4, "hello");
@@ -75,7 +75,7 @@ fn test_compute_function() {
     let mut output = 0;
     compute(&a, &mut output);
     assert_eq!(output, 12);
-    
+
     let a = 5;
     let mut output = 0;
     compute(&a, &mut output);
@@ -87,8 +87,8 @@ fn test_compute_function() {
 fn test_vec_and_copy() {
     let mut data = vec![1, 2, 3];
     let x = data[0]; // i32 is Copy, so this copies the value
-    data.push(4);    // We can still use data
-    
+    data.push(4); // We can still use data
+
     assert_eq!(x, 1);
     assert_eq!(data, vec![1, 2, 3, 4]);
 }
@@ -120,11 +120,11 @@ fn test_drop_order() {
     {
         let x = X(&data[0]);
         let y = Y(&data[1]);
-        
+
         // Use them to avoid warnings
         assert_eq!(*x.0, 1);
         assert_eq!(*y.0, 2);
-        
+
         // y is dropped first (LIFO order), then x
     }
     // Can use data again after borrows end
@@ -149,10 +149,10 @@ impl Foo {
 fn test_self_referential() {
     let mut foo = Foo;
     let mut_foo = foo.mut_and_share();
-    
+
     // Use the reference
     let _ = format!("{:?}", mut_foo);
-    
+
     // Last use of `mut_foo`: `drop()` is a no-op on a reference, so end the borrow explicitly.
     let _ = mut_foo;
     let _shared = foo.share();

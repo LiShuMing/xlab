@@ -69,10 +69,8 @@ fn main() {
                         let Some(problem) = fetcher::get_problem_async(problem_stat).await else {
                             return;
                         };
-                        let Some(code) = problem
-                            .code_definition
-                            .iter()
-                            .find(|&d| d.value == "rust")
+                        let Some(code) =
+                            problem.code_definition.iter().find(|&d| d.value == "rust")
                         else {
                             println!("Problem {} has no rust version.", problem.question_id);
                             return;
@@ -196,9 +194,20 @@ fn insert_return_in_code(return_type: &str, code: &str) -> String {
         "string" => re
             .replace(code, "{\n        String::new()\n    }")
             .to_string(),
-        "ListNode[]" | "character[][]" | "double[]" | "int[]" | "integer[]" | "integer[][]"
-        | "list<String>" | "list<TreeNode>" | "list<boolean>" | "list<double>"
-        | "list<integer>" | "list<list<integer>>" | "list<list<string>>" | "list<string>"
+        "ListNode[]"
+        | "character[][]"
+        | "double[]"
+        | "int[]"
+        | "integer[]"
+        | "integer[][]"
+        | "list<String>"
+        | "list<TreeNode>"
+        | "list<boolean>"
+        | "list<double>"
+        | "list<integer>"
+        | "list<list<integer>>"
+        | "list<list<string>>"
+        | "list<string>"
         | "string[]" => re.replace(code, "{\n        vec![]\n    }").to_string(),
         _ => code.to_string(),
     }

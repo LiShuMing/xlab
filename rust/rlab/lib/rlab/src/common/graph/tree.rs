@@ -140,7 +140,9 @@ mod tests {
         // Every edge shows up in both directions.
         for v in 0..tree.node_count() {
             for (to, w) in tree.neighbors(v) {
-                assert!(tree.neighbors(to).any(|(back, back_w)| back == v && back_w == w));
+                assert!(tree
+                    .neighbors(to)
+                    .any(|(back, back_w)| back == v && back_w == w));
             }
         }
     }
