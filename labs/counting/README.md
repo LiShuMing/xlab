@@ -50,13 +50,15 @@ make test              # 运行 7 种实现的正确性与上下界不变量压�
 make test-tsan         # 开启 ThreadSanitizer (-fsanitize=thread) 验证零数据竞态
 make disasm            # 反汇编对比各实现的 ARM64 counter_add 快路径指令
 make bench             # 运行完整 4 组基准实验（可用 DURATION_MS=300 缩短时间）
+make report            # 采集 CSV 基准并导出 .local/bench-report.json（bench-report-v1）
 make clean             # 清理 bin/
 ```
 
-单独运行某一实现并输出 CSV：
+单独运行某一实现并输出 CSV，或将 CSV 转换为符合 `docs/contracts/bench-report-v1.schema.json` 契约的 JSON 供 [lab-viewer](../lab-viewer/README.md) 聚合展示：
 
 ```sh
 ./bin/bench_06_lim_sig --threads 8 --batch 4096 --duration-ms 500 --csv
+python3 -m unittest tests/test_report.py -v
 ```
 
 ---

@@ -10,6 +10,7 @@ on:
       - 'labs/libs/**'
       - 'labs/cache/**'
       - 'labs/hashmap/**'
+      - 'labs/counting/**'
       - 'labs/query-optimizer/**'
       - 'labs/k8s-lab/**'
       - 'go/golab/**'
@@ -47,6 +48,7 @@ on:
       - 'labs/libs/**'
       - 'labs/cache/**'
       - 'labs/hashmap/**'
+      - 'labs/counting/**'
       - 'labs/query-optimizer/**'
       - 'labs/k8s-lab/**'
       - 'go/golab/**'
@@ -163,6 +165,7 @@ jobs:
               node labs/libs/report_ui/report_ui_test.cjs
               python -m unittest labs/cache/tests/test_tools.py -v
               python -m unittest labs/hashmap/tests/test_tools.py -v
+              python -m unittest labs/counting/tests/test_report.py -v
               ;;
             query-optimizer)
               cd labs/query-optimizer

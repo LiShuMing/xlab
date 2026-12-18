@@ -65,7 +65,11 @@ def compute_core_quality(changed: list[str], run_all: bool, manifest: dict) -> d
         py_projects.append("strata-review")
     if _any_match(changed, run_all, ("python/pylab/",)):
         py_projects.append("pylab-smoke")
-    if _any_match(changed, run_all, ("labs/libs/", "docs/contracts/", "labs/cache/", "labs/hashmap/")):
+    if _any_match(
+        changed,
+        run_all,
+        ("labs/libs/", "docs/contracts/", "labs/cache/", "labs/hashmap/", "labs/counting/"),
+    ):
         py_projects.append("libs-contracts")
     if _any_match(changed, run_all, ("labs/query-optimizer/",)):
         py_projects.append("query-optimizer")

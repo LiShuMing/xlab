@@ -40,7 +40,7 @@ DURATION_MS ?= 400
 WARMUP_MS   ?= 200
 REPEATS     ?= 1
 
-.PHONY: help all test test-tsan bench bench-scaling bench-arm-atomics bench-false-sharing bench-rw-mix bench-batch disasm clean
+.PHONY: help all test test-tsan bench bench-scaling bench-arm-atomics bench-false-sharing bench-rw-mix bench-batch report disasm clean
 
 help:
 	@echo "counting lab targets (CC=$(CC), BIN_DIR=$(BIN_DIR)):"
@@ -48,6 +48,7 @@ help:
 	@echo "  make test                 # Run correctness & invariant stress tests for all 7 counters"
 	@echo "  make test-tsan            # Run ThreadSanitizer tests for all 7 counters"
 	@echo "  make bench                # Run full benchmark suite (scaling/false-sharing/rw-mix/batch)"
+	@echo "  make report               # Run quick/standard CSV suite and emit .local/bench-report.json"
 	@echo "  make disasm               # Disassemble hot counter_add paths"
 	@echo "  make clean                # Remove $(BIN_DIR)"
 
@@ -132,6 +133,12 @@ bench-batch: $(BIN_DIR)/bench_04_lim_simple $(BIN_DIR)/bench_05_lim_atomic $(BIN
 	done
 
 bench: bench-scaling bench-arm-atomics bench-false-sharing bench-rw-mix bench-batch
+
+REPORT_SUITE ?= quick
+REPORT_OUT   ?= .local/bench-report.json
+
+report: $(BENCHES)
+	python3 tools/report.py --run --bin-dir "$(BIN_DIR)" --suite "$(REPORT_SUITE)" --output "$(REPORT_OUT)"
 
 disasm: $(ARM_SPECIAL) $(BIN_DIR)/bench_02_stat_perthread $(BIN_DIR)/bench_05_lim_atomic $(BIN_DIR)/bench_06_lim_sig
 	@echo "=== Disassembly: counter_add ($(UNAME_S)/$(UNAME_M)) ==="

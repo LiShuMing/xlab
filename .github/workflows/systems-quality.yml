@@ -179,4 +179,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build and verify all 7 C11 parallel counter implementations
-        run: make -C labs/counting test
+        run: |
+          make -C labs/counting test
+          python3 -m unittest labs/counting/tests/test_report.py -v

@@ -84,6 +84,11 @@ class CiScopeTests(unittest.TestCase):
                 if path.startswith("labs/libs/"):
                     self.assertIn("ruff-tools", py_matrix)
 
+        cnt = ci_scope.compute_core_quality(["labs/counting/tools/report.py"], False, self.manifest)
+        cnt_matrix = json.loads(cnt["python_matrix"])
+        self.assertIn("libs-contracts", cnt_matrix)
+        self.assertIn("ruff-tools", cnt_matrix)
+
     def test_query_optimizer_and_strata_review_trigger_python_jobs(self):
         qo = ci_scope.compute_core_quality(["labs/query-optimizer/optimizer/expr.py"], False, self.manifest)
         self.assertIn("query-optimizer", json.loads(qo["python_matrix"]))

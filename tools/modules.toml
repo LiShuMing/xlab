@@ -90,6 +90,7 @@ allowed_deps = ["libs", "lab-viewer"]
 [labs.counting]
 tier = 2
 ruff_paths = ["labs/counting"]
+allowed_deps = ["libs", "lab-viewer"]
 
 [labs.daft]
 tier = 3

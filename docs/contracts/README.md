@@ -6,7 +6,7 @@
 
 | 契约 | Schema 文件 | 生成端 | 消费端 |
 | --- | --- | --- | --- |
-| `bench-report-v1` (`"1.0"`) | [bench-report-v1.schema.json](bench-report-v1.schema.json) | [`labs/libs/bench_report/`](../../labs/libs/README.md)（已接入 `labs/cache`、`labs/hashmap`） | [`labs/lab-viewer/`](../../labs/lab-viewer/README.md) |
+| `bench-report-v1` (`"1.0"`) | [bench-report-v1.schema.json](bench-report-v1.schema.json) | [`labs/libs/bench_report/`](../../labs/libs/README.md)（已接入 `labs/cache`、`labs/hashmap`、`labs/counting`） | [`labs/lab-viewer/`](../../labs/lab-viewer/README.md) |
 
 ## `bench-report-v1` 必填字段
 
