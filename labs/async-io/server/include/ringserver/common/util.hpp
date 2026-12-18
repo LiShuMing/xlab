@@ -2,10 +2,11 @@
 #define RINGSERVER_COMMON_UTIL_HPP_
 
 #include <cerrno>
-#include <cstring>
 #include <fcntl.h>
 #include <memory>
-#include <string_view>
+#include <string>
+#include <sys/socket.h>
+#include <system_error>
 #include <unistd.h>
 
 namespace ringserver {
@@ -75,9 +76,9 @@ inline int CreateNonBlockingSocket() {
     return fd;
 }
 
-// Get last error as string
-inline std::string_view LastErrorString() {
-    return std::strerror(errno);
+// Get last error as string (thread-safe)
+inline std::string LastErrorString() {
+    return std::system_category().message(errno);
 }
 
 // Get errno

@@ -5,7 +5,7 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <cstring>
+#include <system_error>
 #include <unordered_map>
 
 #include "ringserver/io/io_backend.hpp"
@@ -21,7 +21,8 @@ public:
     Status Init() override {
         kqueue_fd_ = kqueue();
         if (kqueue_fd_ >= 0) fcntl(kqueue_fd_, F_SETFD, FD_CLOEXEC);
-        return kqueue_fd_ < 0 ? Status::Unknown(std::strerror(errno)) : Status::Ok();
+        return kqueue_fd_ < 0 ? Status::Unknown(std::system_category().message(errno))
+                              : Status::Ok();
     }
     Status SubmitAccept(int fd, int64_t token) override {
         return Register({OpKind::kAccept, fd, token, nullptr, nullptr, 0}, EVFILT_READ);
@@ -47,7 +48,7 @@ public:
         }
         stats.cancelled += pending_.erase(fd);
         registered_filters_.erase(fd);
-        return error ? Status::Unknown(std::strerror(error)) : Status::Ok();
+        return error ? Status::Unknown(std::system_category().message(error)) : Status::Ok();
     }
     Status Drain() override {
         return pending_.empty() ? Status::Ok() : Status::Unknown("pending operations");
@@ -66,7 +67,8 @@ public:
         int count = kevent(kqueue_fd_, nullptr, 0, events_.data(), events_.size(),
                            timeout_ms < 0 ? nullptr : &timeout);
         if (count < 0)
-            return errno == EINTR ? Status::Again() : Status::Unknown(std::strerror(errno));
+            return errno == EINTR ? Status::Again()
+                                  : Status::Unknown(std::system_category().message(errno));
         if (!count) ++stats.empty_polls;
         for (int i = 0; i < count; ++i) {
             const auto found = pending_.find(int(events_[i].ident));
@@ -124,7 +126,7 @@ private:
                 dispatch_ ? (exists ? EV_ENABLE : EV_ADD | EV_DISPATCH) : EV_ADD | EV_ONESHOT;
         EV_SET(&event, fd, interest, flags, 0, 0, nullptr);
         if (kevent(kqueue_fd_, &event, 1, nullptr, 0, nullptr) < 0)
-            return Status::Unknown(std::strerror(errno));
+            return Status::Unknown(std::system_category().message(errno));
         if (dispatch_) registered_filters_[fd] |= bit;
         return Status::Ok();
     }

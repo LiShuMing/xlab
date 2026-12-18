@@ -8,8 +8,8 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <cstring>
 #include <iostream>
+#include <system_error>
 #include <utility>
 
 namespace ringserver {
@@ -42,14 +42,14 @@ Server::Server(ServerConfig config)
           backend_(CreateIoBackend(config_.backend, config_.depth, config_.batch)) {}
 Server::~Server() {
     while (!connections_.empty()) Close(connections_.begin()->first);
-    if (listen_fd_ >= 0) {
-        const auto status = backend_->SubmitClose(listen_fd_, 0);
+    if (listen_fd_.valid()) {
+        const auto status = backend_->SubmitClose(listen_fd_.get(), 0);
         if (!status.ok()) std::cerr << status.ToString() << '\n';
-        ::close(listen_fd_);
-        listen_fd_ = -1;
     }
     const auto status = backend_->Drain();
     if (!status.ok()) std::cerr << "drain failed: " << status.ToString() << '\n';
+    // Close the listen socket only after Drain() completes all in-flight SQEs.
+    listen_fd_.reset();
 }
 void Server::Close(int fd) {
     const auto found = connections_.find(fd);
@@ -119,27 +119,30 @@ Status Server::Start() {
     auto status = backend_->Init();
     if (!status.ok()) return status;
 #ifdef __APPLE__
-    listen_fd_ = socket(AF_INET, SOCK_STREAM, 0);
-    if (listen_fd_ >= 0 &&
-        (fcntl(listen_fd_, F_SETFL, O_NONBLOCK) < 0 || fcntl(listen_fd_, F_SETFD, FD_CLOEXEC) < 0))
+    listen_fd_.reset(socket(AF_INET, SOCK_STREAM, 0));
+    if (listen_fd_.valid() &&
+        (fcntl(listen_fd_.get(), F_SETFL, O_NONBLOCK) < 0 ||
+         fcntl(listen_fd_.get(), F_SETFD, FD_CLOEXEC) < 0))
         return Status::Unknown("cannot configure listen socket");
 #else
-    listen_fd_ = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    listen_fd_.reset(socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
 #endif
-    if (listen_fd_ < 0) return Status::Unknown(std::strerror(errno));
+    if (!listen_fd_.valid()) return Status::Unknown(std::system_category().message(errno));
     int reuse = 1;
-    setsockopt(listen_fd_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    if (setsockopt(listen_fd_.get(), SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0)
+        return Status::Unknown(std::system_category().message(errno));
     sockaddr_in address {};
     address.sin_family = AF_INET;
     address.sin_port = htons(config_.port);
     if (inet_pton(AF_INET, config_.address.c_str(), &address.sin_addr) != 1)
         return Status::InvalidArg("invalid listen address");
-    if (bind(listen_fd_, reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0 ||
-        listen(listen_fd_, SOMAXCONN) < 0)
-        return Status::Unknown(std::strerror(errno));
+    if (bind(listen_fd_.get(), reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0 ||
+        listen(listen_fd_.get(), SOMAXCONN) < 0)
+        return Status::Unknown(std::system_category().message(errno));
     socklen_t length = sizeof(address);
-    getsockname(listen_fd_, reinterpret_cast<sockaddr*>(&address), &length);
-    status = backend_->SubmitAccept(listen_fd_, 0);
+    if (getsockname(listen_fd_.get(), reinterpret_cast<sockaddr*>(&address), &length) < 0)
+        return Status::Unknown(std::system_category().message(errno));
+    status = backend_->SubmitAccept(listen_fd_.get(), 0);
     if (!status.ok()) return status;
     std::cout << "{\"kind\":\"ready\",\"backend\":\"" << backend_->name()
               << "\",\"port\":" << ntohs(address.sin_port) << "}" << std::endl;
@@ -155,7 +158,7 @@ Status Server::Start() {
         if (!status.ok()) return status;
         for (const auto& event : events) {
             if (event.op == OpKind::kAccept) {
-                status = backend_->SubmitAccept(listen_fd_, 0);
+                status = backend_->SubmitAccept(listen_fd_.get(), 0);
                 if (!status.ok()) return status;
                 if (event.result < 0) {
                     ++errors_;
@@ -239,13 +242,14 @@ Status Server::Start() {
             last_cleanup = now;
         }
     }
-    // Cancel and drain while connection buffers are still valid.
+    // Cancel and drain while connection buffers and listen_fd_ are still valid.
     while (!connections_.empty()) Close(connections_.begin()->first);
-    status = backend_->SubmitClose(listen_fd_, 0);
-    if (!status.ok()) return status;
-    ::close(listen_fd_);
-    listen_fd_ = -1;
+    if (listen_fd_.valid()) {
+        status = backend_->SubmitClose(listen_fd_.get(), 0);
+        if (!status.ok()) return status;
+    }
     status = backend_->Drain();
+    listen_fd_.reset();
     Snapshot();
     return status;
 }

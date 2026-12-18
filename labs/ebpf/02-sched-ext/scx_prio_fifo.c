@@ -7,7 +7,9 @@
 
 #include <bpf/libbpf.h>
 #include <errno.h>
+#include <limits.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +23,43 @@ static volatile sig_atomic_t g_stop = 0;
 static void OnSignal(int sig) {
   (void)sig;
   g_stop = 1;
+}
+
+static bool ParseUInt64(const char *text, uint64_t *out) {
+  if (!text || text[0] == '\0' || text[0] == '-') {
+    return false;
+  }
+  char *end = NULL;
+  errno = 0;
+  unsigned long long val = strtoull(text, &end, 10);
+  if (errno != 0 || end == text || *end != '\0') {
+    return false;
+  }
+  *out = (uint64_t)val;
+  return true;
+}
+
+static bool ParseUInt32(const char *text, uint32_t *out) {
+  uint64_t val = 0;
+  if (!ParseUInt64(text, &val) || val > UINT32_MAX) {
+    return false;
+  }
+  *out = (uint32_t)val;
+  return true;
+}
+
+static bool ParseNonNegativeInt(const char *text, int *out) {
+  if (!text || text[0] == '\0') {
+    return false;
+  }
+  char *end = NULL;
+  errno = 0;
+  long val = strtol(text, &end, 10);
+  if (errno != 0 || end == text || *end != '\0' || val < 0 || val > INT_MAX) {
+    return false;
+  }
+  *out = (int)val;
+  return true;
 }
 
 static int LibbpfPrintFn(enum libbpf_print_level level, const char *fmt,
@@ -51,15 +90,24 @@ int main(int argc, char **argv) {
 
   for (int i = 1; i < argc; ++i) {
     if (strcmp(argv[i], "--pid") == 0 && i + 1 < argc) {
-      target_pid = (uint32_t)strtoul(argv[++i], NULL, 10);
+      if (!ParseUInt32(argv[++i], &target_pid)) {
+        fprintf(stderr, "Invalid --pid value: %s\n", argv[i]);
+        return 1;
+      }
     } else if (strcmp(argv[i], "--short-us") == 0 && i + 1 < argc) {
-      short_us = strtoull(argv[++i], NULL, 10);
+      if (!ParseUInt64(argv[++i], &short_us)) {
+        fprintf(stderr, "Invalid --short-us value: %s\n", argv[i]);
+        return 1;
+      }
     } else if (strcmp(argv[i], "--no-preempt") == 0) {
       enable_preempt = 0;
     } else if (strcmp(argv[i], "--stall-test") == 0) {
       simulate_stall = 1;
     } else if (strcmp(argv[i], "--duration") == 0 && i + 1 < argc) {
-      duration_sec = atoi(argv[++i]);
+      if (!ParseNonNegativeInt(argv[++i], &duration_sec)) {
+        fprintf(stderr, "Invalid --duration value: %s\n", argv[i]);
+        return 1;
+      }
     } else {
       PrintUsage(argv[0]);
       return 1;
@@ -67,8 +115,14 @@ int main(int argc, char **argv) {
   }
 
   libbpf_set_print(LibbpfPrintFn);
-  signal(SIGINT, OnSignal);
-  signal(SIGTERM, OnSignal);
+  struct sigaction sa;
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_handler = OnSignal;
+  sigemptyset(&sa.sa_mask);
+  if (sigaction(SIGINT, &sa, NULL) != 0 || sigaction(SIGTERM, &sa, NULL) != 0) {
+    perror("sigaction");
+    return 1;
+  }
 
   struct scx_prio_fifo_bpf *skel = scx_prio_fifo_bpf__open();
   if (!skel) {

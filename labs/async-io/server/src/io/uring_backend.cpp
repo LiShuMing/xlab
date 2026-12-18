@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <system_error>
 #include <unordered_map>
 
 #include "ringserver/io/io_backend.hpp"
@@ -26,7 +27,7 @@ public:
     }
     Status Init() override {
         int result = io_uring_queue_init(depth_, &ring_, 0);
-        if (result < 0) return Status::Unknown(std::strerror(-result));
+        if (result < 0) return Status::Unknown(std::system_category().message(-result));
         initialized_ = true;
         auto* probe = io_uring_get_probe_ring(&ring_);
         if (!probe) return Status::Unknown("opcode probe failed");
@@ -70,7 +71,8 @@ public:
             pollfd descriptor {ring_.ring_fd, POLLIN, 0};
             int result = ::poll(&descriptor, 1, timeout_ms);
             if (result < 0)
-                return errno == EINTR ? Status::Again() : Status::Unknown(std::strerror(errno));
+                return errno == EINTR ? Status::Again()
+                                      : Status::Unknown(std::system_category().message(errno));
             count = io_uring_peek_batch_cqe(&ring_, cqes_.data(), cqes_.size());
         }
         if (!count) ++stats.empty_polls;
@@ -126,7 +128,7 @@ private:
             result = io_uring_submit(&ring_);
         } while (result == -EINTR);
         ++stats.submit_calls;
-        return result < 0 ? Status::Unknown(std::strerror(-result)) : Status::Ok();
+        return result < 0 ? Status::Unknown(std::system_category().message(-result)) : Status::Ok();
     }
     io_uring_sqe* Next() {
         auto* entry = io_uring_get_sqe(&ring_);

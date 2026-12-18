@@ -5,6 +5,7 @@
 #include <unordered_map>
 
 #include "async_lab/measure.hpp"
+#include "ringserver/common/util.hpp"
 #include "ringserver/io/io_backend.hpp"
 #include "ringserver/server/connection.hpp"
 
@@ -36,7 +37,7 @@ private:
     void Snapshot() const;
     ServerConfig config_;
     std::unique_ptr<IoBackend> backend_;
-    int listen_fd_ = -1;
+    UniqueFd listen_fd_;
     int64_t next_id_ = 1;
     std::unordered_map<int, std::unique_ptr<Connection>> connections_;
     uint64_t accepted_ = 0, successful_ = 0, errors_ = 0, rejected_ = 0;
