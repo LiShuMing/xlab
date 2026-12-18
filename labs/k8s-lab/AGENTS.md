@@ -122,3 +122,19 @@ labs/k8s-lab/
 
 **已评估、明确不做**：接入 client-go（违背“自己造机器”）、真实 etcd/gRPC（会转移学习焦点）、
 `envtest`/`kind`（本机无 Docker、拿不到控制面二进制）。
+
+## Open Backlog / Handoff（沉淀自原根 `TEAMS.md`，2026-11-28）
+
+以下结论由多 Agent 复核并实测确认，作为后续迭代接手基线：
+
+1. **P1 `rate-limited workqueue`（首轮仅迁移 `ReplicaSetController`）**：
+   - 现状 `internal/controller/replicaset.go` 失败后先 `Done(key)` 再 `Add(key)` 并固定 `50 ms` sleep，单 worker 会阻塞其他就绪键 B，多 worker 可能在退避窗口内提前重取失败键 A。
+   - 约定先交付确定性回归用例（在真实 worker 上用最小包内接缝 `reconcileFunc` + Go 标准库 `testing/synctest` 复现单 worker B 被阻塞与双 worker 提前重试 A），再按 `Queue` → 延迟退避/指数退避（按 key 累加失败、封顶、成功时 `Forget(key)`、关闭丢弃未到期项并退出调度协程）实现。
+   - `kubelet`（50 ms sleep）、`scheduler`（25 ms sleep，单 `"reschedule"` key）和全局 token bucket 排在单键指数退避之后独立验证。
+2. **已复现的测试同步缺口（`internal/informer`）**：
+   - `TestRelistOnWatchBreak` 在 `WaitForSync` 与 `Store().Len() == 2` 后立即调用 `f.breakLatestWatch()`，但 `listAndWatch` 先写缓存置 `hasSynced=true` 再调用 `lw.Watch(rv)`，导致存在合法交错使 `len(f.watches) == 0` 时断开操作静默 no-op 并触发 3 s 超时。
+   - 修复方式：单独小修测试，在 fake 锁保护下确认首个 watch 已注册后再触发断开。
+3. **覆盖率与文档漂移债**：
+   - `internal/` 现已有 9 个带测试的包（含已落地的 `internal/scheduler` 与 `internal/routing`），但 `README.md`、`docs/architecture.md` 与上文目录树/P3 描述尚未同步更新。
+   - `internal/apis` 覆盖率因新增 Node/GPU/PodGroup 字段降至 `70.6%`（低于本文件 ≥ 80% 要求），需补齐单测。
+   - 另据源码推断，`replicaset.go` 批量创建/删除 Pod 中途失败时可能残留未发起操作的 expectation 计数，需独立回归用例核实。
