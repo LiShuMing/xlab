@@ -1,11 +1,11 @@
-#!/usr/bin/env python3
 """Unit tests for repo-local .githooks and tools/install-hooks.sh."""
-from pathlib import Path
+
 import os
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,6 +39,7 @@ class GitHooksTests(unittest.TestCase):
                 cwd=repo,
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertEqual(check.returncode, 0, check.stderr)
 
@@ -50,6 +51,7 @@ class GitHooksTests(unittest.TestCase):
                 env=self._gmail_env(),
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertEqual(commit.returncode, 0, commit.stderr)
 
@@ -67,6 +69,7 @@ class GitHooksTests(unittest.TestCase):
                 env=bad_env,
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("RULES.md", res.stderr)
@@ -78,6 +81,7 @@ class GitHooksTests(unittest.TestCase):
                 env=self._gmail_env(),
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertNotEqual(res2.returncode, 0)
             self.assertIn("2048", res2.stderr)
@@ -96,6 +100,7 @@ class GitHooksTests(unittest.TestCase):
                 env=self._gmail_env(),
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertNotEqual(res.returncode, 0)
             self.assertIn(".obsidian", res.stderr)
@@ -111,6 +116,7 @@ class GitHooksTests(unittest.TestCase):
                 env=self._gmail_env(),
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertNotEqual(res2.returncode, 0)
             self.assertIn("Windows-incompatible", res2.stderr)
@@ -126,6 +132,7 @@ class GitHooksTests(unittest.TestCase):
                 env=self._gmail_env(),
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertNotEqual(res3.returncode, 0)
             self.assertIn("credential pattern", res3.stderr)

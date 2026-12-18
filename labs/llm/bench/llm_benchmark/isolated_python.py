@@ -121,9 +121,10 @@ class IsolatedPython:
 
     def preflight(self) -> None:
         """Check the policy before submitting or executing generated candidates."""
+        host_probe = str(Path(__file__).resolve())
         probe = self.run(
             "import os, socket\n"
-            "assert not os.path.exists('/home/lism/work/xlab/AGENTS.md')\n"
+            f"assert not os.path.exists({host_probe!r})\n"
             "assert not os.path.exists('/mnt/c')\n"
             "assert os.environ.get('HF_TOKEN') is None\n"
             "try:\n    open('/usr/strata-write-probe', 'w')\n"
