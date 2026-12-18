@@ -11,7 +11,7 @@
 该学习提交包含 69 个文件的变更：删除 27 个 Haskell 跟踪文件，新增 OCaml 14 个、
 Lean 4 11 个源码/配置/教程文件，补充隔离安装、激活和兼容补丁，并同步导航及清单。
 完整范围可用 `git show --stat cdd1e1c` 查看；恢复旧源码的边界见
-[学习项目迁移记录](../migrations/2026-10-29-functional-learning.md)。
+历史学习项目迁移记录（`docs/archive/migrations/2026-10-29-functional-learning.md`，已归档移除）。
 
 本次将此前所有工作区源码改动一并纳入，不再排除原有 C++ 工作：
 
@@ -64,7 +64,7 @@ Lean 4 11 个源码/配置/教程文件，补充隔离安装、激活和兼容�
 2. 根 CMake 使用受支持的现代 C++ 工具链重跑；将 singleton 定向测试接入默认构建
    需要独立变更。完整 legacy cclab 仍需专门依赖环境。
 3. OCaml、Lean、Daft 专用 CI 和跨平台验收尚缺；本轮没有重跑 Rust、Go、JVM、
-   其他 Python 或 GPU 模块全套。现有其他任务仍见 [TASKS](../../../TASKS.md)。
+   其他 Python 或 GPU 模块全套。现有其他任务原记录见 `TASKS.md`（已退役）。
 4. Daft generate/run 共享数据目录，必须串行；不承诺并发隔离、中断自动恢复或内存
    限额。Ray、Spark、跨节点成本尚未验收，参考 Daft checkout 未编译。
 5. 新的远端提交 SHA 与 CI 结果必须推送后读取；本快照不预先宣称发布成功或 CI 全绿。

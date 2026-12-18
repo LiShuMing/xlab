@@ -1,6 +1,6 @@
 # 实测结果与分析（Phase 2 & Phase 3：M2.1–M3.5）
 
-离线报告：[report.html](.local/report.html)（由 `make report` 生成，支持 CUDA 与 Apple Silicon MPS 双后端数据）。
+离线报告：`.local/report.html`（由 `make report` 生成，支持 CUDA 与 Apple Silicon MPS 双后端数据）。
 
 ---
 

@@ -16,9 +16,13 @@ GUIDES = [
     "labs/ivm/rust/TUTORIAL.md", "labs/ivm/rust/AGENTS.md",
     # Every docs section index is a maintained guide: adding a new top-level
     # docs directory without a README, or breaking a link inside one, fails here.
-    *[str(path.relative_to(ROOT)) for path in (ROOT / "docs").glob("*/README.md")],
-    *[str(path.relative_to(ROOT)) for path in (ROOT / "docs/notes").glob("*.md")],
-    *[str(path.relative_to(ROOT)) for path in (ROOT / "docs/design").glob("*.md")],
+    *sorted(
+        str((path / "README.md").relative_to(ROOT))
+        for path in (ROOT / "docs").iterdir()
+        if path.is_dir() and not path.name.startswith(".")
+    ),
+    *sorted(str(path.relative_to(ROOT)) for path in (ROOT / "docs/notes").glob("*.md")),
+    *sorted(str(path.relative_to(ROOT)) for path in (ROOT / "docs/design").glob("*.md")),
 ]
 
 

@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-NANOJEV_DIR    ?= $(HOME)/xwork/NanoJev
+NANOJEV_DIR    ?= $(HOME)/work/NanoJev
 CHECKPOINT_DIR ?= $(NANOJEV_DIR)/checkpoints/NanoJev-unified
 DATA_DIR       ?= $(NANOJEV_DIR)/data/NanoJev-unified
 UV             ?= uv

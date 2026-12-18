@@ -24,11 +24,11 @@ Actor 是可以常驻并保存状态的工作进程抽象；Task 是一次远程
 
 ## 源码阅读：约 20 分钟
 
-以下路径与标识符在本次生成时已核验；对应 HEAD 见 [路线](README.md)。
+以下路径与标识符在本次生成时基于本地上游源码核验（参见 [qa 索引](../README.md)）。
 
 ### 1. Ray：计算应该申请多少节点
 
-读 [ResourceDemandScheduler.schedule](/home/admin/xwork/ray/python/ray/autoscaler/v2/scheduler.py:1181)。
+读 `ray: python/ray/autoscaler/v2/scheduler.py:1181`（`ResourceDemandScheduler.schedule`）。
 
 它接收 `SchedulingRequest`，结合当前实例、节点规格、节点数限制和资源请求计算 `SchedulingReply`。阅读顺序：
 
@@ -43,9 +43,9 @@ Actor 是可以常驻并保存状态的工作进程抽象；Task 是一次远程
 
 ### 2. Kubernetes：给 Pod 选择节点
 
-读 [Scheduler.ScheduleOne](/home/admin/xwork/kubernetes/pkg/scheduler/schedule_one.go:66) 与 [scheduleOnePod](/home/admin/xwork/kubernetes/pkg/scheduler/schedule_one.go:92)。后者进行调度流程，成功后异步进入绑定流程，将 Pod 与选中的节点关联。
+读 `kubernetes: pkg/scheduler/schedule_one.go:66`（`Scheduler.ScheduleOne`）与 `kubernetes: pkg/scheduler/schedule_one.go:92`（`scheduleOnePod`）。后者进行调度流程，成功后异步进入绑定流程，将 Pod 与选中的节点关联。
 
-再读 [Fit.Filter](/home/admin/xwork/kubernetes/pkg/scheduler/framework/plugins/noderesources/fit.go:657) 与 `fitsRequest`。找出 `Insufficient cpu`、`Insufficient memory` 与扩展资源不足的分支，观察“单节点可用量”如何参与判断。
+再读 `kubernetes: pkg/scheduler/framework/plugins/noderesources/fit.go:657`（`Fit.Filter`）与 `fitsRequest`。找出 `Insufficient cpu`、`Insufficient memory` 与扩展资源不足的分支，观察“单节点可用量”如何参与判断。
 
 这里阅读的是资源过滤的一部分。节点标签、污点、亲和性、设备分配等约束还可能影响结果，不能把所有 Pending 都归因为 GPU 总量不足。Kubernetes 的普通扩展资源请求通常采用整数；Ray 的 `0.5 GPU` 不能直接照搬成 Pod 的普通 GPU 请求语义。
 
@@ -53,8 +53,8 @@ Actor 是可以常驻并保存状态的工作进程抽象；Task 是一次远程
 
 今天只需知道这两条线的位置，无需全部读完：
 
-- [Spark TaskSchedulerImpl.resourceOffers](/home/admin/xwork/spark/core/src/main/scala/org/apache/spark/scheduler/TaskSchedulerImpl.scala:488)：在已有执行进程提供的资源上安排任务；上面的 `DAGScheduler` 组织依赖阶段。
-- [Daft RayRunner](/home/admin/xwork/Daft/daft/runners/ray_runner.py:538)：初始化或复用 Ray，生成分布式物理计划，交给 `FlotillaRunner.stream_plan`。再沿 `/home/admin/xwork/Daft/src/daft-distributed/src/scheduling/` 看 Daft 的任务调度。
+- `spark: core/src/main/scala/org/apache/spark/scheduler/TaskSchedulerImpl.scala:488`（`TaskSchedulerImpl.resourceOffers`）：在已有执行进程提供的资源上安排任务；上面的 `DAGScheduler` 组织依赖阶段。
+- `Daft: daft/runners/ray_runner.py:538`（`RayRunner`）：初始化或复用 Ray，生成分布式物理计划，交给 `FlotillaRunner.stream_plan`。再沿 `Daft: src/daft-distributed/src/scheduling/` 看 Daft 的任务调度。
 
 Daft 的数据计划、Ray 的进程/资源、Kubernetes 的 Pod 放置需要分别追踪，不能用其中一层的资源指标解释所有等待。
 
@@ -63,7 +63,7 @@ Daft 的数据计划、Ray 的进程/资源、Kubernetes 的 Pod 放置需要分
 本讲提供步骤，本次没有执行。使用已有虚拟环境和启动器；不要在共享环境运行全局 `ray stop`。
 
 ```bash
-cd /home/admin/xwork/ray/raylab
+cd labs/raylab
 ./run.sh doctor
 ./run.sh run 02
 ./run.sh run 06
@@ -71,14 +71,14 @@ cd /home/admin/xwork/ray/raylab
 
 若环境检查失败，先记录缺失项，不自动重装。两个实验各自默认 180 秒超时；学习阅读时只需关注下面的预测。
 
-**实验 02：逻辑 GPU 额度。** 阅读 [02_logical_gpu.py](/home/admin/xwork/ray/raylab/experiments/02_logical_gpu.py:7)。本地 Ray 声明 1 个逻辑 GPU，启动三个各请求 0.5 GPU 的 Actor。
+**实验 02：逻辑 GPU 额度。** 阅读 [02_logical_gpu.py](../../../labs/raylab/experiments/02_logical_gpu.py)。本地 Ray 声明 1 个逻辑 GPU，启动三个各请求 0.5 GPU 的 Actor。
 
 - 预测：前两个可以取得同一逻辑设备的份额，第三个等待。
 - 释放第一个 Actor 后，第三个应获得资源。
 - 看 `result.json` 的 `third_waited`、设备 ID 与 PID；这些是资源调度证据，不能证明显存隔离或 CUDA 性能。
 - 反证：第三个在额度未释放前完成，或释放后始终无法取得资源。应先核验实际资源声明和实验日志，而非修改断言。
 
-**实验 06：扩容需求规划。** 阅读 [06_autoscaler.py](/home/admin/xwork/ray/raylab/experiments/06_autoscaler.py:11)。它直接调用源码算法，不申请云机器或 Pod。
+**实验 06：扩容需求规划。** 阅读 [06_autoscaler.py](../../../labs/raylab/experiments/06_autoscaler.py)。它直接调用源码算法，不申请云机器或 Pod。
 
 | 输入 | 预测 |
 | --- | --- |

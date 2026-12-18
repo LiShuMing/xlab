@@ -1,7 +1,7 @@
 # Historical task plan archived on 2026-10-19
 
-This is a preserved planning snapshot, not the current backlog. Current work is in
-[the root task list](../../../TASKS.md). File/feature claims below require rechecking.
+This is a preserved planning snapshot, not the current backlog. Current work was in
+the root task list (`TASKS.md`, later retired). File/feature claims below require rechecking.
 
 # xlab Repository Refactoring Plan
 
@@ -36,9 +36,9 @@ do not recreate the old xlab directories.
 | `python/projects/py-pia/` | [carina/modules/product-intelligence](https://github.com/LiShuMing/carina/tree/main/modules/product-intelligence) |
 | `python/projects/py-report/` | [carina/modules/research-report](https://github.com/LiShuMing/carina/tree/main/modules/research-report) |
 
-Python source retirement: [verified migration record](../migrations/2026-10-14-python-source-retirement.md).
+Python source retirement: verified migration record (`docs/archive/migrations/2026-10-14-python-source-retirement.md`, historical path).
 
-DayLog source retirement and recovery: [verification record](../migrations/2026-10-14-daylog-source-retirement.md). Native UI acceptance was not run; the owner waived it as a source-retirement prerequisite.
+DayLog source retirement and recovery: verification record (`docs/archive/migrations/2026-10-14-daylog-source-retirement.md`, historical path). Native UI acceptance was not run; the owner waived it as a source-retirement prerequisite.
 
 ## Windows Portability
 
@@ -56,10 +56,10 @@ DayLog source retirement and recovery: [verification record](../migrations/2026-
 ## Current cleanup decisions (2026-10-15)
 
 - Consolidated cleanup [PR #28](https://github.com/LiShuMing/xlab/pull/28) merged at `dfcd093c1888fddcb043c2cbb68919c26a3413b9`; its exact main inventory and post-merge CI were verified.
-- Preserve unmigrated projects; classify them using the [current inventory](../../contracts/retained-projects.md).
+- Preserve unmigrated projects; classify them using the current inventory (`docs/contracts/retained-projects.md`, historical path).
 - Review every orphan dependency declaration against its actual consumers before changing it; preserve the two pinned gitlinks.
 - Legacy cron is removed without a stub; no installed schedule was inspected or changed. Replacing installed schedules and migrating live state are separate actions.
-- All four remaining book roots (76 files) have accepted Cygnus mappings and were retired in PR #28; see [acceptance and recovery](../migrations/2026-10-15-remaining-books-retirement.md).
+- All four remaining book roots (76 files) have accepted Cygnus mappings and were retired in PR #28; see acceptance and recovery (`docs/archive/migrations/2026-10-15-remaining-books-retirement.md`, historical path).
 - Review the obsolete draft [PR #20](https://github.com/LiShuMing/xlab/pull/20) for reconciliation or closure; it is not automatically merged or closed here.
 - Remaining experiments keep their current ownership. A matching name in another repository is not migration evidence.
 
@@ -1050,4 +1050,4 @@ kubelet 模拟器 / `cmd/demo`），全包测试覆盖率 82%~100%，`-race` 全
 FragmentTutor, Umbra, subway-game, llm-runtime and py-academic are retired from
 xlab at the owner’s explicit request, irrespective of destination completeness.
 Their former xlab maintenance tasks are closed; see the
-[scope and recovery ledger](../migrations/2026-10-15-five-project-retirement.md).
+scope and recovery ledger (`docs/archive/migrations/2026-10-15-five-project-retirement.md`, historical path).
