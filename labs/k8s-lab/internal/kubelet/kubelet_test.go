@@ -3,6 +3,7 @@ package kubelet
 import (
 	"context"
 	"log"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,9 +29,10 @@ func waitFor(t *testing.T, desc string, cond func() bool) {
 
 // fullStack builds apiserver + informers + RS controller + kubelet, the whole
 // mini control plane, wired like cmd/demo.
-func fullStack(t *testing.T, startup time.Duration) (*apiserver.Server, *controller.ReplicaSetController, *Kubelet, context.CancelFunc) {
+func fullStack(t *testing.T, startup time.Duration) (*apiserver.Server, *Kubelet, context.CancelFunc) {
 	t.Helper()
-	api := apiserver.New(store.New())
+	st := store.New()
+	api := apiserver.New(st)
 
 	rsInf := informer.New(informer.NewServerListWatch(api, "replicasets"))
 	podInf := informer.New(informer.NewServerListWatch(api, "pods"))
@@ -39,15 +41,20 @@ func fullStack(t *testing.T, startup time.Duration) (*apiserver.Server, *control
 	k := New(api, podInf, "node-1", WithStartupDelay(startup), WithLogger(log.New(testWriter{t}, "", 0)))
 
 	ctx, cancel := context.WithCancel(context.Background())
-	go rsInf.Run(ctx)
-	go podInf.Run(ctx)
-	go ctrl.Run(ctx, 1)
-	go k.Run(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() { rsInf.Run(ctx) })
+	wg.Go(func() { podInf.Run(ctx) })
+	wg.Go(func() { ctrl.Run(ctx, 1) })
+	wg.Go(func() { k.Run(ctx) })
 	rsInf.WaitForSync(ctx)
 	podInf.WaitForSync(ctx)
 
-	t.Cleanup(cancel)
-	return api, ctrl, k, cancel
+	t.Cleanup(func() {
+		cancel()
+		wg.Wait()
+		st.Close()
+	})
+	return api, k, cancel
 }
 
 type testWriter struct{ t *testing.T }
@@ -75,7 +82,7 @@ func makeRS(name string, replicas int32) *apis.ReplicaSet {
 // TestPendingToRunning is the kubelet's core job: a Pod born Pending ends up
 // Running, and only the kubelet wrote that transition.
 func TestPendingToRunning(t *testing.T) {
-	api, _, k, _ := fullStack(t, 0)
+	api, k, _ := fullStack(t, 0)
 
 	pod := &apis.Pod{
 		ObjectMeta: apis.ObjectMeta{Name: "solo", Namespace: "default"},
@@ -103,7 +110,7 @@ func TestPendingToRunning(t *testing.T) {
 // TestStartupDelayKeepsPodPending: with a nonzero delay the Pod must still be
 // Pending before the kubelet finishes "pulling the image".
 func TestStartupDelayKeepsPodPending(t *testing.T) {
-	api, _, _, _ := fullStack(t, 300*time.Millisecond)
+	api, _, _ := fullStack(t, 300*time.Millisecond)
 
 	pod := &apis.Pod{
 		ObjectMeta: apis.ObjectMeta{Name: "slow", Namespace: "default"},
@@ -131,7 +138,7 @@ func TestStartupDelayKeepsPodPending(t *testing.T) {
 // controller status reflects readyReplicas. Expected drives actual through
 // the whole chain, with no component touching another's fields.
 func TestFullClosedLoop(t *testing.T) {
-	api, _, _, _ := fullStack(t, 0)
+	api, _, _ := fullStack(t, 0)
 
 	if _, err := api.Create("replicasets", makeRS("web", 3)); err != nil {
 		t.Fatalf("Create RS: %v", err)
@@ -164,7 +171,7 @@ func TestFullClosedLoop(t *testing.T) {
 // TestFullClosedLoopSelfHeal: kill a running pod; the whole loop must restore
 // it — controller recreates, kubelet runs it, status re-converges.
 func TestFullClosedLoopSelfHeal(t *testing.T) {
-	api, _, _, _ := fullStack(t, 0)
+	api, _, _ := fullStack(t, 0)
 
 	if _, err := api.Create("replicasets", makeRS("web", 2)); err != nil {
 		t.Fatalf("Create RS: %v", err)
@@ -198,7 +205,7 @@ func TestFullClosedLoopSelfHeal(t *testing.T) {
 // TestKubeletIgnoresRunningPods: syncPod on an already-Running pod is a no-op
 // and must not bump Started().
 func TestKubeletIgnoresRunningPods(t *testing.T) {
-	api, _, k, _ := fullStack(t, 0)
+	api, k, _ := fullStack(t, 0)
 
 	pod := &apis.Pod{
 		ObjectMeta: apis.ObjectMeta{Name: "done", Namespace: "default"},
@@ -223,7 +230,7 @@ func TestKubeletIgnoresRunningPods(t *testing.T) {
 // TestSyncPodDeletedFromCache: syncPod on a key whose pod vanished from the
 // cache must return nil, not an error (avoiding a requeue storm on deletes).
 func TestSyncPodDeletedFromCache(t *testing.T) {
-	api, _, k, cancel := fullStack(t, 0)
+	api, k, cancel := fullStack(t, 0)
 	defer cancel()
 	_ = api
 	// Nothing in the cache under this key.

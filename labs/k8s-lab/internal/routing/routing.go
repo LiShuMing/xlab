@@ -26,7 +26,7 @@ package routing
 import (
 	"math"
 	"math/rand"
-	"sort"
+	"slices"
 )
 
 // Policy identifies a cluster request routing strategy.
@@ -91,7 +91,8 @@ type SimResult struct {
 // system prompts (Zipf-like skew across a few prefix tenants) and occasional
 // long-prompt bursts.
 func GenerateWorkload(numRequests int, seed int64) []Request {
-	rng := rand.New(rand.NewSource(seed))
+	// Deterministic PRNG for reproducible trace-replay simulation (non-cryptographic).
+	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // deterministic workload replay simulator; not cryptographic
 	hotPrefixes := []string{"sys-coding", "sys-sql-agent", "sys-rag-docs", "sys-chat"}
 	reqs := make([]Request, numRequests)
 	nowMs := 0.0
@@ -184,10 +185,9 @@ func (c *lruCache) put(key string, blocks int) {
 }
 
 type replica struct {
-	freeAtMs   float64
-	served     int
-	cache      *lruCache
-	prefillEnd []float64 // tracks recent prefill busy spikes overlapping decode
+	freeAtMs float64
+	served   int
+	cache    *lruCache
 }
 
 // Simulate replays `trace` under `policy` and returns deterministic serving metrics.
@@ -219,6 +219,9 @@ func Simulate(trace []Request, cfg ClusterConfig, policy Policy) SimResult {
 			chosen = pickLeastLoaded(replicas, req.ArrivalMs)
 		case PolicyPrefixAware:
 			chosen = pickPrefixAware(replicas, req, cfg.MaxSkewMs)
+		case PolicyPDDisaggregated:
+			// PolicyPDDisaggregated returns early via simulatePD above.
+			chosen = pickLeastLoaded(replicas, req.ArrivalMs)
 		default:
 			chosen = pickLeastLoaded(replicas, req.ArrivalMs)
 		}
@@ -327,7 +330,7 @@ func simulatePD(trace []Request, cfg ClusterConfig) SimResult {
 		itls = append(itls, effITL)
 	}
 
-	all := append(prefillPool, decodePool...)
+	all := slices.Concat(prefillPool, decodePool)
 	return buildResult(PolicyPDDisaggregated, len(trace), hits, ttfts, itls, all)
 }
 
@@ -382,8 +385,8 @@ func buildResult(
 		return sum / float64(max(1, len(xs)))
 	}
 	p99 := func(xs []float64) float64 {
-		cp := append([]float64(nil), xs...)
-		sort.Float64s(cp)
+		cp := slices.Clone(xs)
+		slices.Sort(cp)
 		idx := min(len(cp)-1, int(0.99*float64(len(cp)-1)))
 		return cp[idx]
 	}

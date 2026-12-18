@@ -133,19 +133,19 @@ func (s *Scheduler) worker(ctx context.Context) {
 		if shutdown {
 			return
 		}
-		if _, err := s.ScheduleOnce(ctx, "default"); err != nil && !errors.Is(err, context.Canceled) {
+		_, err := s.ScheduleOnce(ctx, "default")
+		s.queue.Done(key)
+		if err != nil && !errors.Is(err, context.Canceled) {
 			s.logger.Printf("scheduler cycle error: %v", err)
 			if ctx.Err() == nil {
 				s.queue.Add(key)
 			}
 			select {
 			case <-ctx.Done():
-				s.queue.Done(key)
 				return
 			case <-time.After(25 * time.Millisecond):
 			}
 		}
-		s.queue.Done(key)
 	}
 }
 

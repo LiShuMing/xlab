@@ -244,6 +244,13 @@ func TestUpdateStatusMissing(t *testing.T) {
 	}
 }
 
+func TestUpdateStatusUnknownResource(t *testing.T) {
+	a := newTestServer()
+	if _, err := a.UpdateStatus("deployments", newPod("web-1"), 0); err == nil {
+		t.Error("UpdateStatus on unknown resource should fail")
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Read paths and watch passthrough
 // ---------------------------------------------------------------------------

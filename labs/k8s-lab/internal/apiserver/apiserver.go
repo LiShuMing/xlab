@@ -134,6 +134,9 @@ func (a *Server) Update(resource string, obj apis.Object, expectedResourceVersio
 // This is the mechanism that makes "users own Spec, controllers own Status"
 // enforceable rather than merely conventional.
 func (a *Server) UpdateStatus(resource string, obj apis.Object, expectedResourceVersion uint64) (apis.Object, error) {
+	if _, err := lookup(resource); err != nil {
+		return nil, err
+	}
 	key := apis.Key(resource, obj.GetObjectMeta().Namespace, obj.GetObjectMeta().Name)
 	cur, err := a.store.Get(key)
 	if err != nil {

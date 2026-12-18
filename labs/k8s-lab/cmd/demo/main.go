@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"time"
 
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/apis"
@@ -28,11 +29,19 @@ import (
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/store"
 )
 
-func main() {
-	// Root context cancelled on Ctrl-C so everything shuts down cleanly.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
+const demoRSName = "web"
 
+func main() {
+	if err := run(context.Background()); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(parent context.Context) error {
+	// Root context cancelled on Ctrl-C so everything shuts down cleanly.
+	ctx, stop := signal.NotifyContext(parent, os.Interrupt)
+	defer stop()
 	fmt.Println("=== k8s-lab: mini control plane demo ===")
 	fmt.Println("Building apiserver over an etcd-like MVCC store...")
 
@@ -51,20 +60,26 @@ func main() {
 	rsCtrl := controller.NewReplicaSetController(api, rsInf, podInf, nil)
 	klet := kubelet.New(api, podInf, "node-1", kubelet.WithStartupDelay(150*time.Millisecond))
 
-	// Run every long-lived component in its own goroutine.
-	go rsInf.Run(ctx)
-	go podInf.Run(ctx)
-	go rsCtrl.Run(ctx, 1)
-	go klet.Run(ctx)
+	// Run every long-lived component in its own goroutine and wait for all four
+	// to exit gracefully before closing the backing store.
+	runCtx, cancelRun := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() { rsInf.Run(runCtx) })
+	wg.Go(func() { podInf.Run(runCtx) })
+	wg.Go(func() { rsCtrl.Run(runCtx, 1) })
+	wg.Go(func() { klet.Run(runCtx) })
+	defer func() {
+		cancelRun()
+		wg.Wait()
+	}()
 
 	// Do not act until the caches are primed, exactly like a real controller
 	// manager waits for cache sync before starting workers.
-	syncCtx, cancelSync := context.WithTimeout(ctx, 5*time.Second)
+	syncCtx, cancelSync := context.WithTimeout(runCtx, 5*time.Second)
 	synced := rsInf.WaitForSync(syncCtx) && podInf.WaitForSync(syncCtx)
 	cancelSync()
 	if !synced {
-		fmt.Fprintln(os.Stderr, "informer caches failed to sync")
-		os.Exit(1)
+		return fmt.Errorf("informer caches failed to sync")
 	}
 	fmt.Println("Caches synced.")
 	fmt.Println()
@@ -73,23 +88,22 @@ func main() {
 	//    thing the "user" does — everything else is the system converging.
 	fmt.Println(">>> kubectl apply: ReplicaSet web (replicas=3, image=nginx:1.25)")
 	rs := &apis.ReplicaSet{
-		ObjectMeta: apis.ObjectMeta{Name: "web", Namespace: "default"},
+		ObjectMeta: apis.ObjectMeta{Name: demoRSName, Namespace: "default"},
 		Spec: apis.ReplicaSetSpec{
 			Replicas: 3,
-			Selector: apis.LabelSelector{MatchLabels: map[string]string{"app": "web"}},
+			Selector: apis.LabelSelector{MatchLabels: map[string]string{"app": demoRSName}},
 			Template: apis.PodTemplateSpec{
-				ObjectMeta: apis.ObjectMeta{Labels: map[string]string{"app": "web"}},
+				ObjectMeta: apis.ObjectMeta{Labels: map[string]string{"app": demoRSName}},
 				Spec:       apis.PodSpec{Image: "nginx:1.25"},
 			},
 		},
 	}
 	if _, err := api.Create("replicasets", rs); err != nil {
-		fmt.Fprintf(os.Stderr, "apply failed: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("apply failed: %w", err)
 	}
 
-	waitConverged(ctx, api, "web", 3, 3)
-	printState(api, "web", "after initial apply")
+	waitConverged(runCtx, api, 3, 3)
+	printState(api, "after initial apply")
 
 	// 5. Self-healing: delete a Pod and watch the loop restore it. The user
 	//    does nothing — the delete event requeues the owner and reconcile
@@ -98,20 +112,20 @@ func main() {
 	if _, err := api.Delete("pods", "default", "web-0"); err != nil {
 		fmt.Fprintf(os.Stderr, "delete failed: %v\n", err)
 	}
-	waitConverged(ctx, api, "web", 3, 3)
-	printState(api, "web", "after self-heal")
+	waitConverged(runCtx, api, 3, 3)
+	printState(api, "after self-heal")
 
 	// 6. Scale down to 1.
 	fmt.Println("\n>>> kubectl scale --replicas=1")
-	scale(api, "web", 1)
-	waitConverged(ctx, api, "web", 1, 1)
-	printState(api, "web", "after scale down to 1")
+	scale(api, demoRSName, 1)
+	waitConverged(runCtx, api, 1, 1)
+	printState(api, "after scale down to 1")
 
 	// 7. Scale back up to 4.
 	fmt.Println("\n>>> kubectl scale --replicas=4")
-	scale(api, "web", 4)
-	waitConverged(ctx, api, "web", 4, 4)
-	printState(api, "web", "after scale up to 4")
+	scale(api, demoRSName, 4)
+	waitConverged(runCtx, api, 4, 4)
+	printState(api, "after scale up to 4")
 
 	fmt.Println("\n=== demo complete ===")
 	fmt.Println("Every transition above was driven by the same loop:")
@@ -119,6 +133,7 @@ func main() {
 	fmt.Println("  -> reconcile (diff desired vs observed) -> act via apiserver")
 	fmt.Println("  -> kubelet runs pods -> status written back -> loop repeats.")
 	fmt.Println("That is the whole idea of Kubernetes in one sentence.")
+	return nil
 }
 
 // scale updates spec.replicas with a fresh read (optimistic concurrency).
@@ -128,7 +143,11 @@ func scale(api *apiserver.Server, name string, replicas int32) {
 		fmt.Fprintf(os.Stderr, "scale: get failed: %v\n", err)
 		return
 	}
-	updated := cur.DeepCopyObject().(*apis.ReplicaSet)
+	updated, ok := cur.DeepCopyObject().(*apis.ReplicaSet)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "scale: unexpected object type %T\n", cur)
+		return
+	}
 	updated.Spec.Replicas = replicas
 	rv := parseRV(cur.GetObjectMeta().ResourceVersion)
 	if _, err := api.Update("replicasets", updated, rv); err != nil {
@@ -137,7 +156,7 @@ func scale(api *apiserver.Server, name string, replicas int32) {
 }
 
 // waitConverged blocks until the world actually matches the goal: exactly
-// `replicas` Pods owned by the RS, of which `ready` are Running, and the RS
+// `replicas` Pods owned by the demo RS, of which `ready` are Running, and the RS
 // status agrees.
 //
 // Checking real Pod phases — not just the status counters — matters right
@@ -145,7 +164,7 @@ func scale(api *apiserver.Server, name string, replicas int32) {
 // for a few milliseconds, so a naive counter check would return immediately
 // and print a half-converged state. This is the same reason controllers
 // reconcile from observed objects rather than trusting a cached status field.
-func waitConverged(ctx context.Context, api *apiserver.Server, name string, replicas, ready int32) {
+func waitConverged(ctx context.Context, api *apiserver.Server, replicas, ready int32) {
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if ctx.Err() != nil {
@@ -154,8 +173,8 @@ func waitConverged(ctx context.Context, api *apiserver.Server, name string, repl
 		pods, _ := api.List("pods", "default")
 		var owned, running int32
 		for _, p := range pods {
-			pod := p.(*apis.Pod)
-			if pod.Labels[controller.OwnerLabel] != name {
+			pod, ok := p.(*apis.Pod)
+			if !ok || pod.Labels[controller.OwnerLabel] != demoRSName {
 				continue
 			}
 			owned++
@@ -165,9 +184,8 @@ func waitConverged(ctx context.Context, api *apiserver.Server, name string, repl
 		}
 		if owned == replicas && running == ready {
 			// Confirm the controller's status caught up too, then settle.
-			if obj, err := api.Get("replicasets", "default", name); err == nil {
-				st := obj.(*apis.ReplicaSet).Status
-				if st.Replicas == replicas && st.ReadyReplicas == ready {
+			if obj, err := api.Get("replicasets", "default", demoRSName); err == nil {
+				if rs, ok := obj.(*apis.ReplicaSet); ok && rs.Status.Replicas == replicas && rs.Status.ReadyReplicas == ready {
 					time.Sleep(100 * time.Millisecond)
 					return
 				}
@@ -175,24 +193,31 @@ func waitConverged(ctx context.Context, api *apiserver.Server, name string, repl
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	fmt.Fprintf(os.Stderr, "  (warning: %s did not converge to %d/%d in time)\n", name, replicas, ready)
+	fmt.Fprintf(os.Stderr, "  (warning: %s did not converge to %d/%d in time)\n", demoRSName, replicas, ready)
 }
 
-// printState shows desired vs observed for a RS and its Pods.
-func printState(api *apiserver.Server, name, phase string) {
-	obj, err := api.Get("replicasets", "default", name)
+// printState shows desired vs observed for the demo RS and its Pods.
+func printState(api *apiserver.Server, phase string) {
+	obj, err := api.Get("replicasets", "default", demoRSName)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "printState: %v\n", err)
 		return
 	}
-	rs := obj.(*apis.ReplicaSet)
+	rs, ok := obj.(*apis.ReplicaSet)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "printState: unexpected object type %T\n", obj)
+		return
+	}
 	fmt.Printf("--- %s ---\n", phase)
 	fmt.Printf("ReplicaSet/%s  desired=%d  observed=%d  ready=%d  rv=%s\n",
-		name, rs.Spec.Replicas, rs.Status.Replicas, rs.Status.ReadyReplicas, rs.ResourceVersion)
+		demoRSName, rs.Spec.Replicas, rs.Status.Replicas, rs.Status.ReadyReplicas, rs.ResourceVersion)
 
 	pods, _ := api.List("pods", "default")
 	for _, p := range pods {
-		pod := p.(*apis.Pod)
+		pod, ok := p.(*apis.Pod)
+		if !ok {
+			continue
+		}
 		fmt.Printf("  Pod/%-8s phase=%-8s node=%-7s rv=%s\n",
 			pod.Name, pod.Status.Phase, pod.Spec.NodeName, pod.ResourceVersion)
 	}

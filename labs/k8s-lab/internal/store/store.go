@@ -60,9 +60,12 @@ type Store struct {
 	// compaction; we keep a fixed ring to bound memory while still modelling
 	// "resume from resourceVersion" faithfully for recent events.
 	events    []WatchEvent
+	eventHead int
 	maxEvents int
 	watchers  map[uint64]*watcher
 	nextID    uint64
+	closed    bool
+	pumpWG    sync.WaitGroup
 }
 
 // watcher is a single subscription.
@@ -285,18 +288,56 @@ func (s *Store) closeWatcher(w *watcher) {
 		return
 	}
 	w.closed = true
+	w.pending = nil
 	close(w.done)
 }
 
-// appendEvent adds ev to the bounded replay log, evicting the oldest entry
-// when full. Called with s.mu held.
+// appendEvent adds ev to the bounded replay log ring buffer, overwriting the
+// oldest entry when full so evicted WatchEvent.Object pointers are immediately
+// released for GC without copying or shifting the backing slice. Called with
+// s.mu held.
 func (s *Store) appendEvent(ev WatchEvent) {
-	if len(s.events) >= s.maxEvents {
-		// Drop the oldest; a watcher resuming before the retained window must
-		// relist. This is the in-memory analogue of etcd compaction.
-		s.events = s.events[1:]
+	if s.maxEvents <= 0 {
+		return
 	}
-	s.events = append(s.events, ev)
+	if len(s.events) < s.maxEvents {
+		s.events = append(s.events, ev)
+		return
+	}
+	// If maxEvents was shrunk below len(s.events), keep the newest maxEvents-1
+	// entries and clear vacated slots before overwriting.
+	if len(s.events) > s.maxEvents {
+		retained := make([]WatchEvent, 0, s.maxEvents)
+		s.forEachEvent(func(e WatchEvent) { retained = append(retained, e) })
+		drop := len(retained) - (s.maxEvents - 1)
+		retained = append(retained[:0], retained[drop:]...)
+		retained = append(retained, ev)
+		s.events = retained
+		s.eventHead = 0
+		return
+	}
+	s.events[s.eventHead] = WatchEvent{}
+	s.events[s.eventHead] = ev
+	s.eventHead = (s.eventHead + 1) % s.maxEvents
+}
+
+func (s *Store) forEachEvent(fn func(WatchEvent)) {
+	n := len(s.events)
+	if n == 0 {
+		return
+	}
+	if s.eventHead == 0 {
+		for _, ev := range s.events {
+			fn(ev)
+		}
+		return
+	}
+	for _, ev := range s.events[s.eventHead:] {
+		fn(ev)
+	}
+	for _, ev := range s.events[:s.eventHead] {
+		fn(ev)
+	}
 }
 
 // Watch subscribes to changes on keys under prefix, starting AFTER the given
@@ -313,6 +354,12 @@ func (s *Store) appendEvent(ev WatchEvent) {
 // record the list revision, then WATCH from that revision onward.
 func (s *Store) Watch(prefix string, sinceResourceVersion uint64) (<-chan WatchEvent, func()) {
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		ch := make(chan WatchEvent)
+		close(ch)
+		return ch, func() {}
+	}
 	w := &watcher{
 		prefix: prefix,
 		ch:     make(chan WatchEvent, 64),
@@ -321,11 +368,11 @@ func (s *Store) Watch(prefix string, sinceResourceVersion uint64) (<-chan WatchE
 	}
 	// Seed the replay backlog before registering, so no live event can slip
 	// in ahead of the history.
-	for _, ev := range s.events {
+	s.forEachEvent(func(ev WatchEvent) {
 		if ev.ResourceVersion > sinceResourceVersion && strings.HasPrefix(ev.Key, prefix) {
 			w.pending = append(w.pending, ev)
 		}
-	}
+	})
 	id := s.nextID
 	s.nextID++
 	s.watchers[id] = w
@@ -334,9 +381,15 @@ func (s *Store) Watch(prefix string, sinceResourceVersion uint64) (<-chan WatchE
 	case w.notify <- struct{}{}:
 	default:
 	}
+	// Register pump with pumpWG while holding s.mu so Close() cannot call Wait()
+	// concurrently with Add(1).
+	s.pumpWG.Add(1)
 	s.mu.Unlock()
 
-	go s.pump(w)
+	go func() {
+		defer s.pumpWG.Done()
+		s.pump(w)
+	}()
 	return w.ch, func() { s.stopWatcher(id) }
 }
 
@@ -395,14 +448,17 @@ func (s *Store) stopWatcher(id uint64) {
 	s.mu.Unlock()
 }
 
-// Close cancels all watchers. The object data is left intact for final reads.
+// Close cancels all watchers and waits for every pump goroutine to exit.
+// The object data is left intact for final reads.
 func (s *Store) Close() {
 	s.mu.Lock()
+	s.closed = true
 	for id, w := range s.watchers {
 		s.closeWatcher(w)
 		delete(s.watchers, id)
 	}
 	s.mu.Unlock()
+	s.pumpWG.Wait()
 }
 
 // stamp sets the object's resourceVersion from rv and returns it for chaining.

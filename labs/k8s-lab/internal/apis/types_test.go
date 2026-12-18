@@ -156,7 +156,7 @@ func TestTypeMetaAccessors(t *testing.T) {
 	p := &Pod{}
 	tm := p.GetTypeMeta()
 	tm.Kind = "Pod"
-	if p.TypeMeta.Kind != "Pod" {
+	if p.Kind != "Pod" {
 		t.Error("GetTypeMeta should return a live pointer to the embedded TypeMeta")
 	}
 	r := &ReplicaSet{}
