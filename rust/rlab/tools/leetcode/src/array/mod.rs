@@ -19,7 +19,7 @@
 /// ```
 pub fn two_sum(nums: Vec<i32>, target: i32) -> Vec<i32> {
     use std::collections::HashMap;
-    
+
     let mut map = HashMap::new();
     for (i, &num) in nums.iter().enumerate() {
         let complement = target - num;
@@ -38,15 +38,15 @@ pub fn max_sub_array(nums: Vec<i32>) -> i32 {
     if nums.is_empty() {
         return 0;
     }
-    
+
     let mut max_sum = nums[0];
     let mut current_sum = nums[0];
-    
+
     for &num in &nums[1..] {
         current_sum = num.max(current_sum + num);
         max_sum = max_sum.max(current_sum);
     }
-    
+
     max_sum
 }
 
@@ -57,15 +57,15 @@ pub fn max_profit(prices: Vec<i32>) -> i32 {
     if prices.len() < 2 {
         return 0;
     }
-    
+
     let mut min_price = prices[0];
     let mut max_profit = 0;
-    
+
     for &price in &prices[1..] {
         max_profit = max_profit.max(price - min_price);
         min_price = min_price.min(price);
     }
-    
+
     max_profit
 }
 
@@ -75,21 +75,21 @@ pub fn max_profit(prices: Vec<i32>) -> i32 {
 pub fn product_except_self(nums: Vec<i32>) -> Vec<i32> {
     let n = nums.len();
     let mut result = vec![1; n];
-    
+
     // Left products
     let mut left = 1;
     for i in 0..n {
         result[i] = left;
         left *= nums[i];
     }
-    
+
     // Right products
     let mut right = 1;
     for i in (0..n).rev() {
         result[i] *= right;
         right *= nums[i];
     }
-    
+
     result
 }
 
@@ -120,6 +120,9 @@ mod tests {
     #[test]
     fn test_product_except_self() {
         assert_eq!(product_except_self(vec![1, 2, 3, 4]), vec![24, 12, 8, 6]);
-        assert_eq!(product_except_self(vec![-1, 1, 0, -3, 3]), vec![0, 0, 9, 0, 0]);
+        assert_eq!(
+            product_except_self(vec![-1, 1, 0, -3, 3]),
+            vec![0, 0, 9, 0, 0]
+        );
     }
 }

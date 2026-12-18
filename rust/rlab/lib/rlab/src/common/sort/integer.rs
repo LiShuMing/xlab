@@ -37,7 +37,12 @@ pub fn counting_sort(arr: &mut [i32], max_val: i32) {
     let mut count = vec![0; (max_val + 1) as usize];
 
     for &val in arr.iter() {
-        debug_assert!(val >= 0 && val <= max_val, "Value {} out of range [0, {}]", val, max_val);
+        debug_assert!(
+            val >= 0 && val <= max_val,
+            "Value {} out of range [0, {}]",
+            val,
+            max_val
+        );
         count[val as usize] += 1;
     }
 
@@ -82,11 +87,7 @@ pub fn counting_sort(arr: &mut [i32], max_val: i32) {
 /// assert_eq!(people[1].age, 30);
 /// assert_eq!(people[2].age, 30);
 /// ```
-pub fn counting_sort_by_key<T: Clone>(
-    arr: &mut [T],
-    max_key: i32,
-    key_fn: impl Fn(&T) -> i32,
-) {
+pub fn counting_sort_by_key<T: Clone>(arr: &mut [T], max_key: i32, key_fn: impl Fn(&T) -> i32) {
     if arr.len() <= 1 || max_key <= 0 {
         return;
     }
@@ -208,7 +209,7 @@ pub fn radix_sort_msd(arr: &mut [i32]) {
     // Handle negative numbers by shifting to positive range using i64
     let min_val = *arr.iter().min().unwrap_or(&0) as i64;
     let max_val = *arr.iter().max().unwrap_or(&0) as i64;
-    
+
     // Shift to make all values non-negative
     let offset = if min_val < 0 { -min_val } else { 0 };
     let shifted_max = max_val + offset;
@@ -392,7 +393,7 @@ pub fn flash_sort(arr: &mut [i32]) {
     while move_pos < n {
         // Find the class of arr[j]
         let mut k = ((c * (arr[j] - min_val) as f64) as usize).min(m - 1);
-        
+
         // Skip elements already in correct position
         while j >= count[k] {
             j += 1;
@@ -401,7 +402,7 @@ pub fn flash_sort(arr: &mut [i32]) {
             }
             k = ((c * (arr[j] - min_val) as f64) as usize).min(m - 1);
         }
-        
+
         if j >= n {
             break;
         }
@@ -442,9 +443,18 @@ mod tests {
         }
 
         let mut people = [
-            Person { age: 30, name: "Alice" },
-            Person { age: 25, name: "Bob" },
-            Person { age: 30, name: "Charlie" },
+            Person {
+                age: 30,
+                name: "Alice",
+            },
+            Person {
+                age: 25,
+                name: "Bob",
+            },
+            Person {
+                age: 30,
+                name: "Charlie",
+            },
         ];
 
         counting_sort_by_key(&mut people, 30, |p| p.age);

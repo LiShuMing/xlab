@@ -82,7 +82,11 @@ fn both_implementations_agree_with_brute_force() {
         let tree = random_tree(&mut rng, n, 0, 4);
         let expected = brute_force(&tree);
         assert_eq!(tree_diameter(&tree), expected, "two-sweep on {tree:?}");
-        assert_eq!(tree_dp::tree_diameter(&tree), expected, "tree-dp on {tree:?}");
+        assert_eq!(
+            tree_dp::tree_diameter(&tree),
+            expected,
+            "tree-dp on {tree:?}"
+        );
     }
 }
 
@@ -94,7 +98,11 @@ fn tree_dp_agrees_with_brute_force_for_negative_weights() {
         // Negative weights are out of scope for the sweeps but must not move
         // the DP off the brute-force answer.
         let tree = random_tree(&mut rng, n, -3, 3);
-        assert_eq!(tree_dp::tree_diameter(&tree), brute_force(&tree), "{tree:?}");
+        assert_eq!(
+            tree_dp::tree_diameter(&tree),
+            brute_force(&tree),
+            "{tree:?}"
+        );
     }
 }
 
@@ -127,8 +135,15 @@ fn hand_built_shapes_match_both_methods() {
     assert_eq!(tree_dp::tree_diameter(&star), 2);
 
     // Balanced binary tree, three levels.
-    let balanced =
-        Tree::from_children(&[vec![1, 2], vec![3, 4], vec![5, 6], vec![], vec![], vec![], vec![]]);
+    let balanced = Tree::from_children(&[
+        vec![1, 2],
+        vec![3, 4],
+        vec![5, 6],
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+    ]);
     assert_eq!(tree_diameter(&balanced), 4);
     assert_eq!(tree_dp::tree_diameter(&balanced), 4);
 }
@@ -145,10 +160,11 @@ fn the_two_methods_diverge_only_on_negative_weights() {
     assert_eq!(tree_dp::tree_diameter(&tree), 5);
 
     // Flip every weight positive and the sweep catches up.
-    let non_negative = Tree::from_weighted_edges(
-        6,
-        &[(0, 1, 2), (0, 2, 1), (2, 3, 2), (2, 5, 3), (3, 4, 1)],
-    );
+    let non_negative =
+        Tree::from_weighted_edges(6, &[(0, 1, 2), (0, 2, 1), (2, 3, 2), (2, 5, 3), (3, 4, 1)]);
     assert!(non_negative.has_non_negative_weights());
-    assert_eq!(tree_diameter(&non_negative), tree_dp::tree_diameter(&non_negative));
+    assert_eq!(
+        tree_diameter(&non_negative),
+        tree_dp::tree_diameter(&non_negative)
+    );
 }

@@ -22,12 +22,12 @@ impl ListNode {
     pub fn from_vec(vals: Vec<i32>) -> Option<Box<ListNode>> {
         let mut dummy = Box::new(ListNode::new(0));
         let mut curr = &mut dummy;
-        
+
         for val in vals {
             curr.next = Some(Box::new(ListNode::new(val)));
             curr = curr.next.as_mut().unwrap();
         }
-        
+
         dummy.next
     }
 
@@ -35,12 +35,12 @@ impl ListNode {
     pub fn to_vec(head: Option<Box<ListNode>>) -> Vec<i32> {
         let mut result = vec![];
         let mut curr = head;
-        
+
         while let Some(node) = curr {
             result.push(node.val);
             curr = node.next;
         }
-        
+
         result
     }
 }
@@ -51,13 +51,13 @@ impl ListNode {
 pub fn reverse_list(head: Option<Box<ListNode>>) -> Option<Box<ListNode>> {
     let mut prev = None;
     let mut curr = head;
-    
+
     while let Some(mut node) = curr {
         curr = node.next.take();
         node.next = prev;
         prev = Some(node);
     }
-    
+
     prev
 }
 
@@ -90,7 +90,7 @@ pub fn merge_two_lists(
 pub fn has_cycle(head: Option<Box<ListNode>>) -> bool {
     let mut slow = &head;
     let mut fast = &head;
-    
+
     while let (Some(s), Some(f)) = (slow, fast) {
         fast = &f.next;
         if let Some(f) = fast {
@@ -99,12 +99,15 @@ pub fn has_cycle(head: Option<Box<ListNode>>) -> bool {
             return false;
         }
         slow = &s.next;
-        
-        if std::ptr::eq(slow.as_ref().unwrap().as_ref(), fast.as_ref().unwrap().as_ref()) {
+
+        if std::ptr::eq(
+            slow.as_ref().unwrap().as_ref(),
+            fast.as_ref().unwrap().as_ref(),
+        ) {
             return true;
         }
     }
-    
+
     false
 }
 

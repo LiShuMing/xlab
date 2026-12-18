@@ -8,12 +8,12 @@
 pub fn reverse(x: i32) -> i32 {
     let mut x = x as i64;
     let mut result: i64 = 0;
-    
+
     while x != 0 {
         result = result * 10 + x % 10;
         x /= 10;
     }
-    
+
     if result < i32::MIN as i64 || result > i32::MAX as i64 {
         0
     } else {
@@ -28,15 +28,15 @@ pub fn is_palindrome(x: i32) -> bool {
     if x < 0 {
         return false;
     }
-    
+
     let mut original = x;
     let mut reversed: i64 = 0;
-    
+
     while original > 0 {
         reversed = reversed * 10 + (original % 10) as i64;
         original /= 10;
     }
-    
+
     x as i64 == reversed
 }
 
@@ -55,14 +55,14 @@ pub fn majority_element(nums: Vec<i32>) -> i32 {
     // Boyer-Moore Voting Algorithm
     let mut candidate = nums[0];
     let mut count = 0;
-    
+
     for &num in &nums {
         if count == 0 {
             candidate = num;
         }
         count += if num == candidate { 1 } else { -1 };
     }
-    
+
     candidate
 }
 
@@ -74,7 +74,7 @@ pub fn find_duplicate(nums: Vec<i32>) -> i32 {
     // Floyd's Tortoise and Hare
     let mut slow = nums[0];
     let mut fast = nums[0];
-    
+
     // Find intersection point
     loop {
         slow = nums[slow as usize];
@@ -83,14 +83,14 @@ pub fn find_duplicate(nums: Vec<i32>) -> i32 {
             break;
         }
     }
-    
+
     // Find entrance to the cycle
     slow = nums[0];
     while slow != fast {
         slow = nums[slow as usize];
         fast = nums[fast as usize];
     }
-    
+
     slow
 }
 
@@ -101,25 +101,25 @@ pub fn num_islands(grid: Vec<Vec<char>>) -> i32 {
     if grid.is_empty() || grid[0].is_empty() {
         return 0;
     }
-    
+
     let (m, n) = (grid.len(), grid[0].len());
     let mut grid = grid;
     let mut count = 0;
-    
+
     fn dfs(grid: &mut Vec<Vec<char>>, i: usize, j: usize) {
         if i >= grid.len() || j >= grid[0].len() || grid[i][j] == '0' {
             return;
         }
-        
+
         grid[i][j] = '0'; // Mark as visited
-        
+
         // Check all 4 directions
         dfs(grid, i.saturating_sub(1), j);
         dfs(grid, i + 1, j);
         dfs(grid, i, j.saturating_sub(1));
         dfs(grid, i, j + 1);
     }
-    
+
     for i in 0..m {
         for j in 0..n {
             if grid[i][j] == '1' {
@@ -128,7 +128,7 @@ pub fn num_islands(grid: Vec<Vec<char>>) -> i32 {
             }
         }
     }
-    
+
     count
 }
 
@@ -140,13 +140,13 @@ pub fn trap(height: Vec<i32>) -> i32 {
     if height.len() < 3 {
         return 0;
     }
-    
+
     let mut left = 0;
     let mut right = height.len() - 1;
     let mut left_max = 0;
     let mut right_max = 0;
     let mut water = 0;
-    
+
     while left < right {
         if height[left] < height[right] {
             if height[left] >= left_max {
@@ -164,7 +164,7 @@ pub fn trap(height: Vec<i32>) -> i32 {
             right -= 1;
         }
     }
-    
+
     water
 }
 
@@ -174,7 +174,7 @@ pub fn trap(height: Vec<i32>) -> i32 {
 /// determine if the input string is valid.
 pub fn is_valid(s: String) -> bool {
     let mut stack = vec![];
-    
+
     for c in s.chars() {
         match c {
             '(' | '{' | '[' => stack.push(c),
@@ -184,7 +184,7 @@ pub fn is_valid(s: String) -> bool {
             _ => {}
         }
     }
-    
+
     stack.is_empty()
 }
 

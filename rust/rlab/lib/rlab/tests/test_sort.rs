@@ -74,7 +74,7 @@ fn test_is_sorted_various() {
     assert!(is_sorted(&[1]));
     assert!(is_sorted(&[1, 2, 3, 4, 5]));
     assert!(is_sorted(&[1, 1, 1, 1]));
-    
+
     assert!(!is_sorted(&[5, 4, 3, 2, 1]));
     assert!(!is_sorted(&[1, 3, 2, 4, 5]));
 }
@@ -83,7 +83,7 @@ fn test_is_sorted_various() {
 fn test_large_sort() {
     let mut arr: Vec<i32> = (0..1000).rev().collect();
     quick_sort(&mut arr);
-    
+
     assert!(is_sorted(&arr));
     assert_eq!(arr[0], 0);
     assert_eq!(arr[999], 999);

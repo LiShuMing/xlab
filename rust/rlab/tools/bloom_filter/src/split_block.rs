@@ -32,12 +32,13 @@ impl SplitBlockBloomFilter {
     pub fn new(capacity: usize, fp_rate: f64) -> Self {
         // For SBBF with 8 hashes per block, optimal block size calculation
         // Similar to classic BF but with block-level organization
-        let bits_needed = ((-(capacity as f64) * fp_rate.ln()) / (2.0_f64.ln().powi(2))).ceil() as usize;
+        let bits_needed =
+            ((-(capacity as f64) * fp_rate.ln()) / (2.0_f64.ln().powi(2))).ceil() as usize;
         let num_blocks = bits_needed.div_ceil(BLOCK_BITS);
-        
+
         // Use 8 hashes per block for 256-bit blocks
         let num_hashes_per_block = 8;
-        
+
         Self {
             blocks: vec![[0u64; BLOCK_U64S]; num_blocks],
             num_blocks,
@@ -60,7 +61,7 @@ impl SplitBlockBloomFilter {
     pub fn insert<T: Hash>(&mut self, item: &T) {
         let (block_idx, hashes) = self.hash_item(item);
         let block = &mut self.blocks[block_idx];
-        
+
         // Set bits within the block using the 8 hash values
         for &hash in hashes.iter().take(self.num_hashes_per_block) {
             let bit_idx = (hash as usize) % BLOCK_BITS;
@@ -68,7 +69,7 @@ impl SplitBlockBloomFilter {
             let bit_offset = bit_idx % 64;
             block[word_idx] |= 1u64 << bit_offset;
         }
-        
+
         self.num_items += 1;
     }
 
@@ -76,7 +77,7 @@ impl SplitBlockBloomFilter {
     pub fn contains<T: Hash>(&self, item: &T) -> bool {
         let (block_idx, hashes) = self.hash_item(item);
         let block = &self.blocks[block_idx];
-        
+
         // Check all 8 bits in the block
         for &hash in hashes.iter().take(self.num_hashes_per_block) {
             let bit_idx = (hash as usize) % BLOCK_BITS;
@@ -87,7 +88,7 @@ impl SplitBlockBloomFilter {
                 return false;
             }
         }
-        
+
         true
     }
 
@@ -128,10 +129,10 @@ impl SplitBlockBloomFilter {
         let mut hasher = AHasher::default();
         item.hash(&mut hasher);
         let hash = hasher.finish();
-        
+
         // Use first 32 bits for block selection
         let block_idx = (hash as u32 as usize) % self.num_blocks;
-        
+
         // Generate 8 hash values from the 64-bit hash
         // Using splitmix64-like mixing for additional hashes
         let mut hashes = [0u32; 8];
@@ -143,7 +144,7 @@ impl SplitBlockBloomFilter {
             h ^= h >> 31;
             *slot = h as u32;
         }
-        
+
         (block_idx, hashes)
     }
 
@@ -202,10 +203,10 @@ mod tests {
     #[test]
     fn test_basic_operations() {
         let mut bf = SplitBlockBloomFilter::new(1000, 0.01);
-        
+
         bf.insert(&"hello");
         bf.insert(&"world");
-        
+
         assert!(bf.contains(&"hello"));
         assert!(bf.contains(&"world"));
         assert!(!bf.contains(&"unknown"));
@@ -214,11 +215,11 @@ mod tests {
     #[test]
     fn test_no_false_negatives() {
         let mut bf = SplitBlockBloomFilter::new(1000, 0.01);
-        
+
         for i in 0..100 {
             bf.insert(&i);
         }
-        
+
         for i in 0..100 {
             assert!(bf.contains(&i));
         }
@@ -227,11 +228,11 @@ mod tests {
     #[test]
     fn test_block_structure() {
         let bf = SplitBlockBloomFilter::new(10000, 0.01);
-        
+
         // Should use 256-bit blocks (4 u64s each)
         assert_eq!(BLOCK_BITS, 256);
         assert_eq!(BLOCK_U64S, 4);
-        
+
         // Memory should be a multiple of 32 bytes per block
         assert!(bf.memory_usage().is_multiple_of(32));
     }

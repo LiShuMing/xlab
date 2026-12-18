@@ -20,16 +20,16 @@ pub fn climb_stairs(n: i32) -> i32 {
     if n <= 2 {
         return n;
     }
-    
+
     let mut prev2 = 1; // dp[i-2]
     let mut prev1 = 2; // dp[i-1]
-    
+
     for _ in 3..=n {
         let current = prev1 + prev2;
         prev2 = prev1;
         prev1 = current;
     }
-    
+
     prev1
 }
 
@@ -44,16 +44,16 @@ pub fn rob(nums: Vec<i32>) -> i32 {
     if nums.len() == 1 {
         return nums[0];
     }
-    
+
     let mut prev2 = 0; // dp[i-2]
     let mut prev1 = 0; // dp[i-1]
-    
+
     for &num in &nums {
         let current = prev1.max(prev2 + num);
         prev2 = prev1;
         prev1 = current;
     }
-    
+
     prev1
 }
 
@@ -64,11 +64,11 @@ pub fn longest_common_subsequence(text1: String, text2: String) -> i32 {
     let s1: Vec<char> = text1.chars().collect();
     let s2: Vec<char> = text2.chars().collect();
     let (m, n) = (s1.len(), s2.len());
-    
+
     // Space-optimized: only need previous row
     let mut prev = vec![0; n + 1];
     let mut curr = vec![0; n + 1];
-    
+
     for i in 1..=m {
         for j in 1..=n {
             if s1[i - 1] == s2[j - 1] {
@@ -79,7 +79,7 @@ pub fn longest_common_subsequence(text1: String, text2: String) -> i32 {
         }
         std::mem::swap(&mut prev, &mut curr);
     }
-    
+
     prev[n]
 }
 
@@ -90,10 +90,10 @@ pub fn length_of_lis(nums: Vec<i32>) -> i32 {
     if nums.is_empty() {
         return 0;
     }
-    
+
     // dp[i] = smallest tail of all increasing subsequences of length i+1
     let mut tails = vec![nums[0]];
-    
+
     for &num in &nums[1..] {
         if num > *tails.last().unwrap() {
             tails.push(num);
@@ -103,7 +103,7 @@ pub fn length_of_lis(nums: Vec<i32>) -> i32 {
             tails[idx] = num;
         }
     }
-    
+
     tails.len() as i32
 }
 
@@ -114,7 +114,7 @@ pub fn coin_change(coins: Vec<i32>, amount: i32) -> i32 {
     let amount = amount as usize;
     let mut dp = vec![amount as i32 + 1; amount + 1];
     dp[0] = 0;
-    
+
     for i in 1..=amount {
         for &coin in &coins {
             if coin as usize <= i {
@@ -122,7 +122,7 @@ pub fn coin_change(coins: Vec<i32>, amount: i32) -> i32 {
             }
         }
     }
-    
+
     if dp[amount] > amount as i32 {
         -1
     } else {
@@ -137,13 +137,13 @@ pub fn coin_change(coins: Vec<i32>, amount: i32) -> i32 {
 pub fn unique_paths(m: i32, n: i32) -> i32 {
     let (m, n) = (m as usize, n as usize);
     let mut dp = vec![1; n]; // First row is all 1s
-    
+
     for _ in 1..m {
         for j in 1..n {
             dp[j] += dp[j - 1];
         }
     }
-    
+
     dp[n - 1]
 }
 
@@ -167,9 +167,18 @@ mod tests {
 
     #[test]
     fn test_longest_common_subsequence() {
-        assert_eq!(longest_common_subsequence("abcde".to_string(), "ace".to_string()), 3);
-        assert_eq!(longest_common_subsequence("abc".to_string(), "abc".to_string()), 3);
-        assert_eq!(longest_common_subsequence("abc".to_string(), "def".to_string()), 0);
+        assert_eq!(
+            longest_common_subsequence("abcde".to_string(), "ace".to_string()),
+            3
+        );
+        assert_eq!(
+            longest_common_subsequence("abc".to_string(), "abc".to_string()),
+            3
+        );
+        assert_eq!(
+            longest_common_subsequence("abc".to_string(), "def".to_string()),
+            0
+        );
     }
 
     #[test]

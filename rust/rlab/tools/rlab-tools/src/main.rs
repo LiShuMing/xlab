@@ -77,14 +77,22 @@ fn main() {
 fn print_help(program_name: &str) {
     println!("rlab-tools - CLI tools for rlab\n");
     println!("Usage:");
-    println!("  {} --sort-bench [options]   Run sorting algorithm benchmarks", program_name);
-    println!("  {} <elf-file> <addr>        Resolve address to source location", program_name);
+    println!(
+        "  {} --sort-bench [options]   Run sorting algorithm benchmarks",
+        program_name
+    );
+    println!(
+        "  {} <elf-file> <addr>        Resolve address to source location",
+        program_name
+    );
     println!("  {} --help, -h               Show this help", program_name);
     println!("  {} --version, -v            Show version", program_name);
     println!();
     println!("Sort Benchmark Options:");
     println!("  --algorithms <list>         Comma-separated list (default: all)");
-    println!("                              Available: bubble,selection,insertion,shell,gnome,comb,");
+    println!(
+        "                              Available: bubble,selection,insertion,shell,gnome,comb,"
+    );
     println!("                                         quick,merge,heap,tim,intro,");
     println!("                                         counting,radix-lsd,radix-msd,bucket,flash");
     println!("  --sizes <list>              Comma-separated sizes (default: 100,1000,10000)");
@@ -93,7 +101,10 @@ fn print_help(program_name: &str) {
     println!();
     println!("Examples:");
     println!("  {} --sort-bench", program_name);
-    println!("  {} --sort-bench --sizes 1000,5000 --algorithms quick,merge,heap", program_name);
+    println!(
+        "  {} --sort-bench --sizes 1000,5000 --algorithms quick,merge,heap",
+        program_name
+    );
     println!("  {} /usr/bin/ls 0x401000", program_name);
 }
 
@@ -259,8 +270,8 @@ fn run_addr2line(elf_path: &str, addr_str: &str) -> Result<()> {
     }
 
     // Create resolver
-    let resolver =
-        addr2line::Addr2Line::new(elf_path).with_context(|| format!("Failed to open '{}'", elf_path))?;
+    let resolver = addr2line::Addr2Line::new(elf_path)
+        .with_context(|| format!("Failed to open '{}'", elf_path))?;
 
     // Try to resolve address
     match resolver.resolve(addr)? {

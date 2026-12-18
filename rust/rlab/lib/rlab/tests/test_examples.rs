@@ -3,7 +3,7 @@
 //! These tests demonstrate how to use the library functions
 //! and verify they work correctly.
 
-use rlab::sort::{is_sorted, quick_sort, merge_sort, heap_sort};
+use rlab::sort::{heap_sort, is_sorted, merge_sort, quick_sort};
 use rlab::{add, factorial, gcd};
 
 #[test]
@@ -34,12 +34,12 @@ fn test_sorting_algorithms() {
     let mut arr = [3, 1, 4, 1, 5];
     quick_sort(&mut arr);
     assert!(is_sorted(&arr));
-    
+
     // Test merge sort
     let mut arr = vec![5, 4, 3, 2, 1];
     merge_sort(&mut arr);
     assert!(is_sorted(&arr));
-    
+
     // Test heap sort
     let mut arr = [9, 8, 7, 6, 5];
     heap_sort(&mut arr);
