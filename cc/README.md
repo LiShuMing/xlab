@@ -8,11 +8,11 @@ A collection of C++ projects, experiments, and reference implementations coverin
 
 - **[algo/](algo/README.md)** - Algorithm implementations including LeetCode solutions, LCR problems, and common algorithm patterns
 - **[cclab/](cclab/README.md)** - C++ laboratory with data structures, benchmarks, and utilities
-- **[cpython/](cpython/README.md)** - Python C extensions and embedding examples
-- **[interpreter/](interpreter/README.md)** - Custom interpreter implementation with lexer, parser, and AST
-- **[io_uring/](io_uring/README.md)** - C++20 wrapper for Linux io_uring with coroutines support
 - **[srlab/](srlab/README.md)** - CMake-based C++ project scaffold with third-party dependencies
-- **[write-a-C-interpreter/](write-a-C-interpreter/README.md)** - C interpreter that interprets itself (tutorial project)
+
+Topic-level experiments previously under `cc/` now live under `labs/`:
+- **[labs/interpreter/](../labs/interpreter/README.md)** - Custom interpreter and self-hosting C interpreter experiments
+- **[labs/async-io/](../labs/async-io/README.md)** - Linux `io_uring` wrapper and dual-backend async I/O server
 
 ### Third-Party Dependencies
 
@@ -39,13 +39,13 @@ The `thirdparty/` directory contains various third-party libraries and dependenc
 ```
 cc/
 ├── algo/              # Algorithm implementations
+├── ccbench/           # Microbenchmarks
 ├── cclab/             # C++ lab experiments
-├── cpython/           # Python C extensions
-├── interpreter/       # Custom interpreter
-├── io_uring/          # io_uring wrapper
+├── extentions/        # GDB / editor extensions
+├── projects/          # Historical personal C++ projects
 ├── srlab/             # CMake scaffold project
-├── write-a-C-interpreter/  # C interpreter tutorial
-└── thirdparty/        # Third-party dependencies
+├── thirdparty/        # Third-party dependencies
+└── tools/             # C++ helper scripts
 ```
 
 ## Getting Started

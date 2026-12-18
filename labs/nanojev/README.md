@@ -1,6 +1,6 @@
 # nanojev — NanoJev 并行 System-1 决策模型构建与运行实验台
 
-前置条件：macOS（Apple Silicon MPS / CPU）或 Linux（NVIDIA CUDA / CPU）、`uv`、Python 3.11+（推荐 3.12）、至少 4 GB 可用内存与 4 GB 磁盘空间，以及本地 NanoJev 适配源码 checkout（默认 `NANOJEV_DIR=$HOME/xwork/NanoJev`，Fork 自 `TianyuCodings/NanoJev`）。
+前置条件：macOS（Apple Silicon MPS / CPU）或 Linux（NVIDIA CUDA / CPU）、`uv`、Python 3.11+（推荐 3.12）、至少 4 GB 可用内存与 4 GB 磁盘空间，以及本地 NanoJev 适配源码 checkout（默认 `NANOJEV_DIR=$HOME/work/NanoJev`，Fork 自 `TianyuCodings/NanoJev`）。
 
 本目录自包含，不依赖仓库其他语言目录；Python 虚拟环境（`.venv/`）与运行日志（`.local/`）均被 `.gitignore` 忽略。
 
