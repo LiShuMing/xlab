@@ -62,13 +62,13 @@ are expensive in Debug, so Release is useful for a full workspace verification.
 | `cpp` | The two C++ projects below, built together with shared dependencies. |
 | `cclab` | Consistent hash library; enum, floating-point, copy-on-write column, and defer tests. |
 | `thread-pool` | Global/work-stealing pool, deque tests, and optional latency/throughput benchmarks. |
-| `rlab` | All six Rust workspace packages, including tests and doctests. |
+| `rlab` | All eight Rust workspace packages, including tests and doctests. |
 | `toydb` | Editable Python package installation and existing pytest suite. |
 | `all` | `cpp`, `rlab`, and `toydb`; failures are collected and reported. |
 
-TinyKV and the query engine moved to [Vela](https://github.com/LiShuMing/vela).
-Use Vela’s own build instructions and CI matrix; this page does not establish
-native Windows support for that repository.
+TinyKV is now maintained as a topic lab in [labs/tinykv/](labs/tinykv/) (not part of the root CMake
+Windows bundle). The query engine moved to [Vela](https://github.com/LiShuMing/vela); use Vela’s own
+build instructions and CI matrix rather than this page.
 
 The full Linux `cclab` build is still available through its existing `build.sh`.
 Native Windows defaults to `CCLAB_PORTABLE_ONLY=ON`. The root CMake build also
@@ -82,7 +82,7 @@ The CMake projects prefer existing `cc/thirdparty` sources or installed packages
 The PowerShell entry point enables this by default, with these pinned revisions:
 
 - GoogleTest v1.15.2: `b514bdc898e2951020cbdca1304b75f5950d1f59`.
-- Google Benchmark v1.9.1: `96afad55c79e02f5dfca1374e772c2be72ba631b`.
+- Google Benchmark v1.9.1: `c58e6d0710581e3a08d65c349664128a8d9a2461`.
 
 `-NoFetch` disables first-time C++ dependency downloads. Existing fetched source
 directories are reused without remote updates. For a fresh offline build,
@@ -96,7 +96,7 @@ by default. Compiler options are target-scoped, and threading uses
 
 ## Working from WSL Shares
 
-The current checkout is accessible through `\\wsl$\Ubuntu\home\lism\work\xlab`.
+The current checkout is accessible through `\\wsl$\Ubuntu\home\<user>\work\xlab`.
 Windows compilation still uses Windows compilers and produces Windows `.exe`
 files. The script translates the source path to the equivalent
 `\\wsl.localhost\Ubuntu\...` share to avoid a literal `$` in generated Ninja rules.
@@ -127,7 +127,7 @@ for worker termination. Victim lists are allocated once per worker.
 The chained-submission benchmarks wait for completion outside the worker pool
 to avoid exhausting workers with parents blocked on their children.
 
-Historical pre-extraction repair (now maintained in Vela): TinyKV initializes its Arena before constructing the SkipList. Its allocations
+TinyKV (`labs/tinykv/`) initializes its Arena before constructing the SkipList. Its allocations
 preserve natural alignment, reuse aligned free space, validate alignment and
 size overflow, and transfer ownership during move assignment without explicitly
 destroying a live object. Regression tests cover these paths in Release too.
@@ -141,7 +141,7 @@ service-dependent applications need separate toolchains or dependencies and
 are not part of this verified Windows group. Their existing build commands
 have not been replaced.
 
-Portable C++ builds, Rust workspace tests, RDB tests, and ToyDB tests are covered
+Portable C++ builds, Rust workspace tests, and ToyDB tests are covered
 by `.github/workflows/native-build.yml`. The workflow must run on GitHub to
 establish CI results; local validation does not imply a completed remote run.
 
@@ -156,7 +156,7 @@ MSVC 19.50, CMake 4.2.3, Rust 1.96, and Python 3.12:
 | Windows C++ Release, including benchmark builds | 50 CTest entries passed. |
 | Linux C++ Release under WSL, GCC 13.3 | 50 CTest entries passed. |
 | Rust rlab workspace Release | 199 tests passed, including doctests. |
-| RDB | 4 tests passed; native executable completed both sample SQL queries. |
+| RDB (historical, later retired) | 4 tests passed; native executable completed both sample SQL queries. |
 | ToyDB | Package installed; 28 tests passed and 2 existing tests skipped. |
 | Standalone cclab with Windows PowerShell 5.1 | 21 CTest entries passed. |
 | Thread-pool chained-submission benchmarks | All four short runs completed without deadlock. |

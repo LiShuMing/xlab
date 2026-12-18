@@ -9,8 +9,7 @@
 | `optimizer-research/` | 优化器源码扫描和结构化证据分析，两个独立 Python 包 | [optimizer-research/README.md](optimizer-research/README.md) |
 | `tinykv/` | C++20 内存 MemTable、Arena 和 SkipList | [tinykv/README.md](tinykv/README.md) |
 | `linux/` | 内核机制的用户态镜像：延迟缺页 → 页表遍历 → TLB（Translation Lookaside Buffer）→ RCU（Read-Copy-Update）宽限期，以及 Rust kernel-lens 配置总览、实时观测与可选基准 | [linux/README.md](linux/README.md) |
-| `ebpf/` | Linux eBPF 实机实验台：bpftrace Page Cache 与 Futex 两段延迟拆解、Linux 7.0 `sched_ext` 调度器、libbpf CO-RE + RingBuffer 与 Verifier 拒绝画廊、TCP `netem` 观测与 XDP 拦截 | [ebpf/README.md](ebpf/README.md) |
-| `ebpf/` | Linux 7.0 eBPF 实验台：`bpftrace` Page Cache/Futex 观测、`sched_ext` 调度器、`libbpf + CO-RE + RingBuffer` 与 Verifier 拒绝案例集、TCP `netem` 与 XDP 数据面拦截 | [ebpf/README.md](ebpf/README.md) |
+| `ebpf/` | Linux 7.0 eBPF 实机实验台：`bpftrace` Page Cache 与 Futex 两段延迟拆解、`sched_ext` 双 DSQ 调度器、`libbpf CO-RE + RingBuffer` 与 Verifier 拒绝画廊、TCP `netem` 观测与 XDP 拦截 | [ebpf/README.md](ebpf/README.md) |
 | `mac-lens/` | macOS 推理性能观察：Apple GPU、CPU、内存压力与 swap、磁盘/网络、进程及可选 vLLM 指标 | [mac-lens/README.md](mac-lens/README.md) |
 | `llm-observability/` | LLM 请求链路、Prometheus 指标、OTel traces 与系统背景的可复现实验平台 | [llm-observability/README.md](llm-observability/README.md) |
 | `datus-lab/` | Datus-Agent 四阶段本地验证实验台：OTLP 全链路观测、EXPLAIN 成本熔断 / 结果压缩 / OS 沙箱 / 作用域隔离实测与 Cygnus 治理元数据脱敏演练 | [datus-lab/README.md](datus-lab/README.md) |
@@ -18,7 +17,7 @@
 | `llm/` | 大语言模型（Large Language Model）：环境、训练、评测三阶段，外加 PyTorch 与 NumPy/pandas 基础 | [llm/README.md](llm/README.md) |
 | `sklearn/` | LLM 时代视角下的 scikit-learn 学习计划与 8 组确定性机制实验：零泄漏 Pipeline、切分语义、正则化对拍、HistGB、概率校准与代价阈值、Nested CV / 置换重要性、无监督异常与 LLM 路由 | [sklearn/README.md](sklearn/README.md) |
 | `gpu-kernel/` | 单卡 GPU Roofline 标定、CUDA C++ / Triton 融合算子（Fused RMSNorm / Online Softmax）与 CUDA Graph / 单卡共享实验 | [gpu-kernel/README.md](gpu-kernel/README.md) |
-| `llm-system/` | 一体化 LLM 推理引擎与 RLVR 后训练实验台：`engine/`（mini-vLLM、Paged KV、投机解码、Metal MSL / Triton PagedAttention、Sparse MoE）、`training/`（真实 Qwen3 + LoRA + SFT/GRPO + 程序判题）与 `bridge/`（用引擎直接驱动真实 Qwen3 GRPO 组采样） | [llm-system/README.md](llm-system/README.md) |
+| `llm-system/` | 一体化 LLM 推理引擎、机制对拍与 RLVR 后训练实验台：`engine/`（mini-vLLM、Paged KV、投机解码、Metal MSL / Triton PagedAttention、Sparse MoE）、`training/`（真实 Qwen3 + LoRA + SFT/GRPO + 程序判题）、`bridge/`（用引擎直接驱动真实 Qwen3 GRPO 组采样）与 `mechanisms/`（FlashAttention-2 / RingAttention / Selective SSM 极小对拍实验） | [llm-system/README.md](llm-system/README.md) |
 | `llama-cpp/` | `llama.cpp` 源码架构剖析、RTX 5070 Ti (`sm_120`) + AVX-512 编译基准、异构调度与 `nsys`/`ncu` 分层性能实验台 | [llama-cpp/README.md](llama-cpp/README.md) |
 | `nanojev/` | NanoJev（0.6B 并行 System-1 决策模型）的跨平台构建、权重下载、三原语冒烟与本地服务调度环境（支持 Apple Silicon MPS/CPU 与 CUDA） | [nanojev/README.md](nanojev/README.md) |
 | `vla-lab/` | LeRobot × OpenVLA 开发、仿真与迭代实验台：主干浅克隆/环境同步、PushT/ALOHA/MetaWorld 仿真冒烟、推理延迟×Action Chunking 消融、OpenVLA 256-bin 离散化误差对拍与 MuJoCo 500Hz 六维力黑匣子（Parquet+MP4）原型 | [vla-lab/README.md](vla-lab/README.md) |

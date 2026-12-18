@@ -1,6 +1,6 @@
 # xlab 项目路由索引
 
-更新日期：2026-11-29。相对路径属于 xlab；外部链接指向已迁移项目的当前仓库。
+更新日期：2026-12-18。相对路径属于 xlab；外部链接指向已迁移项目的当前仓库。
 
 本表按当前目录、实际源码和构建清单整理，包含语言实验室、独立项目、
 工作区成员、跨语言应用及第三方子模块。目录存在不代表已验证构建成功；
@@ -44,17 +44,17 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | 线程池、work stealing、任务调度 | [labs/runtime/pool/](labs/runtime/pool/)、[rust/rlab/tools/thread-pool/](rust/rlab/tools/thread-pool/) |
 | MPMC、MPSC、队列内存回收 | [rust/rlab/tools/lockfree-queue/](rust/rlab/tools/lockfree-queue/) |
 | Bloom、Split Block、XOR Filter | [rust/rlab/tools/bloom_filter/](rust/rlab/tools/bloom_filter/) |
+| 外存 Spill I/O、Hybrid Grace Hash Join | [rust/rlab/lib/spill-io/](rust/rlab/lib/spill-io/)、[rust/rlab/tools/grace-hash-join/](rust/rlab/tools/grace-hash-join/) |
 | 数据库、SQL、存储引擎 | 原 `rust/rdb/` 已移除；相关实验见 [vela](https://github.com/LiShuMing/vela) |
 | Volcano、Cascades、优化器算法对照 | [labs/query-optimizer/](labs/query-optimizer/) |
 | 多数据库优化器源码分析 | [labs/optimizer-research/optimizer-evidence](labs/optimizer-research/optimizer-evidence)、[labs/optimizer-research/optimizer-scanner](labs/optimizer-research/optimizer-scanner) |
 | LLVM、JIT、表达式编译 | [labs/interpreter/jit/](labs/interpreter/jit/) |
 | OCaml、函数式编程、AST、解释器、常量折叠 | [ocaml/](ocaml/)、[学习教程](ocaml/TUTORIAL.md) |
 | Lean 4、归纳证明、优化正确性、定理证明 | [lean4/](lean4/)、[学习教程](lean4/TUTORIAL.md) |
-| 增量计算、IVM、DBSP、差分数据流 | [labs/ivm/](labs/ivm/)（含 [Stream 代数](labs/ivm/dbsp/) 与 [SQL/Iceberg 验证器](labs/ivm/sql-verifier/README.md)），第三方见 `rust/thirdparty/` |
+| 增量计算、IVM、DBSP、差分数据流 | [labs/ivm/](labs/ivm/)（含 [Stream 代数](labs/ivm/dbsp/) 与 [SQL/Iceberg 验证器](labs/ivm/sql-verifier/README.md)） |
 | Linux io_uring、异步 I/O、Reactor | [labs/async-io/uring/](labs/async-io/uring/)、[labs/runtime/reactor/](labs/runtime/reactor/)、[labs/async-io/server/](labs/async-io/server/) |
 | 缺页、页表遍历、TLB、RCU 宽限期与 stall | [labs/linux/](labs/linux/)、[rcu 笔记](labs/linux/rcu/README.md) |
 | eBPF、bpftrace、sched_ext 调度器、libbpf CO-RE、RingBuffer、BPF Verifier、XDP | [labs/ebpf/](labs/ebpf/)、[深度原理与讲稿](labs/ebpf/DEEP_DIVE.md)、[实测结果](labs/ebpf/RESULTS.md) |
-| eBPF、bpftrace、sched_ext、libbpf CO-RE、RingBuffer、Verifier、XDP | [labs/ebpf/](labs/ebpf/)、[实测结果](labs/ebpf/RESULTS.md) |
 | SIMD、AVX2、汇编、系统调用、栈与 libc 链接 | [labs/lowlevel/](labs/lowlevel/) |
 | LLVM IR、opt pass、优化器、SSA | [labs/lowlevel/llvm/](labs/lowlevel/llvm/)（含手写 IR、自写 new PM 插件与逐 pass diff） |
 | Python C API、Cython、嵌入式 Python | [cc/projects/cpython/](cc/projects/cpython/) |
@@ -77,8 +77,10 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | scikit-learn、表格预测、Pipeline、防数据泄漏、HistGB、概率校准、LLM 路由器 | [labs/sklearn/](labs/sklearn/)、[学习计划](labs/sklearn/STUDY_PLAN.md) |
 | GPU、CUDA/ROCm、本地模型 | [labs/llm/env/](labs/llm/env/) |
 | GPU Roofline、CUDA/Triton 融合算子、CUDA Graph、单卡共享干扰 | [labs/gpu-kernel/](labs/gpu-kernel/) |
-| 迷你推理引擎、Paged KV、Continuous Batching、Prefix Cache、投机解码、Metal/Triton PagedAttention、GRPO Rollout 桥接 | [labs/llm-system/](labs/llm-system/)（[engine](labs/llm-system/engine/) / [bridge](labs/llm-system/bridge/)） |
+| 迷你推理引擎、Paged KV、Continuous Batching、Prefix Cache、投机解码、FlashAttention/RingAttention/SSM、GRPO Rollout 桥接 | [labs/llm-system/](labs/llm-system/)（[engine](labs/llm-system/engine/) / [mechanisms](labs/llm-system/mechanisms/) / [bridge](labs/llm-system/bridge/)） |
+| llama.cpp 源码架构剖析、RTX 5070 Ti + AVX-512 编译基准、异构调度与 nsys/ncu 分层分析 | [labs/llama-cpp/](labs/llama-cpp/)、[实测结果](labs/llama-cpp/RESULTS.md) |
 | NanoJev、System-1 并行决策模型、boolean/choice/score 概率推理、Apple Silicon MPS | [labs/nanojev/](labs/nanojev/) |
+| LeRobot、OpenVLA、具身智能仿真、Action Chunking 延迟消融、MuJoCo 六维力黑匣子 | [labs/vla-lab/](labs/vla-lab/) |
 | Windows 构建、兼容性 | [tools/build-windows.ps1](tools/build-windows.ps1)、[WINDOWS.md](WINDOWS.md) |
 
 ## 主题实验室（labs/）
@@ -89,8 +91,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | 项目目录 | 用途 | 入口 |
 | --- | --- | --- |
 | [labs/linux/](labs/linux/) | 内核机制的用户态镜像：缺页/RSS、页表遍历、TLB 微基准，以及 pthread 模拟 RCU 宽限期（自报 QS、强制 QS、stall 检测；对应 Linux 7.0.0 `kernel/rcu/tree.c`） | [README](labs/linux/README.md)、[Makefile](labs/linux/Makefile)、[rcu 笔记](labs/linux/rcu/README.md) |
-| [labs/ebpf/](labs/ebpf/) | Linux eBPF 实机实验台：bpftrace Page Cache / Futex 两段延迟、Linux 7.0 `sched_ext` 双 DSQ 调度器、libbpf CO-RE + RingBuffer + Verifier 画廊、TCP `netem` 与 XDP 拦截 | [README](labs/ebpf/README.md)、[DEEP_DIVE](labs/ebpf/DEEP_DIVE.md)、[RESULTS](labs/ebpf/RESULTS.md)、[Makefile](labs/ebpf/Makefile) |
-| [labs/ebpf/](labs/ebpf/) | Linux 7.0 eBPF 实验台：`bpftrace` Page Cache/Futex 观测、`sched_ext` 双 DSQ 调度器、`libbpf + CO-RE + RingBuffer` 与 Verifier 画廊、TCP `netem` 与 XDP 拦截 | [README](labs/ebpf/README.md)、[Makefile](labs/ebpf/Makefile)、[RESULTS](labs/ebpf/RESULTS.md) |
+| [labs/ebpf/](labs/ebpf/) | Linux 7.0 eBPF 实机实验台：`bpftrace` Page Cache / Futex 两段延迟、`sched_ext` 双 DSQ 调度器、`libbpf CO-RE + RingBuffer` 与 Verifier 画廊、TCP `netem` 与 XDP 拦截 | [README](labs/ebpf/README.md)、[DEEP_DIVE](labs/ebpf/DEEP_DIVE.md)、[RESULTS](labs/ebpf/RESULTS.md)、[Makefile](labs/ebpf/Makefile) |
 | [labs/linux/kernel-lens/](labs/linux/kernel-lens/) | Rust 系统配置总览、容器资源观测、可选 CPU/内存/线程/TCP 回环/文件基准 | [README](labs/linux/kernel-lens/README.md)、[Cargo.toml](labs/linux/kernel-lens/Cargo.toml) |
 | [labs/mac-lens/](labs/mac-lens/) | Rust macOS 推理性能 TUI：整机 Apple GPU/CPU/内存压力、swap、磁盘/网络、候选进程及可选回环 vLLM Prometheus | [README](labs/mac-lens/README.md)、[Cargo.toml](labs/mac-lens/Cargo.toml) |
 | [labs/llm-observability/](labs/llm-observability/) | 本地 LLM 可观测性平台：原生 Prometheus/Jaeger、系统 exporter、流式 traces 与生命周期脚本 | [README](labs/llm-observability/README.md)、[pyproject.toml](labs/llm-observability/pyproject.toml) |
@@ -99,8 +100,10 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/llm/](labs/llm/) | 大模型三阶段：GPU 环境与诊断、Tiny Transformer 训练、量化评测 | [README](labs/llm/README.md)、[train](labs/llm/train/README.md)、[bench](labs/llm/bench/README.md) |
 | [labs/sklearn/](labs/sklearn/) | LLM 时代 scikit-learn 四周学习计划与 8 组可复现实验：防泄漏 Pipeline、切分、正则化对拍、HistGB、概率校准/阈值、置换重要性、无监督异常与 LLM 路由 | [README](labs/sklearn/README.md)、[STUDY_PLAN](labs/sklearn/STUDY_PLAN.md)、[lab.py](labs/sklearn/lab.py) |
 | [labs/gpu-kernel/](labs/gpu-kernel/) | 单卡 GPU Roofline 标定、CUDA C++ / Triton 融合算子、CUDA Graph 与单卡多进程干扰实验 | [README](labs/gpu-kernel/README.md)、[Makefile](labs/gpu-kernel/Makefile)、[RESULTS](labs/gpu-kernel/RESULTS.md) |
-| [labs/llm-system/](labs/llm-system/) | 一体化 LLM 推理引擎与 RLVR 后训练实验室：mini-vLLM Serving 引擎（[engine/](labs/llm-system/engine/)）、真实 Qwen3 LoRA/SFT/GRPO 后训练（[training/](labs/llm-system/training/)）及零拷贝 Paged KV / COW / Metal MSL 桥接层（[bridge/](labs/llm-system/bridge/)） | [README](labs/llm-system/README.md)、[Makefile](labs/llm-system/Makefile)、[engine/RESULTS](labs/llm-system/engine/RESULTS.md) |
+| [labs/llm-system/](labs/llm-system/) | 一体化 LLM 推理引擎、机制对拍与 RLVR 后训练实验室：mini-vLLM（[engine/](labs/llm-system/engine/)）、Qwen3 LoRA/SFT/GRPO（[training/](labs/llm-system/training/)）、Paged KV 桥接（[bridge/](labs/llm-system/bridge/)）与 FlashAttention/RingAttention/SSM（[mechanisms/](labs/llm-system/mechanisms/)） | [README](labs/llm-system/README.md)、[Makefile](labs/llm-system/Makefile)、[engine/RESULTS](labs/llm-system/engine/RESULTS.md) |
+| [labs/llama-cpp/](labs/llama-cpp/) | `llama.cpp` 源码架构剖析、RTX 5070 Ti (`sm_120`) + AVX-512 编译基准、异构调度与 `nsys`/`ncu` 分层性能实验台 | [README](labs/llama-cpp/README.md)、[Makefile](labs/llama-cpp/Makefile)、[RESULTS](labs/llama-cpp/RESULTS.md) |
 | [labs/nanojev/](labs/nanojev/) | NanoJev（0.6B 并行 System-1 决策模型）跨平台构建、权重管理、三原语冒烟与本地服务调度环境 | [README](labs/nanojev/README.md)、[Makefile](labs/nanojev/Makefile)、[pyproject.toml](labs/nanojev/pyproject.toml) |
+| [labs/vla-lab/](labs/vla-lab/) | LeRobot × OpenVLA 具身仿真与迭代实验台：PushT/ALOHA/MetaWorld 仿真冒烟、推理延迟 × Action Chunking 消融、OpenVLA 256-bin 对拍与 MuJoCo 500Hz 六维力黑匣子原型 | [README](labs/vla-lab/README.md)、[Makefile](labs/vla-lab/Makefile) |
 | [labs/daft/](labs/daft/) | Daft native 列式执行、batch 与 UDF 可复现实验 | [README](labs/daft/README.md)、[实验入口](labs/daft/lab.py) |
 | [labs/raylab/](labs/raylab/) | Ray 调度、数据流水线、shuffle、故障恢复与对象生命周期实验 | [README](labs/raylab/README.md)、[启动器](labs/raylab/lab.py)、[依赖](labs/raylab/requirements.txt) |
 | [labs/cache/](labs/cache/) | 六种缓存策略的确定性轨迹重放、行为观测和离线报告 | [README](labs/cache/README.md)、[Makefile](labs/cache/Makefile)、[CMakeLists](labs/cache/CMakeLists.txt) |
@@ -111,6 +114,12 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/hashmap/](labs/hashmap/) | 哈希表策略、固定键 perfect hash 对照与离线性能报告 | [README](labs/hashmap/README.md)、[CMakeLists](labs/hashmap/CMakeLists.txt) |
 | [labs/counting/](labs/counting/) | 参考 `perfbook` 第 5 章的 7 种并行计数器实现与 ARM64 LL/SC vs LSE、128B 缓存行伪共享实测 | [README](labs/counting/README.md)、[Makefile](labs/counting/Makefile) |
 | [labs/lowlevel/](labs/lowlevel/) | 贴硬件的优化三件套：SIMD 的标量/SSE（Streaming SIMD Extensions）/AVX2（Advanced Vector Extensions 2）写法对照、NASM（Netwide Assembler）系统调用与 libc 链接教程、LLVM（Low Level Virtual Machine）18 的 IR（Intermediate Representation）四层实验 | [README](labs/lowlevel/README.md)、[Makefile](labs/lowlevel/Makefile)、[llvm](labs/lowlevel/llvm/README.md) |
+| [labs/async-io/](labs/async-io/) | Linux 异步 I/O 的库与服务两层：io_uring C++20 协程封装 + io_uring / kqueue 双后端服务器 | [README](labs/async-io/README.md)、[OBSERVABILITY](labs/async-io/OBSERVABILITY.md) |
+| [labs/interpreter/](labs/interpreter/) | 源码到结果的三条路：树遍历解释、自举解释、LLVM 后端 JIT 表达式编译 | [README](labs/interpreter/README.md) |
+| [labs/runtime/](labs/runtime/) | 两种调度模型：单线程 reactor 与 work-stealing 线程池 | [README](labs/runtime/README.md) |
+| [labs/tinykv/](labs/tinykv/) | C++20 内存 MemTable、Arena 与 SkipList 实验 | [README](labs/tinykv/README.md)、[CMakeLists](labs/tinykv/CMakeLists.txt) |
+| [labs/query-optimizer/](labs/query-optimizer/) | 教学用 Python 规划器：关系代数、Volcano/Cascades 计划枚举与代价对照 | [README](labs/query-optimizer/README.md)、[核心代码](labs/query-optimizer/optimizer/) |
+| [labs/optimizer-research/](labs/optimizer-research/) | 多数据库优化器源码扫描与结构化证据分析（两个独立 Python 包） | [README](labs/optimizer-research/README.md) |
 
 ## C、C++ 及扩展工具
 
@@ -129,7 +138,6 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [cc/projects/cpython/skiplist-extention/](cc/projects/cpython/skiplist-extention/) | SkipList 的 Python 原生扩展 | [CMakeLists](cc/projects/cpython/skiplist-extention/CMakeLists.txt)、[setup.py](cc/projects/cpython/skiplist-extention/setup.py) |
 | [labs/interpreter/tree-walk/](labs/interpreter/tree-walk/) | Flex/Bison 词法、语法、AST 与解释执行 | [README](labs/interpreter/tree-walk/README.md)、[CMakeLists](labs/interpreter/tree-walk/CMakeLists.txt) |
 | [labs/async-io/uring/](labs/async-io/uring/) | Linux io_uring C++20 协程封装 | [README](labs/async-io/uring/README.md)、[CMakeLists](labs/async-io/uring/CMakeLists.txt) |
-| [labs/tinykv/](labs/tinykv/) | TinyKV；MemTable、SkipList、Arena | [README](labs/tinykv/README.md)、[CMakeLists](labs/tinykv/CMakeLists.txt) |
 | [cc/projects/learn-balel/](cc/projects/learn-balel/) | Bazel 构建学习；主程序、数学库与测试 | [TASK](cc/projects/learn-balel/TASK.md)、[BUILD](cc/projects/learn-balel/BUILD)、[MODULE.bazel](cc/projects/learn-balel/MODULE.bazel) |
 | [labs/interpreter/jit/](labs/interpreter/jit/) | LLVM JIT 表达式编译与性能比较 | [CMakeLists](labs/interpreter/jit/CMakeLists.txt)、[源码](labs/interpreter/jit/src/) |
 | [labs/runtime/reactor/](labs/runtime/reactor/) | 协程调度、Reactor、Seastar-lite 实验 | [README](labs/runtime/reactor/README.md)、[CMakeLists](labs/runtime/reactor/CMakeLists.txt) |
@@ -162,10 +170,12 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | --- | --- | --- |
 | [rust/rlab/](rust/rlab/) | Rust 算法、异步、并发工具工作区 | [README](rust/rlab/README.md)、[workspace Cargo.toml](rust/rlab/Cargo.toml) |
 | [rust/rlab/lib/rlab/](rust/rlab/lib/rlab/) | 核心库；排序、数学及语言实验 | [Cargo.toml](rust/rlab/lib/rlab/Cargo.toml) |
+| [rust/rlab/lib/spill-io/](rust/rlab/lib/spill-io/) | 外存算法共享物理 I/O 层（`SpillDirectory`、`SpillFile`） | [README](rust/rlab/lib/spill-io/README.md)、[Cargo.toml](rust/rlab/lib/spill-io/Cargo.toml) |
 | [rust/rlab/tools/rlab-tools/](rust/rlab/tools/rlab-tools/) | 排序 benchmark CLI、DWARF addr2line | [Cargo.toml](rust/rlab/tools/rlab-tools/Cargo.toml)、[源码](rust/rlab/tools/rlab-tools/src/) |
 | [rust/rlab/tools/thread-pool/](rust/rlab/tools/thread-pool/) | Rust 线程池、builder 与并发任务 | [README](rust/rlab/tools/thread-pool/README.md)、[Cargo.toml](rust/rlab/tools/thread-pool/Cargo.toml) |
 | [rust/rlab/tools/lockfree-queue/](rust/rlab/tools/lockfree-queue/) | MPMC/MPSC API 与 Crossbeam 队列 | [README](rust/rlab/tools/lockfree-queue/README.md)、[Cargo.toml](rust/rlab/tools/lockfree-queue/Cargo.toml) |
 | [rust/rlab/tools/bloom_filter/](rust/rlab/tools/bloom_filter/) | Bloom、Split Block、XOR Filter | [Cargo.toml](rust/rlab/tools/bloom_filter/Cargo.toml) |
+| [rust/rlab/tools/grace-hash-join/](rust/rlab/tools/grace-hash-join/) | Hybrid Grace Hash Join 分区状态机与 Spill 实验 | [README](rust/rlab/tools/grace-hash-join/README.md)、[Cargo.toml](rust/rlab/tools/grace-hash-join/Cargo.toml) |
 | [rust/rlab/tools/leetcode/](rust/rlab/tools/leetcode/) | Rust 算法题与题目工具 | [Cargo.toml](rust/rlab/tools/leetcode/Cargo.toml) |
 
 ## Python
@@ -181,7 +191,6 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/llm/torch/](labs/llm/torch/) | PyTorch 学习、micrograd、自动求导 | [README](labs/llm/torch/README.md)、[micrograd](labs/llm/torch/micrograd/) |
 | [carina/modules/tech-radar/](https://github.com/LiShuMing/carina/tree/main/modules/tech-radar/) | 技术信号采集、SQLite、日报；命令 `tech-radar` | [README](https://github.com/LiShuMing/carina/blob/main/modules/tech-radar/README.md)、[pyproject.toml](https://github.com/LiShuMing/carina/blob/main/modules/tech-radar/pyproject.toml) |
 | [python/tools/](python/tools/) | StarRocks 分区/锁日志分析及 Hacker News 示例脚本 | [目录](python/tools/) |
-| [labs/query-optimizer/](labs/query-optimizer/) | 教学用 Python 规划器；Volcano/Cascades 对照与 join reorder | [README](labs/query-optimizer/README.md)、[核心代码](labs/query-optimizer/optimizer/) |
 | [lyra/backend/](https://github.com/LiShuMing/lyra/tree/main/backend/) | Lyra 跨语言应用的 Python/FastAPI 后端 | [app.py](https://github.com/LiShuMing/lyra/blob/main/backend/app.py)、[项目配置](https://github.com/LiShuMing/lyra/blob/main/pyproject.toml) |
 
 旧目录与遗留位置：
@@ -245,7 +254,6 @@ Haskell 的四个旧项目及语言指南已按所有者要求移除，不再作
 | [lyra/backend/invest/](https://github.com/LiShuMing/lyra/tree/main/backend/invest/) | 投资业务模块 | [cli.py](https://github.com/LiShuMing/lyra/blob/main/backend/invest/cli.py) |
 | [lyra/backend/radar/](https://github.com/LiShuMing/lyra/tree/main/backend/radar/) | 技术雷达业务模块 | [cli.py](https://github.com/LiShuMing/lyra/blob/main/backend/radar/cli.py) |
 | [lyra/backend/wechat/](https://github.com/LiShuMing/lyra/tree/main/backend/wechat/) | 微信集成业务模块 | [目录](https://github.com/LiShuMing/lyra/tree/main/backend/wechat/) |
-| [lyra/llm-wiki/](https://github.com/LiShuMing/lyra/tree/main/llm-wiki/) | Go 个人上下文维护子项目 | [README](https://github.com/LiShuMing/lyra/blob/main/llm-wiki/README.md) |
 
 ## Shell、GPU 与仓库辅助入口
 
@@ -257,111 +265,13 @@ Haskell 的四个旧项目及语言指南已按所有者要求移除，不再作
 | [shell/mysql/](shell/mysql/) | MySQL 并发、TPCH benchmark 脚本 | [目录](shell/mysql/) |
 | [tools/](tools/) | 仓库级工具与本机环境/多仓校验 | [build-windows.ps1](tools/build-windows.ps1)、[healthcheck.sh](tools/healthcheck.sh)、[check_workspace_env.py](tools/check_workspace_env.py) |
 | [cmake/](cmake/) | 共享 CMake 依赖与编译选项 | [XlabDependencies.cmake](cmake/XlabDependencies.cmake) |
-| [docs/](docs/) | 系统设计、系统剖析、方法与归档 | [文档导航](docs/README.md)、[Cygnus books](https://github.com/LiShuMing/cygnus/tree/main/books)、[systems](docs/systems/)、[playbooks](docs/playbooks/) |
+| [docs/](docs/) | 系统设计、系统剖析、方法、问答与归档 | [文档导航](docs/README.md)、[Cygnus books](https://github.com/LiShuMing/cygnus/tree/main/books)、[systems](docs/systems/)、[playbooks](docs/playbooks/)、[qa](docs/qa/) |
 
 ## 第三方依赖与历史参考目录
 
-下面的路径保留原有参考目录，不能仅凭列表判断源码已恢复。
-当前 `.gitmodules` 仅包含 **2 个固定 gitlink**（GoogleTest 和 Benchmark）。
-其他条目是包/显式源码依赖或参考目录，不应当作为已恢复的子模块。
-未知用途仍按未知记录。
+当前 `.gitmodules` 仅包含 **2 个固定 gitlink**：`cc/thirdparty/googletest`（GoogleTest v1.15.2）和 `cc/thirdparty/benchmark`（Google Benchmark v1.9.1）。
 
-### C 参考项目
-
-历史目录条目共 2 个。
-
-| 名称 | 声明路径 |
-| --- | --- |
-| chibicc | `c/chibicc` |
-| minilisp | `c/minilisp` |
-
-### C++ 依赖与参考项目
-
-历史目录条目共 49 个。
-
-| 名称 | 声明路径 |
-| --- | --- |
-| C-Plus-Plus | `cc/thirdparty/C-Plus-Plus` |
-| ClangBuildAnalyzer | `cc/thirdparty/ClangBuildAnalyzer` |
-| Clickhouse | `cc/thirdparty/Clickhouse` |
-| Radix-Hash-Join | `cc/thirdparty/Radix-Hash-Join` |
-| abseil-cpp | `cc/thirdparty/abseil-cpp` |
-| arrow | `cc/thirdparty/arrow` |
-| babylon | `cc/thirdparty/babylon` |
-| benchmark | `cc/thirdparty/benchmark` |
-| boost | `cc/thirdparty/boost` |
-| brpc | `cc/thirdparty/brpc` |
-| btop | `cc/thirdparty/btop` |
-| clang_combined_time_trace | `cc/thirdparty/clang_combined_time_trace` |
-| concurrentqueue | `cc/thirdparty/concurrentqueue` |
-| datasketch-cpp | `cc/thirdparty/datasketch-cpp` |
-| dlmalloc | `cc/thirdparty/dlmalloc` |
-| doris | `cc/thirdparty/doris` |
-| duckdb | `cc/thirdparty/duckdb` |
-| duckdb_ivm | `cc/thirdparty/duckdb_ivm` |
-| fast_float | `cc/thirdparty/fast_float` |
-| fastgrind | `cc/thirdparty/fastgrind` |
-| flight-benchmark | `cc/thirdparty/flight-benchmark` |
-| fmt | `cc/thirdparty/fmt` |
-| folly | `cc/thirdparty/folly` |
-| glog | `cc/thirdparty/glog` |
-| googletest | `cc/thirdparty/googletest` |
-| gperftools | `cc/thirdparty/gperftools` |
-| hardware-effects | `cc/thirdparty/hardware-effects` |
-| json | `cc/thirdparty/json` |
-| junction | `cc/thirdparty/junction` |
-| leveldb | `cc/thirdparty/leveldb` |
-| libchef | `cc/thirdparty/libchef` |
-| libcoro | `cc/thirdparty/libcoro` |
-| liburing4cpp | `cc/thirdparty/liburing4cpp` |
-| lua | `cc/thirdparty/lua` |
-| mimalloc | `cc/thirdparty/mimalloc` |
-| muduo | `cc/thirdparty/muduo` |
-| noisepage | `cc/thirdparty/noisepage` |
-| parquet-format | `cc/thirdparty/parquet-format` |
-| perf-tools | `cc/thirdparty/perf-tools` |
-| robin-hood-hashing | `cc/thirdparty/robin-hood-hashing` |
-| rocksdb | `cc/thirdparty/rocksdb` |
-| seastar | `cc/thirdparty/seastar` |
-| simde | `cc/thirdparty/simde` |
-| simple-sqlite | `cc/thirdparty/simple-sqlite` |
-| sqlite | `cc/thirdparty/sqlite` |
-| templight-tools | `cc/thirdparty/templight-tools` |
-| velox | `cc/thirdparty/velox` |
-| wren | `cc/thirdparty/wren` |
-| x86-simd-sort | `cc/thirdparty/x86-simd-sort` |
-
-### Rust 参考项目
-
-历史目录条目共 14 个。
-
-| 名称 | 声明路径 |
-| --- | --- |
-| arroyo | `rust/thirdparty/arroyo` |
-| datafusion | `rust/thirdparty/datafusion` |
-| dbeel | `rust/thirdparty/dbeel` |
-| denormalized | `rust/thirdparty/denormalized` |
-| differential-dataflow | `rust/thirdparty/differential-dataflow` |
-| feldera | `rust/thirdparty/feldera` |
-| materialize | `rust/thirdparty/materialize` |
-| optd | `rust/thirdparty/optd` |
-| osblog | `rust/thirdparty/osblog` |
-| risingwave | `rust/thirdparty/risingwave` |
-| sqleibniz | `rust/thirdparty/sqleibniz` |
-| tantivy | `rust/thirdparty/tantivy` |
-| timely-dataflow | `rust/thirdparty/timely-dataflow` |
-| toydb | `rust/thirdparty/toydb` |
-
-### Python 参考项目
-
-历史目录条目共 4 个。
-
-| 名称 | 声明路径 |
-| --- | --- |
-| Python | `python/thirdparty/Python` |
-| parquet-python | `python/thirdparty/parquet-python` |
-| pydbsp | `python/thirdparty/pydbsp` |
-| tinydb | `python/thirdparty/tinydb` |
+其余 69 条磁盘上已不存在的历史第三方声明（C 2 / C++ 49 / Rust 14 / Python 4）已迁入只读归档：[历史第三方参考目录归档](docs/archive/audits/historical-thirdparty-catalog.md)。不要将归档清单视为已下载源码或恢复孤立子模块声明。
 
 ## 索引维护
 
