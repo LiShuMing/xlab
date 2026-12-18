@@ -8,6 +8,18 @@ function escapeHtml(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
+function escapeMarkdownCell(text: string): string {
+  return text
+    .replaceAll("\r\n", " ")
+    .replaceAll("\n", " ")
+    .replaceAll("\r", " ")
+    .replaceAll("|", "\\|");
+}
+
+function isChartableNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
 function collectColumns(rows: readonly MetricRow[]): string[] {
   const cols = new Set<string>();
   for (const row of rows) {
@@ -39,14 +51,15 @@ export function renderMarkdown(reports: readonly NormalizedReport[]): string {
     for (const section of report.sections) {
       lines.push(`### ${section.heading}`);
       const cols = collectColumns(section.rows);
-      lines.push(`| Case | ${cols.join(" | ")} |`);
+      const headerCols = cols.map((c) => escapeMarkdownCell(c));
+      lines.push(`| Case | ${headerCols.join(" | ")} |`);
       lines.push(`| --- | ${cols.map(() => "---").join(" | ")} |`);
       for (const row of section.rows) {
         const vals = cols.map((c) => {
           const val = row.metrics[c];
-          return val === undefined ? "-" : String(val);
+          return val === undefined ? "-" : escapeMarkdownCell(String(val));
         });
-        lines.push(`| ${row.label} | ${vals.join(" | ")} |`);
+        lines.push(`| ${escapeMarkdownCell(row.label)} | ${vals.join(" | ")} |`);
       }
       lines.push("");
     }
@@ -57,7 +70,7 @@ export function renderMarkdown(reports: readonly NormalizedReport[]): string {
 function renderBarSvg(rows: readonly MetricRow[], metricKey: string): string {
   const points = rows
     .map((r) => ({ label: r.label, val: r.metrics[metricKey] }))
-    .filter((p): p is { label: string; val: number } => typeof p.val === "number");
+    .filter((p): p is { label: string; val: number } => isChartableNumber(p.val));
   if (points.length === 0) return "";
 
   const maxVal = Math.max(...points.map((p) => p.val), 1);
@@ -94,9 +107,9 @@ export function renderHtml(reports: readonly NormalizedReport[]): string {
         .map((sec) => {
           const cols = collectColumns(sec.rows);
           const firstNumericCol = cols.find((c) =>
-            sec.rows.some((r) => typeof r.metrics[c] === "number"),
+            sec.rows.some((r) => isChartableNumber(r.metrics[c])),
           );
-          const chart = firstNumericCol ? renderBarSvg(sec.rows, firstNumericCol) : "";
+          const chart = firstNumericCol !== undefined ? renderBarSvg(sec.rows, firstNumericCol) : "";
           const headCells = ["Case", ...cols].map((c) => `<th>${escapeHtml(c)}</th>`).join("");
           const bodyRows = sec.rows
             .map((r) => {

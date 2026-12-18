@@ -3,16 +3,19 @@ name: core-quality
 on:
   push:
     paths:
+      - 'ruff.toml'
       - 'labs/k8s-lab/**'
       - 'go/golab/**'
       - 'labs/ivm/**'
       - 'labs/slatedb-oss/**'
       - 'labs/lab-viewer/**'
       - 'labs/llm/bench/**'
+      - 'labs/**/*.py'
+      - 'labs/**/pyproject.toml'
+      - 'labs/**/ruff.toml'
       - 'python/pylab/**'
       - 'python/projects/py-toydb/**'
-      - 'tools/check_workspace_env.py'
-      - 'tools/test_workspace_env.py'
+      - 'tools/*.py'
       - 'tools/cpp_smoke.cc'
       - '.gitmodules'
       - 'cc/thirdparty/googletest'
@@ -23,16 +26,19 @@ on:
       - '.github/workflows/core-quality.yml'
   pull_request:
     paths:
+      - 'ruff.toml'
       - 'labs/k8s-lab/**'
       - 'go/golab/**'
       - 'labs/ivm/**'
       - 'labs/slatedb-oss/**'
       - 'labs/lab-viewer/**'
       - 'labs/llm/bench/**'
+      - 'labs/**/*.py'
+      - 'labs/**/pyproject.toml'
+      - 'labs/**/ruff.toml'
       - 'python/pylab/**'
       - 'python/projects/py-toydb/**'
-      - 'tools/check_workspace_env.py'
-      - 'tools/test_workspace_env.py'
+      - 'tools/*.py'
       - 'tools/cpp_smoke.cc'
       - '.gitmodules'
       - 'cc/thirdparty/googletest'
@@ -130,12 +136,32 @@ jobs:
           if any_match(("python/pylab/",)):
               py_projects.append("pylab-smoke")
           if any_match(
-              (),
-              exact=(
-                  "tools/check_workspace_env.py",
-                  "tools/test_workspace_env.py",
-                  "labs/slatedb-oss/compare/duckdb_oss_compare.py",
+              (
+                  "tools/",
+                  "labs/async-io/",
+                  "labs/blender-labs/",
+                  "labs/cache/",
+                  "labs/daft/",
+                  "labs/datus-lab/",
+                  "labs/ebpf/",
+                  "labs/gpu-kernel/",
+                  "labs/hashmap/",
+                  "labs/interpreter/",
+                  "labs/ivm/",
+                  "labs/llm/",
+                  "labs/llm-observability/",
+                  "labs/llm-system/",
+                  "labs/lowlevel/",
+                  "labs/mac-lens/tests/",
+                  "labs/nanojev/",
+                  "labs/optimizer-research/",
+                  "labs/query-optimizer/",
+                  "labs/raylab/",
+                  "labs/sklearn/",
+                  "labs/slatedb-oss/",
+                  "python/projects/py-toydb/",
               ),
+              exact=("ruff.toml",),
           ):
               py_projects.append("ruff-tools")
 
@@ -231,8 +257,34 @@ jobs:
               OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m pytest test/test_duckdb.py test/test_distributed_kmeans.py -q
               ;;
             ruff-tools)
-              python -m pip install ruff
-              ruff check tools/check_workspace_env.py tools/test_workspace_env.py labs/slatedb-oss/compare/duckdb_oss_compare.py
+              python -m pip install ruff==0.17.6
+              ruff check \
+                tools \
+                labs/async-io \
+                labs/blender-labs \
+                labs/cache \
+                labs/daft \
+                labs/datus-lab \
+                labs/ebpf \
+                labs/gpu-kernel \
+                labs/hashmap \
+                labs/interpreter \
+                labs/ivm/pyivm \
+                labs/ivm/dbsp \
+                labs/llm/bench \
+                labs/llm/train \
+                labs/llm/env \
+                labs/llm-observability \
+                labs/llm-system \
+                labs/lowlevel \
+                labs/mac-lens \
+                labs/nanojev \
+                labs/optimizer-research \
+                labs/query-optimizer \
+                labs/raylab \
+                labs/sklearn \
+                labs/slatedb-oss \
+                python/projects/py-toydb
               ;;
           esac
 
@@ -266,12 +318,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Install TypeScript CLI tools
-        run: npm install -g typescript tsx
-      - name: Typecheck and unit tests
+      - name: Install pinned TypeScript devDependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck, unit tests, and demo
         run: |
           npm run typecheck
           npm test
+          npm run demo >/dev/null
 
   ivm-rust:
     needs: changes

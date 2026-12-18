@@ -8,5 +8,9 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/viewer.test.ts",
     "demo": "tsx src/cli.ts --input fixtures --format markdown"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
   }
 }

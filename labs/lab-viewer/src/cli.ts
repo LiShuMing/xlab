@@ -1,39 +1,46 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 import { loadReports } from "./loader.ts";
 import { renderHtml, renderMarkdown } from "./render.ts";
 
-interface CliOptions {
-  inputs: string[];
-  format: "markdown" | "html";
-  out?: string;
+export interface CliOptions {
+  readonly inputs: readonly string[];
+  readonly format: "markdown" | "html";
+  readonly out?: string;
+  readonly help: boolean;
 }
 
-function parseCli(argv: readonly string[]): CliOptions {
-  const inputs: string[] = [];
-  let format: "markdown" | "html" = "markdown";
-  let out: string | undefined;
+const USAGE =
+  "Usage: tsx src/cli.ts --input <file-or-dir> [--input ...] [--format markdown|html] [--out <path>]";
 
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === "--input" && argv[i + 1]) {
-      inputs.push(argv[++i]!);
-    } else if (arg === "--format" && argv[i + 1]) {
-      const f = argv[++i]!;
-      if (f !== "markdown" && f !== "html") {
-        throw new Error(`Unsupported format: ${f} (expected markdown or html)`);
+export function parseCli(argv: readonly string[]): CliOptions {
+  const { values } = parseArgs({
+    args: [...argv],
+    options: {
+      input: { type: "string", multiple: true },
+      format: { type: "string" },
+      out: { type: "string" },
+      help: { type: "boolean", short: "h", default: false },
+    },
+    strict: true,
+    allowPositionals: false,
+  });
+
+  if (values["help"] === true) {
+    return { inputs: [], format: "markdown", help: true };
+  }
+
+  const rawInputs = values["input"];
+  const inputs: string[] = [];
+  if (Array.isArray(rawInputs)) {
+    for (const item of rawInputs) {
+      if (typeof item !== "string" || item.trim().length === 0) {
+        throw new Error("Option '--input' requires a non-empty file or directory path");
       }
-      format = f;
-    } else if (arg === "--out" && argv[i + 1]) {
-      out = argv[++i]!;
-    } else if (arg === "--help" || arg === "-h") {
-      console.log(
-        "Usage: tsx src/cli.ts --input <file-or-dir> [--input ...] [--format markdown|html] [--out <path>]",
-      );
-      process.exit(0);
-    } else {
-      throw new Error(`Unknown argument: ${arg}`);
+      inputs.push(item);
     }
   }
 
@@ -41,15 +48,36 @@ function parseCli(argv: readonly string[]): CliOptions {
     throw new Error("Provide at least one --input <json-file-or-dir>");
   }
 
-  return out !== undefined ? { inputs, format, out } : { inputs, format };
+  const rawFormat = values["format"];
+  let format: "markdown" | "html" = "markdown";
+  if (rawFormat !== undefined) {
+    if (rawFormat !== "markdown" && rawFormat !== "html") {
+      throw new Error(`Unsupported format: ${String(rawFormat)} (expected markdown or html)`);
+    }
+    format = rawFormat;
+  }
+
+  const rawOut = values["out"];
+  if (rawOut !== undefined && (typeof rawOut !== "string" || rawOut.trim().length === 0)) {
+    throw new Error("Option '--out' requires a non-empty output file path");
+  }
+
+  return typeof rawOut === "string"
+    ? { inputs, format, out: rawOut, help: false }
+    : { inputs, format, help: false };
 }
 
 function main(): void {
   const opts = parseCli(process.argv.slice(2));
+  if (opts.help) {
+    console.log(USAGE);
+    return;
+  }
+
   const reports = loadReports(opts.inputs);
   const output = opts.format === "html" ? renderHtml(reports) : renderMarkdown(reports);
 
-  if (opts.out) {
+  if (opts.out !== undefined) {
     mkdirSync(dirname(opts.out), { recursive: true });
     writeFileSync(opts.out, output, "utf8");
     console.log(`Wrote ${opts.format} report (${reports.length} sources) to ${opts.out}`);
@@ -58,4 +86,7 @@ function main(): void {
   }
 }
 
-main();
+const entryArg = process.argv[1];
+if (entryArg !== undefined && resolve(entryArg) === fileURLToPath(import.meta.url)) {
+  main();
+}
