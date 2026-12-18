@@ -1,26 +1,39 @@
-#!/usr/bin/env python3
-"""Check maintained navigation links without following external/private URLs."""
-from pathlib import Path
+"""Check maintained navigation links and index consistency without network access."""
+
 import re
+import subprocess
 import unittest
+from collections import defaultdict
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def tracked_top_level_dirs(prefix: str) -> list[str]:
+    """Return sorted tracked non-hidden top-level directories under `prefix/`."""
+    out = subprocess.check_output(
+        ["git", "-C", str(ROOT), "ls-files", "-z", "--", f"{prefix}/"],
+    ).decode()
+    dirs = {
+        parts[1]
+        for rel in out.split("\0")
+        if rel and len(parts := Path(rel).parts) >= 3 and not parts[1].startswith(".")
+    }
+    return sorted(dirs)
+
+
 GUIDES = [
-    "README.md", "PROJECTS.md", "AGENTS.md",
+    "README.md", "PROJECTS.md", "AGENTS.md", "labs/README.md",
     "cc/cclab/docs/api/README.md", "cc/cclab/docs/architecture/README.md",
     "docs/README.md",
     "ocaml/README.md", "ocaml/TUTORIAL.md",
     "lean4/README.md", "lean4/TUTORIAL.md",
     "labs/ivm/README.md", "labs/ivm/rust/README.md",
     "labs/ivm/rust/TUTORIAL.md", "labs/ivm/rust/AGENTS.md",
-    # Every docs section index is a maintained guide: adding a new top-level
-    # docs directory without a README, or breaking a link inside one, fails here.
-    *sorted(
-        str((path / "README.md").relative_to(ROOT))
-        for path in (ROOT / "docs").iterdir()
-        if path.is_dir() and not path.name.startswith(".")
-    ),
+    # Every tracked top-level docs directory is a maintained guide: adding one
+    # without a README, or breaking a link inside one, fails here.
+    *[f"docs/{section}/README.md" for section in tracked_top_level_dirs("docs")],
     *sorted(str(path.relative_to(ROOT)) for path in (ROOT / "docs/notes").glob("*.md")),
     *sorted(str(path.relative_to(ROOT)) for path in (ROOT / "docs/design").glob("*.md")),
 ]
@@ -32,10 +45,94 @@ class NavigationTests(unittest.TestCase):
             with self.subTest(document=name):
                 self.assertTrue((ROOT / name).is_file(), f"listed guide is missing: {name}")
 
+    def test_every_docs_section_has_readme_and_is_indexed(self):
+        sections = tracked_top_level_dirs("docs")
+        self.assertTrue(sections)
+        docs_index = (ROOT / "docs/README.md").read_text(encoding="utf-8")
+        for section in sections:
+            with self.subTest(section=section):
+                self.assertTrue(
+                    (ROOT / "docs" / section / "README.md").is_file(),
+                    f"docs/{section}/ is missing README.md",
+                )
+                self.assertIn(
+                    f"({section}/)",
+                    docs_index,
+                    f"docs/{section}/ is not linked from docs/README.md",
+                )
+
+    def test_labs_readme_covers_tracked_labs_without_duplicates(self):
+        tracked_labs = tracked_top_level_dirs("labs")
+        self.assertTrue(tracked_labs)
+        listed: list[str] = []
+        for line in (ROOT / "labs/README.md").read_text(encoding="utf-8").splitlines():
+            if not line.startswith("|") or line.startswith("| ---"):
+                continue
+            cols = [c.strip() for c in line.strip().strip("|").split("|")]
+            if not cols:
+                continue
+            match = re.match(r"^`([a-z0-9-]+)/`$", cols[0])
+            if match:
+                listed.append(match.group(1))
+
+        duplicates = sorted({item for item in listed if listed.count(item) > 1})
+        self.assertEqual(duplicates, [], f"duplicate rows in labs/README.md: {duplicates}")
+        self.assertEqual(
+            sorted(set(listed)),
+            tracked_labs,
+            f"labs/README.md mismatch: missing={sorted(set(tracked_labs) - set(listed))}, "
+            f"extra={sorted(set(listed) - set(tracked_labs))}",
+        )
+
+    def test_projects_index_covers_tracked_labs_without_duplicates(self):
+        tracked_labs = tracked_top_level_dirs("labs")
+        section = ""
+        rows_by_section: dict[str, list[str]] = defaultdict(list)
+        directory_targets: list[str] = []
+        listed_labs: list[str] = []
+
+        for line in (ROOT / "PROJECTS.md").read_text(encoding="utf-8").splitlines():
+            if line.startswith("## "):
+                section = line[3:].strip()
+                continue
+            if not line.startswith("|") or line.startswith("| ---"):
+                continue
+            cols = [c.strip() for c in line.strip().strip("|").split("|")]
+            if not cols or cols[0] in ("需求或关键词", "项目目录", "路径", "当前目录", "目录或文件"):
+                continue
+            rows_by_section[section].append(cols[0])
+
+            if section != "按任务路由":
+                link_match = re.match(r"^\[([^\]]+)\]\(([^)]+)\)$", cols[0])
+                if link_match:
+                    directory_targets.append(link_match.group(2))
+
+            if section == "主题实验室（labs/）":
+                lab_match = re.match(r"^\[labs/([a-z0-9-]+)/\]\(labs/\1/\)$", cols[0])
+                if lab_match:
+                    listed_labs.append(lab_match.group(1))
+
+        for sec, items in rows_by_section.items():
+            dups = sorted({item for item in items if items.count(item) > 1})
+            self.assertEqual(dups, [], f"duplicate rows in PROJECTS.md section '{sec}': {dups}")
+
+        dup_targets = sorted({t for t in directory_targets if directory_targets.count(t) > 1})
+        self.assertEqual(
+            dup_targets,
+            [],
+            f"duplicate directory entries across PROJECTS.md tables: {dup_targets}",
+        )
+        self.assertEqual(
+            sorted(set(listed_labs)),
+            tracked_labs,
+            f"PROJECTS.md labs table mismatch: missing={sorted(set(tracked_labs) - set(listed_labs))}, "
+            f"extra={sorted(set(listed_labs) - set(tracked_labs))}",
+        )
+
     def test_populated_llm_lab_dirs_have_no_redundant_placeholder(self):
-        for folder in ('configs', 'src/llm_lab', 'tests'):
-            path = ROOT / 'labs/llm/train' / folder
-            self.assertFalse((path / '.gitkeep').exists())
+        for folder in ("configs", "src/llm_lab", "tests"):
+            path = ROOT / "labs/llm/train" / folder
+            self.assertFalse((path / ".gitkeep").exists())
             self.assertTrue(any(item.is_file() for item in path.iterdir()))
 
     def test_local_link_targets_exist(self):
@@ -43,7 +140,7 @@ class NavigationTests(unittest.TestCase):
         for name in GUIDES:
             path = ROOT / name
             # Fenced templates are examples, not assertions of existing notes.
-            source = re.sub(r"```.*?```", "", path.read_text(), flags=re.S)
+            source = re.sub(r"```.*?```", "", path.read_text(encoding="utf-8"), flags=re.DOTALL)
             for target in re.findall(r"\]\(([^)]+)\)", source):
                 parsed = urlsplit(target)
                 if parsed.scheme or not parsed.path:
