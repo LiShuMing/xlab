@@ -45,6 +45,7 @@ impl<T> Default for MpmcQueue<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::thread;
 
@@ -85,16 +86,26 @@ mod tests {
             }));
         }
 
-        // Spawn consumer threads
+        let producers_done = Arc::new(AtomicBool::new(false));
+
+        // Spawn consumer thread
         let consumer_queue = Arc::clone(&queue);
+        let done_flag = Arc::clone(&producers_done);
         let consumer_handle = thread::spawn(move || {
             let mut count = 0;
-            let mut attempts = 0;
-            while count < num_threads * items_per_thread && attempts < 100000 {
+            while count < num_threads * items_per_thread {
                 if consumer_queue.pop().is_ok() {
                     count += 1;
+                } else if done_flag.load(Ordering::Acquire) {
+                    // Drain any final item enqueued just before producers_done was set.
+                    if consumer_queue.pop().is_ok() {
+                        count += 1;
+                    } else {
+                        break;
+                    }
+                } else {
+                    thread::yield_now();
                 }
-                attempts += 1;
             }
             count
         });
@@ -103,6 +114,7 @@ mod tests {
         for h in handles {
             h.join().unwrap();
         }
+        producers_done.store(true, Ordering::Release);
 
         // Wait for consumer
         let consumed = consumer_handle.join().unwrap();
