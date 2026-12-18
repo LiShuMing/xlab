@@ -37,10 +37,37 @@ declare module "node:path" {
   export function resolve(...paths: string[]): string;
 }
 
+declare module "node:url" {
+  export function fileURLToPath(url: string): string;
+}
+
+declare module "node:util" {
+  export interface ParseArgsOptionConfig {
+    type: "string" | "boolean";
+    multiple?: boolean;
+    short?: string;
+    default?: string | boolean | string[] | boolean[];
+  }
+  export interface ParseArgsConfig {
+    args?: string[];
+    options?: Record<string, ParseArgsOptionConfig>;
+    strict?: boolean;
+    allowPositionals?: boolean;
+  }
+  export interface ParseArgsResult {
+    values: Record<string, string | boolean | Array<string | boolean> | undefined>;
+    positionals: string[];
+  }
+  export function parseArgs(config?: ParseArgsConfig): ParseArgsResult;
+}
+
 declare module "node:assert/strict" {
   const assert: {
     equal<T>(actual: unknown, expected: T, message?: string): asserts actual is T;
+    deepEqual(actual: unknown, expected: unknown, message?: string): void;
     match(string: string, regexp: RegExp, message?: string): void;
+    doesNotMatch(string: string, regexp: RegExp, message?: string): void;
+    throws(fn: () => unknown, error?: RegExp | ((err: unknown) => boolean), message?: string): void;
   };
   export default assert;
 }

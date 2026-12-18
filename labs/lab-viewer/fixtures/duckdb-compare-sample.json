@@ -1,0 +1,10 @@
+{
+  "lab": "duckdb-oss-compare",
+  "bucket": "demo-bucket",
+  "rows": 10000,
+  "batch_parquet_write_ms": 312.5,
+  "point_queries": 10,
+  "point_lookup_p50_ms": 84.2,
+  "point_lookup_mean_ms": 89.6,
+  "full_groupby_scan_ms": 128.4
+}

@@ -1,0 +1,50 @@
+{
+  "lab": "slatedb-oss",
+  "backend": "in-memory-fixture",
+  "bucket": "demo-bucket",
+  "value_bytes": 256,
+  "flush_sweep": [
+    {
+      "flush_interval_ms": 10,
+      "ops": 64,
+      "concurrency": 8,
+      "wall_ms": 215.4,
+      "ops_per_sec": 297.1,
+      "latency": { "p50_ms": 24.5, "p99_ms": 48.2 },
+      "store_delta": { "put_ops": 16, "put_bytes": 20480 }
+    },
+    {
+      "flush_interval_ms": 50,
+      "ops": 64,
+      "concurrency": 8,
+      "wall_ms": 182.0,
+      "ops_per_sec": 351.6,
+      "latency": { "p50_ms": 58.1, "p99_ms": 96.4 },
+      "store_delta": { "put_ops": 4, "put_bytes": 17920 }
+    }
+  ],
+  "cache_comparison": [
+    {
+      "cache_mode": "uncached",
+      "phase": "round1_cold",
+      "reads": 32,
+      "wall_ms": 42.8,
+      "latency": { "p50_ms": 1.2, "p99_ms": 2.9 },
+      "store_delta": { "get_ops": 32, "get_range_ops": 0, "get_bytes": 65536 }
+    },
+    {
+      "cache_mode": "foyer_memory",
+      "phase": "round2_warm",
+      "reads": 32,
+      "wall_ms": 1.4,
+      "latency": { "p50_ms": 0.04, "p99_ms": 0.11 },
+      "store_delta": { "get_ops": 0, "get_range_ops": 0, "get_bytes": 0 }
+    }
+  ],
+  "detached_workers": {
+    "l0_flushes": 3,
+    "compactor_ok": true,
+    "gc_ok": true,
+    "wall_ms": 410.0
+  }
+}
