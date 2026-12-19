@@ -12,6 +12,21 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T")
 
 RETRYABLE_STATUSES = frozenset({429, 502, 503, 504})
+_TRANSIENT_400_MARKERS = (
+    "sandbox grammar compile timed out",
+    "grammar compile timed out",
+)
+
+
+def _is_retryable_http_status(exc: object) -> bool:
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    if status in RETRYABLE_STATUSES:
+        return True
+    if status == 400:
+        body = str(getattr(response, "text", "") or "").lower()
+        return any(marker in body for marker in _TRANSIENT_400_MARKERS)
+    return False
 
 
 async def with_retry(
@@ -53,7 +68,7 @@ async def with_retry(
         try:
             return await fn(*args, **kwargs)
         except httpx.HTTPStatusError as e:
-            if e.response.status_code in RETRYABLE_STATUSES:
+            if _is_retryable_http_status(e):
                 last_exception = e
                 if attempt < max_retries:
                     logger.warning(

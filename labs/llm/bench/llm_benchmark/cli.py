@@ -15,6 +15,7 @@ import csv
 import json
 import logging
 import statistics
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -31,13 +32,26 @@ from llm_benchmark.reporter.html_reporter import save_html_report
 from llm_benchmark.reporter.json_reporter import build_result_json, diff_results, save_results
 from llm_benchmark.runner.sandbox import CodeSandbox
 from llm_benchmark.scenarios import (
-    SUITE_CATALOG,
+    ExecutionProfile,
+    default_profile,
     default_suites,
+    discover_profiles,
+    discover_repo_patch_tasks,
+    discover_suites,
+    hard_suites,
     list_suites,
+    parse_model_profile_specs,
+    render_suite_observability_html,
+    run_agent_guardrail_suite,
+    run_api_boundary_ladders,
     run_chat_suite,
     run_protocol_parity_suite,
+    run_repo_patch_benchmark,
     run_systemone_suite,
     run_t2i_vlm_loop_suite,
+    save_ladder_report,
+    save_repo_patch_report,
+    validate_benchmarks_dir,
     write_suite_report,
 )
 from llm_benchmark.strata_bench import strata
@@ -648,14 +662,52 @@ def report(result_path: str, output: str | None):
 
 
 @main.command("suite")
-@click.option("--list", "list_only", is_flag=True, help="List all built-in scenario suites.")
+@click.option("--list", "list_only", is_flag=True, help="List all discovered Markdown scenario suites.")
+@click.option(
+    "--list-profiles",
+    "list_profiles_only",
+    is_flag=True,
+    help="List all discovered Markdown execution parameter profiles.",
+)
+@click.option(
+    "--validate",
+    "validate_only",
+    is_flag=True,
+    help="Validate all Markdown suite manifests, schemas, vision specs, oracles, and profiles offline.",
+)
+@click.option(
+    "--benchmarks-dir",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Directory containing standardized Markdown suites (defaults to built-in benchmarks/).",
+)
+@click.option(
+    "--profiles-dir",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Optional directory containing Markdown execution profiles (defaults to benchmarks/profiles/).",
+)
+@click.option(
+    "--profiles",
+    default="fair-default",
+    show_default=True,
+    help=(
+        "Comma-separated parameter profile names (e.g. 'fair-default,thinking-low,greedy-t0'), "
+        "'matrix' (fair-default,thinking-low,greedy-t0), or 'all'."
+    ),
+)
 @click.option(
     "--suites",
     default="default",
     help=(
-        "Comma-separated suite names, 'default' (text+tool+code+vision), "
-        "or 'all' (includes protocol-parity and systemone-decision)."
+        "Comma-separated suite names, 'default' (basic 5), 'hard' (high-separation "
+        "domain suites), or 'all'."
     ),
+)
+@click.option(
+    "--budget-sweep",
+    default=None,
+    help="Optional comma-separated max_tokens budgets (e.g. '384,768,2048') to sweep.",
 )
 @click.option(
     "--models",
@@ -663,11 +715,42 @@ def report(result_path: str, output: str | None):
     help="Comma-separated models to test (defaults to LLM_MODEL from ~/.env).",
 )
 @click.option(
+    "--model-profiles",
+    default=None,
+    help=(
+        "Explicit model:profile pairs (e.g. 'qwen4-max:fair-default,glm-5.4:thinking-low'); "
+        "when set, overrides --models and --profiles Cartesian expansion."
+    ),
+)
+@click.option(
     "--thinking",
     type=click.Choice(["default", "low", "off"]),
-    default="default",
-    show_default=True,
-    help="Thinking mode control (auto-safeguards thinking-only models like glm-5.4).",
+    default=None,
+    help="Optional override for profile thinking mode (auto-safeguards glm-5.4).",
+)
+@click.option(
+    "--temperature",
+    default=None,
+    type=float,
+    help="Optional single-variable temperature override on top of selected profile(s).",
+)
+@click.option(
+    "--seed",
+    default=None,
+    type=int,
+    help="Optional single-variable seed override on top of selected profile(s).",
+)
+@click.option(
+    "--max-tokens",
+    "max_tokens_opt",
+    default=None,
+    type=int,
+    help="Optional single-variable max_tokens override on top of selected profile(s).",
+)
+@click.option(
+    "--preserve-reasoning/--no-preserve-reasoning",
+    default=None,
+    help="Override echoing reasoning_content across multi-turn tool-calling rounds.",
 )
 @click.option(
     "--max-concurrent",
@@ -711,9 +794,20 @@ def report(result_path: str, output: str | None):
 )
 def suite_cmd(
     list_only: bool,
+    list_profiles_only: bool,
+    validate_only: bool,
+    benchmarks_dir: Path | None,
+    profiles_dir: Path | None,
+    profiles: str,
     suites: str,
+    budget_sweep: str | None,
     models: str | None,
-    thinking: str,
+    model_profiles: str | None,
+    thinking: str | None,
+    temperature: float | None,
+    seed: int | None,
+    max_tokens_opt: int | None,
+    preserve_reasoning: bool | None,
     max_concurrent: int,
     trust_env: bool,
     ledger_db: Path | None,
@@ -721,85 +815,577 @@ def suite_cmd(
     image_model: str,
     decision_model: str,
 ) -> None:
-    """Run deterministic multi-scenario & multi-modal capability suites (backed by Norma)."""
+    """Run deterministic multi-scenario & multi-modal Markdown suites across Model x Profile."""
+    if validate_only:
+        try:
+            summary = validate_benchmarks_dir(benchmarks_dir, profiles_dir=profiles_dir)
+        except Exception as exc:
+            raise click.ClickException(f"Benchmark validation failed: {exc}") from exc
+        click.echo(
+            f"OK: validated {summary['suite_count']} suites / {summary['total_cases']} cases / "
+            f"{summary['profile_count']} profiles in {summary['benchmarks_dir']}"
+        )
+        for sname, count in summary["cases_per_suite"].items():
+            click.echo(f"  - {sname:26s}: {count:2d} cases")
+        if summary["profiles"]:
+            click.echo(f"Profiles: {', '.join(summary['profiles'])}")
+        return
+
+    available_profiles = discover_profiles(
+        benchmarks_dir=benchmarks_dir, profiles_dir=profiles_dir
+    )
+    if list_profiles_only:
+        click.echo("Available execution parameter profiles:")
+        for pname, prof in available_profiles.items():
+            tok_rule = (
+                f"max={prof.max_tokens_override}"
+                if prof.max_tokens_override is not None
+                else (f"floor={prof.max_tokens_floor}" if prof.max_tokens_floor else "case")
+            )
+            click.echo(
+                f"  - {pname:15s} (temp={prof.temperature}, think={prof.thinking}, "
+                f"{tok_rule}, echo_rc={prof.preserve_reasoning_history}, "
+                f"rf={prof.response_format_mode}): {prof.description}"
+            )
+        return
+
+    manifests = discover_suites(benchmarks_dir)
     if list_only:
         click.echo("Available scenario suites:")
-        for name in list_suites():
-            meta = SUITE_CATALOG[name]
-            tag = " [default]" if meta["default"] else ""
-            click.echo(f"  - {name:20s} ({meta['modality']:16s}){tag}: {meta['description']}")
+        for name, manifest in manifests.items():
+            tag = f" [{manifest.tier}]" if manifest.tier else ""
+            click.echo(
+                f"  - {name:26s} ({manifest.modality:17s}){tag}: {manifest.description}"
+            )
+        if available_profiles:
+            click.echo(f"\nProfiles (--list-profiles for details): {', '.join(available_profiles)}")
         return
 
     if suites == "default":
-        selected_suites = default_suites()
+        selected_suites = default_suites(benchmarks_dir=benchmarks_dir)
+    elif suites == "hard":
+        selected_suites = hard_suites(benchmarks_dir=benchmarks_dir)
     elif suites == "all":
-        selected_suites = [*default_suites(), "protocol-parity", "systemone-decision"]
+        selected_suites = [name for name, m in manifests.items() if m.runner != "t2i_vlm"]
     else:
         selected_suites = _parse_csv(suites)
-        unknown = [s for s in selected_suites if s not in SUITE_CATALOG]
+        unknown = [s for s in selected_suites if s not in manifests]
         if unknown:
             raise click.ClickException(
-                f"Unknown suite(s): {', '.join(unknown)}. Valid: {', '.join(list_suites())}"
+                f"Unknown suite(s): {', '.join(unknown)}. "
+                f"Valid: {', '.join(list_suites(benchmarks_dir=benchmarks_dir))}"
             )
+
+    selected_profiles = _resolve_selected_profiles(
+        profiles,
+        available_profiles,
+        benchmarks_dir=benchmarks_dir,
+        profiles_dir=profiles_dir,
+        thinking=thinking,
+        temperature=temperature,
+        seed=seed,
+        max_tokens_override=max_tokens_opt,
+        preserve_reasoning=preserve_reasoning,
+    )
+
+    budgets: list[int | None] = (
+        [int(x) for x in _parse_csv(budget_sweep)] if budget_sweep else [None]
+    )
 
     config = load_config()
     endpoint_cfg = get_model_config(config, None)
     endpoint_cfg.trust_env = trust_env
-    model_names = _parse_csv(models) if models else [endpoint_cfg.name]
+
+    if model_profiles:
+        try:
+            target_pairs = parse_model_profile_specs(
+                model_profiles,
+                available_profiles,
+                fallback_profile=selected_profiles[0],
+            )
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+        model_names = [m for m, _ in target_pairs]
+    else:
+        model_names = _parse_csv(models) if models else [endpoint_cfg.name]
+        target_pairs = [(m, p) for p in selected_profiles for m in model_names]
 
     async def _run_all() -> list[dict]:
         runs: list[dict] = []
         for sname in selected_suites:
-            if sname == "systemone-decision":
+            runner = manifests[sname].runner
+            if runner == "systemone":
                 runs.append(
                     await run_systemone_suite(
                         endpoint_cfg,
+                        suite_name=sname,
                         decision_model=decision_model,
+                        benchmarks_dir=benchmarks_dir,
                         ledger_db=ledger_db,
                     )
                 )
-            elif sname == "t2i-vlm-loop":
+            elif runner == "t2i_vlm":
                 runs.append(
                     await run_t2i_vlm_loop_suite(
                         endpoint_cfg,
+                        suite_name=sname,
                         image_model=image_model,
                         judge_model=model_names[0],
+                        benchmarks_dir=benchmarks_dir,
                         ledger_db=ledger_db,
                     )
                 )
-            elif sname == "protocol-parity":
-                for mname in model_names:
-                    mcfg = _same_endpoint_model(endpoint_cfg, mname)
-                    runs.append(await run_protocol_parity_suite(mcfg, ledger_db=ledger_db))
-            else:
-                for mname in model_names:
+            elif runner == "protocol_parity":
+                for mname, prof in target_pairs:
                     mcfg = _same_endpoint_model(endpoint_cfg, mname)
                     runs.append(
-                        await run_chat_suite(
+                        await run_protocol_parity_suite(
                             mcfg,
-                            sname,
-                            thinking_mode=thinking,
-                            max_concurrent=max_concurrent,
+                            suite_name=sname,
+                            profile=prof,
+                            benchmarks_dir=benchmarks_dir,
                             ledger_db=ledger_db,
                         )
                     )
+            elif runner == "agent_multiturn":
+                for mname, prof in target_pairs:
+                    mcfg = _same_endpoint_model(endpoint_cfg, mname)
+                    runs.append(
+                        await run_agent_guardrail_suite(
+                            mcfg,
+                            suite_name=sname,
+                            profile=prof,
+                            benchmarks_dir=benchmarks_dir,
+                            ledger_db=ledger_db,
+                        )
+                    )
+            else:
+                for budget in budgets:
+                    for mname, prof in target_pairs:
+                        mcfg = _same_endpoint_model(endpoint_cfg, mname)
+                        runs.append(
+                            await run_chat_suite(
+                                mcfg,
+                                sname,
+                                max_concurrent=max_concurrent,
+                                max_tokens_override=budget,
+                                profile=prof,
+                                benchmarks_dir=benchmarks_dir,
+                                ledger_db=ledger_db,
+                            )
+                        )
         return runs
 
     runs = asyncio.run(_run_all())
     json_path, md_path = write_suite_report(
         runs, endpoint_base_url=endpoint_cfg.base_url, output_dir=output_dir
     )
+    html_path = json_path.with_suffix(".html")
+    report_payload = json.loads(json_path.read_text(encoding="utf-8"))
+    html_text = render_suite_observability_html(
+        report_payload,
+        title=f"LLM Suite Observability Report ({', '.join(selected_suites[:4])}{'...' if len(selected_suites) > 4 else ''})",
+        subtitle=f"Endpoint: {endpoint_cfg.base_url} | Suites: {len(selected_suites)} | Runs: {len(runs)}",
+    )
+    html_path.write_text(html_text, encoding="utf-8")
 
     for r in runs:
         r_pct = int(round(r["reasoning_ratio"] * 100))
+        prof_tag = r.get("profile", "default")
         click.echo(
-            f"[{r['suite']:18s}] {r['model']:26s} | {r['passed']}/{r['cases']} "
+            f"[{r['suite']:26s}] {r['model']:24s} ({prof_tag:13s}) | {r['passed']}/{r['cases']} "
             f"({r['score']:.0%}) | mean={r['latency_mean_ms']:.0f}ms "
             f"p95={r['latency_p95_ms']:.0f}ms | tok={r['total_tokens']} (R={r_pct}%) "
             f"img={r['image_tokens']} | err={r['errors']} [{r['backend']}]"
         )
     click.echo(f"\nJSON report: {json_path}")
     click.echo(f"Markdown report: {md_path}")
+    click.echo(f"HTML report: {html_path}")
+
+
+@main.command("ladder")
+@click.option(
+    "--models",
+    default=None,
+    help="Comma-separated models to probe (defaults to LLM_MODEL from ~/.env).",
+)
+@click.option(
+    "--model-profiles",
+    default=None,
+    help="Explicit model:profile pairs (e.g. 'qwen4-max:fair-default,glm-5.4:thinking-low').",
+)
+@click.option(
+    "--profile",
+    default="fair-default",
+    show_default=True,
+    help="Fallback execution profile when --model-profiles omits a profile.",
+)
+@click.option(
+    "--profiles-dir",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Optional directory containing Markdown execution profiles.",
+)
+@click.option(
+    "--ladders",
+    default="all",
+    show_default=True,
+    help="Comma-separated ladders: tool-scale,context-hop,concurrency-grammar or 'all'.",
+)
+@click.option(
+    "--tool-rungs",
+    default="8,24,48,80",
+    show_default=True,
+    help="Comma-separated tool counts for Ladder 1A (tool-scale).",
+)
+@click.option(
+    "--context-rungs",
+    default="8000,32000,64000,110000",
+    show_default=True,
+    help="Comma-separated approximate target token sizes for Ladder 1B (context-hop).",
+)
+@click.option(
+    "--concurrency-rungs",
+    default="1,4,8,16",
+    show_default=True,
+    help="Comma-separated concurrency levels for Ladder 1C (concurrency-grammar).",
+)
+@click.option(
+    "--grammar-trials",
+    default=2,
+    type=int,
+    show_default=True,
+    help="Trials per CFG complexity level in Ladder 1C-2.",
+)
+@click.option(
+    "--include-anthropic/--no-anthropic",
+    default=True,
+    show_default=True,
+    help="Run OpenAI vs Anthropic protocol burst comparison in Ladder 1C-3.",
+)
+@click.option(
+    "--cooldown",
+    default=1.5,
+    type=float,
+    show_default=True,
+    help="Cooldown seconds between concurrency burst rungs.",
+)
+@click.option(
+    "--trust-env/--no-trust-env",
+    default=False,
+    show_default=True,
+    help="Inherit HTTP(S)_PROXY env vars (disabled by default).",
+)
+@click.option(
+    "--ledger-db",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Optional SQLite DB path for Norma SQLiteUsageLedger accounting.",
+)
+@click.option(
+    "--output-dir",
+    "-o",
+    default="results/step1-api-ladder",
+    type=click.Path(path_type=Path),
+    show_default=True,
+    help="Directory to write JSON, Markdown, and HTML Step 1 observability reports.",
+)
+@click.option(
+    "--stem",
+    default="step1_api_ladder_report",
+    show_default=True,
+    help="Filename stem for generated report bundle.",
+)
+def ladder_cmd(
+    models: str | None,
+    model_profiles: str | None,
+    profile: str,
+    profiles_dir: Path | None,
+    ladders: str,
+    tool_rungs: str,
+    context_rungs: str,
+    concurrency_rungs: str,
+    grammar_trials: int,
+    include_anthropic: bool,
+    cooldown: float,
+    trust_env: bool,
+    ledger_db: Path | None,
+    output_dir: Path,
+    stem: str,
+) -> None:
+    """Run Step 1 API & Gateway Boundary Ladders with full observability reports."""
+    all_ladders = ("tool-scale", "context-hop", "concurrency-grammar")
+    selected_ladders = list(all_ladders) if ladders.strip() == "all" else _parse_csv(ladders)
+    unknown_l = [x for x in selected_ladders if x not in all_ladders]
+    if unknown_l:
+        raise click.ClickException(
+            f"Unknown ladder(s): {', '.join(unknown_l)}. Valid: {', '.join(all_ladders)}"
+        )
+
+    available_profiles = discover_profiles(profiles_dir=profiles_dir)
+    if profile not in available_profiles and available_profiles:
+        raise click.ClickException(
+            f"Unknown fallback profile {profile!r}. Valid: {', '.join(available_profiles)}"
+        )
+    fallback_prof = available_profiles.get(profile) or default_profile(profiles_dir=profiles_dir)
+
+    config = load_config()
+    endpoint_cfg = get_model_config(config, None)
+    endpoint_cfg.trust_env = trust_env
+
+    if model_profiles:
+        try:
+            pairs = parse_model_profile_specs(
+                model_profiles, available_profiles, fallback_profile=fallback_prof
+            )
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+    else:
+        mnames = _parse_csv(models) if models else [endpoint_cfg.name]
+        pairs = [(m, fallback_prof) for m in mnames]
+
+    t_rungs = [int(x) for x in _parse_csv(tool_rungs)]
+    c_rungs = [int(x) for x in _parse_csv(context_rungs)]
+    k_rungs = [int(x) for x in _parse_csv(concurrency_rungs)]
+
+    report = asyncio.run(
+        run_api_boundary_ladders(
+            endpoint_cfg,
+            pairs,
+            ladders=selected_ladders,
+            tool_rungs=t_rungs,
+            context_rungs=c_rungs,
+            concurrency_rungs=k_rungs,
+            grammar_trials=grammar_trials,
+            include_anthropic=include_anthropic,
+            cooldown_s=cooldown,
+            ledger_db=ledger_db,
+        )
+    )
+    json_path, md_path, html_path = save_ladder_report(report, output_dir, stem=stem)
+
+    for tr in report.get("tool_scale") or []:
+        click.echo(
+            f"[tool-scale]  {tr['model']:26s} ({tr['profile']:12s}) | "
+            f"max_clean={tr['max_clean_rung']} tools | first_break={tr['first_breaking_rung']}"
+        )
+    for cr in report.get("context_hop") or []:
+        click.echo(
+            f"[context-hop] {cr['model']:26s} ({cr['profile']:12s}) | "
+            f"max_clean={cr['max_clean_rung']:,} tok | first_break={cr['first_breaking_rung']} | "
+            f"peak_cache={cr['peak_warm_cache_hit_pct']}%"
+        )
+    for kr in report.get("concurrency_grammar") or []:
+        click.echo(
+            f"[concurrency] {kr['model']:26s} ({kr['profile']:12s}) | "
+            f"peak_rps={kr['peak_effective_rps']:.2f} | first_429_c={kr['first_429_concurrency']} | "
+            f"grammar_timeouts={kr['total_grammar_compile_timeouts']}"
+        )
+    click.echo(f"\nJSON report: {json_path}")
+    click.echo(f"Markdown report: {md_path}")
+    click.echo(f"HTML report: {html_path}")
+
+
+@main.command("repo-patch")
+@click.option(
+    "--list",
+    "list_only",
+    is_flag=True,
+    default=False,
+    help="List discovered multi-file repo-patch tasks and exit.",
+)
+@click.option(
+    "--suite-dir",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Optional directory containing repo-patch Markdown tasks and fixtures.",
+)
+@click.option(
+    "--tasks",
+    default=None,
+    help="Comma-separated task IDs to execute (defaults to all discovered tasks).",
+)
+@click.option(
+    "--models",
+    default=None,
+    help="Comma-separated models to evaluate (defaults to LLM_MODEL from ~/.env).",
+)
+@click.option(
+    "--model-profiles",
+    default=None,
+    help="Explicit model:profile pairs (e.g. 'qwen4-max:fair-default,glm-5.4:thinking-low').",
+)
+@click.option(
+    "--profile",
+    default="fair-default",
+    show_default=True,
+    help="Fallback execution profile when --model-profiles omits a profile.",
+)
+@click.option(
+    "--profiles-dir",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Optional directory containing Markdown execution profiles.",
+)
+@click.option(
+    "--trust-env/--no-trust-env",
+    default=False,
+    show_default=True,
+    help="Inherit HTTP(S)_PROXY env vars (disabled by default).",
+)
+@click.option(
+    "--ledger-db",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Optional SQLite DB path for Norma SQLiteUsageLedger accounting.",
+)
+@click.option(
+    "--output-dir",
+    "-o",
+    default="results/step3-repo-patch",
+    type=click.Path(path_type=Path),
+    show_default=True,
+    help="Directory to write JSON, Markdown, and HTML Step 3 observability reports.",
+)
+@click.option(
+    "--stem",
+    default="step3_repo_patch_report",
+    show_default=True,
+    help="Filename stem for generated report bundle.",
+)
+def repo_patch_cmd(
+    list_only: bool,
+    suite_dir: Path | None,
+    tasks: str | None,
+    models: str | None,
+    model_profiles: str | None,
+    profile: str,
+    profiles_dir: Path | None,
+    trust_env: bool,
+    ledger_db: Path | None,
+    output_dir: Path,
+    stem: str,
+) -> None:
+    """Run Step 3 isolated multi-file repo-patch tasks with hidden holdout verification."""
+    discovered = discover_repo_patch_tasks(suite_dir)
+    if list_only:
+        click.echo("Available repo-patch tasks:")
+        for t in discovered:
+            click.echo(f"  - {t.task_id:24s} (max_turns={t.max_turns:2d}): {t.title}")
+        return
+
+    available_profiles = discover_profiles(profiles_dir=profiles_dir)
+    if profile not in available_profiles and available_profiles:
+        raise click.ClickException(
+            f"Unknown fallback profile {profile!r}. Valid: {', '.join(available_profiles)}"
+        )
+    fallback_prof = available_profiles.get(profile) or default_profile(profiles_dir=profiles_dir)
+
+    config = load_config()
+    endpoint_cfg = get_model_config(config, None)
+    endpoint_cfg.trust_env = trust_env
+
+    if model_profiles:
+        try:
+            pairs = parse_model_profile_specs(
+                model_profiles, available_profiles, fallback_profile=fallback_prof
+            )
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+    else:
+        mnames = _parse_csv(models) if models else [endpoint_cfg.name]
+        pairs = [(m, fallback_prof) for m in mnames]
+
+    selected_tasks = _parse_csv(tasks) if tasks else None
+    report = asyncio.run(
+        run_repo_patch_benchmark(
+            endpoint_cfg,
+            pairs,
+            suite_dir=suite_dir,
+            task_ids=selected_tasks,
+            ledger_db=ledger_db,
+        )
+    )
+    json_path, md_path, html_path = save_repo_patch_report(report, output_dir, stem=stem)
+
+    for s in report.get("summary") or []:
+        click.echo(
+            f"[repo-patch] {s['model']:26s} ({s['profile']:12s}) | "
+            f"holdout={s['holdout_pass']}/{s['tasks']} ({s['holdout_pass_rate']:.0%}) | "
+            f"visible={s['visible_pass']}/{s['tasks']} | overfit={s['overfit_count']} | "
+            f"tamper={s['tampered_count']} | avg_turns={s['avg_turns']:.1f} | "
+            f"p50={s['p50_wall_ms']:.0f}ms | tok={s['total_tokens']:,} (cache={s['cache_hit_pct']:.0f}%)"
+        )
+    click.echo(f"\nJSON report: {json_path}")
+    click.echo(f"Markdown report: {md_path}")
+    click.echo(f"HTML report: {html_path}")
+
+
+def _resolve_selected_profiles(
+    profiles_spec: str,
+    available: dict[str, ExecutionProfile],
+    *,
+    benchmarks_dir: Path | None,
+    profiles_dir: Path | None,
+    thinking: str | None,
+    temperature: float | None,
+    seed: int | None,
+    max_tokens_override: int | None,
+    preserve_reasoning: bool | None,
+) -> list[ExecutionProfile]:
+    """Resolve --profiles selection and apply any explicit CLI single-variable overrides."""
+    spec = profiles_spec.strip()
+    if spec == "all":
+        chosen = list(available.values()) or [
+            default_profile(benchmarks_dir=benchmarks_dir, profiles_dir=profiles_dir)
+        ]
+    elif spec == "matrix":
+        names = [n for n in ("fair-default", "thinking-low", "greedy-t0") if n in available]
+        chosen = [available[n] for n in names] or [
+            default_profile(benchmarks_dir=benchmarks_dir, profiles_dir=profiles_dir)
+        ]
+    else:
+        names = _parse_csv(spec)
+        if names == ["fair-default"] and "fair-default" not in available:
+            chosen = [default_profile(benchmarks_dir=benchmarks_dir, profiles_dir=profiles_dir)]
+        else:
+            unknown = [n for n in names if n not in available]
+            if unknown:
+                raise click.ClickException(
+                    f"Unknown profile(s): {', '.join(unknown)}. "
+                    f"Valid: {', '.join(available.keys())}"
+                )
+            chosen = [available[n] for n in names]
+
+    overrides_used = any(
+        x is not None
+        for x in (thinking, temperature, seed, max_tokens_override, preserve_reasoning)
+    )
+    if not overrides_used:
+        return chosen
+
+    adjusted: list[ExecutionProfile] = []
+    for prof in chosen:
+        updates: dict[str, object] = {}
+        suffix_parts: list[str] = []
+        if thinking is not None:
+            updates["thinking"] = thinking
+            suffix_parts.append(f"think={thinking}")
+        if temperature is not None:
+            updates["temperature"] = temperature
+            suffix_parts.append(f"t={temperature}")
+        if seed is not None:
+            updates["seed"] = seed
+            suffix_parts.append(f"seed={seed}")
+        if max_tokens_override is not None:
+            updates["max_tokens_override"] = max_tokens_override
+            suffix_parts.append(f"max={max_tokens_override}")
+        if preserve_reasoning is not None:
+            updates["preserve_reasoning_history"] = preserve_reasoning
+            suffix_parts.append(f"rc={int(preserve_reasoning)}")
+        updates["name"] = f"{prof.name}[{','.join(suffix_parts)}]"
+        adjusted.append(replace(prof, **updates))
+    return adjusted
 
 
 main.add_command(strata)

@@ -156,20 +156,53 @@ llm-bench compare-models \
 llm-bench report results/math_gpt-4_2026-01-01T00-00-00.json
 ```
 
-### 5. 多场景与多模态能力套件（由 Norma 统一驱动）
+### 5. 多场景与多模态能力套件（标准 Markdown 题库 + Norma 驱动）
 
-`suite` 命令不依赖 HuggingFace 下载，内置零外部依赖的确定性评测场景，安装 `norma` 后自动复用 `norma.llm` 的 OpenAI / Anthropic / SystemOne Provider、安全白名单 `~/.env` 加载与 `SQLiteUsageLedger` 用量台账（未安装 `norma` 时自动回退到内置 `httpx` 客户端）：
+`suite` 命令不依赖 HuggingFace 下载，**全部 23 套 / 119 道确定性评测题以标准化的目录 + Markdown 文件维护在 [`benchmarks/`](benchmarks/README.md)**（格式规范见 [`benchmarks/FORMAT.md`](benchmarks/FORMAT.md)），新增题目或套件无需修改 Python 代码，每次运行自动产出 JSON + Markdown + 离线单文件 HTML 可观测性报告。底层统一通过 `norma.llm` 调用 OpenAI / Anthropic / SystemOne Provider，并复用白名单 `~/.env` 加载与 `SQLiteUsageLedger` 用量台账：
 
 ```bash
-# 查看所有内置多场景/多模态套件
-llm-bench suite --list
+# 校验全部 Markdown 套件与题目的格式、Schema、视觉生成器及 Oracle（离线零 API 调用）
+llm-bench suite --validate
 
-# 对比最新主力模型：推理数学 + 严格 JSON Schema + 工具调用 + 代码定位 + 合成视觉 VLM
+# 查看从 benchmarks/ 动态发现的全部套件与执行参数配置
+llm-bench suite --list
+llm-bench suite --list-profiles
+
+# 运行 Model × Profile 参数矩阵对比（隔离温度、思考强度、预算、多轮思维回传影响）
+llm-bench suite \
+  --models qwen4-max,glm-5.4,deepseek-v4.1-flash-1214 \
+  --suites blog-writing-and-review,storage-invariants-audit,agent-resilience-multiturn \
+  --profiles fair-default,thinking-low,greedy-t0 \
+  --no-trust-env
+
+# 指向外部自定义 Markdown 题库或参数配置目录运行
+llm-bench suite --benchmarks-dir /path/to/custom_benchmarks --profiles-dir /path/to/custom_profiles --validate
+
+# 对比最新主力模型（基础 5 套件）：推理数学 + 严格 JSON Schema + 工具调用 + 代码定位 + 合成视觉 VLM
 llm-bench suite \
   --models qwen4-max,glm-5.4,deepseek-v4.1-flash-1214 \
   --suites default \
   --no-trust-env \
   --ledger-db results/suites/usage.db
+
+# 高区分度 5 套件（硬核评测，结合 xlab/labs 目标）：
+#   systems-defect-audit (正负对照 Precision/Recall/FPR)
+#   db-algebra-ivm       (SQLite 可执行反例 + DBSP ZSet 增量代数)
+#   agent-guardrail-multiturn (多轮 SQLite 状态机 + EXPLAIN 熔断自愈 + 抗注入)
+#   spatial-visual-critic     (视锥裁剪/遮挡 + 双曲线交叉 + 无标签堆叠柱状图 + 5x5 表格 + 视觉 Diff)
+#   budget-constraint-pareto  (跨字段不变量 + AST Countdown 凑数，支持 --budget-sweep)
+llm-bench suite \
+  --models qwen4-max,glm-5.4,deepseek-v4.1-flash-1214,deepseek-v4-pro-0813,qwen3.8-max \
+  --suites hard \
+  --no-trust-env \
+  --ledger-db results/suites/usage.db
+
+# 思维预算帕累托扫描（观察不同 max_tokens 下的截断悬崖与性价比拐点）
+llm-bench suite \
+  --models qwen4-max,glm-5.4,deepseek-v4.1-flash-1214 \
+  --suites budget-constraint-pareto \
+  --budget-sweep 384,768,2048 \
+  --no-trust-env
 
 # 含跨协议一致性（OpenAI vs Anthropic）与 System-1 决策模型（/systemone）
 llm-bench suite --models qwen4-max --suites all --no-trust-env
@@ -178,18 +211,63 @@ llm-bench suite --models qwen4-max --suites all --no-trust-env
 llm-bench suite --models qwen4-max --suites t2i-vlm-loop --no-trust-env
 ```
 
+### 6. 三阶段边界压测与离线 HTML 可观测性报告
+
+除常规 `suite` 外，提供两个专用边界探测入口（均支持 `--model-profiles` 为每个模型指定最优参数配置，并输出 JSON + Markdown + 离线单文件 HTML 可观测性报告）：
+
+```bash
+# Step 1: API & 网关物理边界阶梯（工具膨胀 8->80+、长上下文 4 跳+Prefix Cache 命中率、max_retries=0 并发/429/CFG 语法压测）
+llm-bench ladder \
+  --model-profiles qwen4-max:fair-default,glm-5.4:thinking-low,deepseek-v4.1-flash-1214:thinking-low \
+  --tool-rungs 8,24,48,80 \
+  --context-rungs 8000,32000,64000,110000 \
+  --concurrency-rungs 1,4,8,16 \
+  --no-trust-env \
+  -o results/step1-api-ladder
+
+# Step 2: 深度状态机 / 唯一最小 UNSAT 核 / 4 图联立多模态边界
+llm-bench suite \
+  --suites deep-state-ladder,unsat-constraint-audit \
+  --model-profiles qwen4-max:fair-default,glm-5.4:thinking-low,deepseek-v4.1-flash-1214:thinking-low \
+  --no-trust-env \
+  -o results/step2-deep-state
+
+# Step 3: 隔离临时 Git 仓多文件真实代码修复 + 隐藏 Holdout 测试 + 防篡改测试审计
+llm-bench repo-patch --list
+llm-bench repo-patch \
+  --model-profiles qwen4-max:fair-default,glm-5.4:thinking-low,deepseek-v4.1-flash-1214:thinking-low \
+  --no-trust-env \
+  -o results/step3-repo-patch
+```
+
 ## 项目结构
 
 ```
+benchmarks/                 # 标准化 Markdown 题库与参数配置目录（零代码扩展，23 套件 / 119 题 / 7 Profiles + 3 个多文件 repo-patch 任务）
+├── FORMAT.md               # Markdown 题目、参数配置与声明式 Oracle 格式规范 v1
+├── README.md               # 套件总索引
+├── profiles/               # 可扩展 API 参数配置（fair-default / generous-8k / thinking-low / thinking-off / greedy-t0 / tight-1536 / json-compat）
+├── repo-patch-bench/       # 隔离临时 Git 仓多文件修复任务（含 src/ + tests_visible/ + tests_holdout/）
+└── <suite-name>/
+    ├── suite.md            # 套件清单 + 共享 Schema / Tools / System Prompt / Seed SQL
+    └── 01_<case_id>.md     # 单题 Prompt / Source / Image / Images / Oracle 定义
 llm_benchmark/
-├── cli.py                  # CLI 入口 (click: run/compare-models/suite/strata)
+├── cli.py                  # CLI 入口 (click: run/compare-models/suite/ladder/repo-patch/strata)
 ├── config.py               # ~/.env 白名单配置加载（优先复用 norma.llm.env）
 ├── api/
 │   ├── client.py           # OpenAI/Anthropic/SystemOne 客户端（优先复用 norma.llm）
-│   └── retry.py            # 指数退避重试
+│   └── retry.py            # 指数退避重试（含瞬时 grammar compile timeout 400 重试）
 ├── scenarios/
-│   ├── vision_gen.py       # 纯标准库确定性 PNG 生成器（象限/计数/柱状图/数字矩阵/异常网格）
-│   ├── suites.py           # 多场景与多模态评测用例与确定性评分器
+│   ├── loader.py           # 零外部依赖 Markdown 题库加载器与校验器（含多图 ## Images）
+│   ├── profiles.py         # 可扩展 Markdown 参数配置加载器（Model x Profile 矩阵）
+│   ├── graders.py          # 声明式评分器（JSON/SQLite/ZSet/AST/UNSAT/Audit/Prose/Agent/SystemOne）
+│   ├── vision_gen.py       # 纯标准库确定性 PNG 生成器（16 类单图/高密度/多图视觉场景）
+│   ├── agent_suite.py      # 多轮 SQLite 状态机 + 成本/安全护栏执行引擎
+│   ├── ladder.py           # Step 1 API & 网关边界阶梯引擎（tool-scale/context-hop/concurrency-grammar）
+│   ├── repo_patch.py       # Step 3 隔离多文件仓库修复 + 隐藏 Holdout 评分 + 防篡改审计
+│   ├── observability.py    # 离线单文件 HTML / Markdown / JSON 可观测性报告与 SVG 图表引擎
+│   ├── suites.py           # 动态目录发现与兼容构造层
+│   ├── advanced_suites.py  # 高区分度套件兼容导出层
 │   └── runner.py           # 套件执行器、Norma SQLiteUsageLedger 记账与报告输出
 ├── datasets/
 │   ├── base.py             # 抽象基类 + 注册机制
