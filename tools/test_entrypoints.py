@@ -33,6 +33,8 @@ class EntryPointTests(unittest.TestCase):
             )
             self.assertEqual(help_result.returncode, 0)
             self.assertIn("make leetcode_433", help_result.stdout)
+            self.assertIn("make test", help_result.stdout)
+            self.assertIn("make doctor", help_result.stdout)
             self.assertNotIn("tidy", help_result.stdout)
 
     def test_portable_build_script_selects_sanitizer_and_runs_tests(self):

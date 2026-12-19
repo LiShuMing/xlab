@@ -1,86 +1,44 @@
-# Algorithm Implementations
+# Algorithm Implementations (`cc/algo`)
 
-This directory contains algorithm implementations, including LeetCode solutions, LCR (LintCode/LeetCode) problems, and common algorithm patterns.
+Active C++ collection of core data structures (with database-engine analogies),
+OI-Wiki study notes, LeetCode, LCR, and interview problems.
 
-## Coding Resources
+## Quick Start
 
-- [GeeksforGeeks](https://www.geeksforgeeks.org/)
-- [HackerRank](https://www.hackerrank.com/)
+```bash
+make -C cc/algo doctor                        # Check compiler, C++ std (c++20/c++2a), ASan
+make -C cc/algo smoke                         # Compile & run representative self-tests
+make -C cc/algo MODE=asan test-oi             # Run OI-Wiki suite under ASan + UBSan
+make -C cc/algo MODE=asan test-algo           # Run core DS suite under ASan + UBSan
+make -C cc/algo new TYPE=algo NAME=treap      # Scaffold a new self-testing file
+```
+
+## Build Modes & Targets
+
+`Makefile` auto-detects `-std=c++20` (falling back to `-std=c++2a` on GCC 9) and separates
+outputs under `bin/<MODE>/` (`MODE=debug` default, `release`, `asan`):
+
+```bash
+make leetcode_1102                # Build into bin/debug/leetcode_1102
+make run_leetcode_1102            # Build and execute
+MODE=release make run_algo_dsu    # Build with -O2 and run
+MODE=asan make run_oi_prefix_sum  # Build with ASan+UBSan and run
+make algo_all                     # Build all src/algo/algo_*.cc targets
+make clean                        # Remove bin/
+```
 
 ## Structure
 
-- `src/leetcode/` - LeetCode problem solutions
-- `src/lcr/` - LCR problem solutions
-- `src/algo/` - Common algorithm implementations
-  - `algo_sort.cc` - Sorting algorithms
-  - `algo_binary_tree.cc` - Binary tree operations
-  - `algo_graph.cc` - Graph algorithms
-  - `algo_hash_table.cc` - Hash table implementations
-  - `algo_cache.cc` - Cache algorithms (LRU, LFU, etc.)
-  - `algo_lock_free_queue.cc` - Lock-free queue implementations
-  - `algo_join_hash_map.cc` - Hash join implementations
-  - `algo_aggregate.cc` - Aggregation algorithms
-- `python/` - Python test files
-- `src/oi/` - OI Wiki 学习笔记与配套例程（前缀和/差分、三分、树上差分、时间线段树 + 回滚并查集
-  等），目录内 `.cc` 一律用 `oi_` 前缀命名（`oi_data.cc` / `oi_prefix_sum.cc` /
-  `oi_ternary_search.cc` / `oi_tree_difference.cc` /
-  `oi_segment_tree_rollback_dsu.cc` 及 `_test`）；带 `main()` 的单文件都自带自测，
-  `make run_oi_prefix_sum`、`make run_oi_ternary_search`、`make run_oi_tree_difference`
-  可直接跑；代码遵循根目录 `AGENTS.md` 的 Google C++ Style 约定
-- `src/oi/` - [Traced offline dynamic connectivity: time segment tree + rollback DSU](src/oi/README.md)
-- `bin/` - Compiled binaries
+- `src/algo/` — Core data structures & algorithms (`algo_dsu.cc`, `algo_fenwick.cc`,
+  `algo_sparse_table.cc`, `algo_skiplist.cc`, `algo_segment_tree*.cc`, `algo_cache.cc`,
+  `algo_lock_free_queue.cc`, `algo_join_hash_map.cc`, `algo_aggregate.cc`, ...)
+- `src/oi/` — OI-Wiki study notes and traced demos (`oi_prefix_sum.cc`, `oi_ternary_search.cc`,
+  `oi_tree_difference.cc`, `oi_segment_tree_rollback_dsu.cc`); see [src/oi/README.md](src/oi/README.md)
+- `src/leetcode/` — LeetCode solutions (`leetcode_<id>.cc`)
+- `src/lcr/` — LCR solutions (`lcr_<id>.cc`)
+- `src/hackerrank/`, `src/dailyprogrammer/`, `src/msjd/` — Additional practice sets
+- `src/include/fwd.h` — Shared competitive-programming headers and node definitions
+- `python/test/` — Optional Python regression helpers (`cd python && pytest`)
+- `bin/` — Compiled outputs (gitignored)
 
-## Building
-
-The project uses a Makefile for building. You can build individual problems or all algorithms:
-
-```bash
-# Build a specific LeetCode problem
-make leetcode_140
-
-# Build a specific LCR problem
-make lcr_159
-
-# Build a specific algorithm
-make algo_sort
-
-# Build a specific OI note/program
-make oi_prefix_sum
-
-# Build all algorithms
-make algo_all
-
-# Clean all binaries
-make clean
-
-# Show help
-make help
-```
-
-## Running
-
-After building, executables are placed in the `bin/` directory:
-
-```bash
-./bin/leetcode_140
-./bin/algo_sort
-```
-
-## Examples
-
-Some of the implemented problems include:
-- Dynamic Programming: leetcode_140, leetcode_322, leetcode_300
-- Graph Algorithms: leetcode_1631, leetcode_863
-- Tree Problems: leetcode_297, leetcode_235, leetcode_98
-- String Problems: leetcode_5, leetcode_76, leetcode_424
-- And many more...
-
-## Testing
-
-Python tests are available in `python/test/`:
-
-```bash
-cd python
-pytest
-```
-
+See [AGENTS.md](AGENTS.md) for the data-structure-to-DB-engine analogy table and coding conventions.

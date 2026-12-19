@@ -98,9 +98,18 @@ class LanguageStandardsTests(unittest.TestCase):
         tsconfig = json.loads((ROOT / "labs/lab-viewer/tsconfig.json").read_text(encoding="utf-8"))
         self.assertTrue(tsconfig.get("compilerOptions", {}).get("strict"))
 
+        ts_pkg = json.loads((ROOT / "typescript/package.json").read_text(encoding="utf-8"))
+        self.assertIn("node", ts_pkg.get("engines", {}))
+        ts_cfg = json.loads((ROOT / "typescript/tsconfig.json").read_text(encoding="utf-8"))
+        self.assertTrue(ts_cfg.get("compilerOptions", {}).get("strict"))
+
         golangci = (ROOT / "labs/k8s-lab/.golangci.yml").read_text(encoding="utf-8")
         self.assertIn('version: "2"', golangci)
         self.assertIn("govet", golangci)
+
+        golab_lint = (ROOT / "go/golab/.golangci.yml").read_text(encoding="utf-8")
+        self.assertIn('version: "2"', golab_lint)
+        self.assertIn("govet", golab_lint)
 
         # Validate Java Checkstyle XML is well-formed.
         tree = ET.parse(ROOT / "java/checkstyle.xml")

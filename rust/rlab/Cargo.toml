@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "lib/idioms",
     "lib/rlab",
     "lib/spill-io",
     "tools/rlab-tools",

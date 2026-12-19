@@ -17,3 +17,7 @@
 - **风格与缩进**：遵循 Google Java Style（适配本仓 4 空格缩进、100 列宽、LF、UTF-8，见根 [.editorconfig](../.editorconfig)）。
 - **Checkstyle 基线**：仓库级基线配置为 [checkstyle.xml](checkstyle.xml)（禁止通配符导入、检查未使用导入、`equals`/`hashCode` 成对、大括号与命名规范、公开类 Javadoc 位置与声明）。历史存量代码不强行批量重排，新增或修改文件应遵守该基线。
 - **注释约定**：公开类与核心接口使用标准 Javadoc（说明职责、线程安全与边界条件）；局部注释仅解释“为什么”与不变量。
+
+## 后续扩展约定
+
+若后续重新启动现代 Java（Java 21/25 虚拟线程、Record Patterns、Structured Concurrency、FFM API）学习实验，请新建轻量独立子目录 `java/idioms/`（单模块、零重框架、统一提供 `Makefile` 的 `doctor`/`test`），避免混入 `xlab-itest/` 的历史多构建清单。

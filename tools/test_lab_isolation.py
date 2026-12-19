@@ -42,7 +42,18 @@ TEXT_SUFFIXES = {
 }
 CODE_SUFFIXES = TEXT_SUFFIXES - {".md", ".txt"}
 TEXT_FILENAMES = {"Makefile", "CMakeLists.txt"}
-SIBLING_ROOTS = ("cc", "python", "rust", "go", "java", "ocaml", "lean4", "shell", "docs")
+SIBLING_ROOTS = (
+    "cc",
+    "python",
+    "rust",
+    "go",
+    "typescript",
+    "java",
+    "ocaml",
+    "lean4",
+    "shell",
+    "docs",
+)
 CROSS_REF = re.compile(r"\.\./(?:" + "|".join(SIBLING_ROOTS) + r")/")
 RELATIVE_LAB_REF = re.compile(r"(?:\.\./)+([a-z0-9-]+)/")
 HOME_PATH = re.compile(r"(?:/Users/[A-Za-z0-9_.-]+/|/home/[A-Za-z0-9_.-]+/(?:x?work)/)")

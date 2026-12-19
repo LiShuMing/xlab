@@ -16,6 +16,7 @@ Use the root documents by audience:
 | File | Audience | Purpose |
 | --- | --- | --- |
 | `README.md` | Humans | Project overview, navigation, and quick start. |
+| [ROADMAP.md](ROADMAP.md) | Humans/agents | Multi-language learning architecture roadmap and verification status. |
 | `PROJECTS.md` | Humans/agents | Complete project index, language map, and task routing. |
 | `AGENTS.md` | Coding agents | Repository rules, build/test commands, style conventions, and safety notes. |
 | `CLAUDE.md` | Claude Code compatibility | Thin pointer to `AGENTS.md` to avoid duplicated agent instructions. |
@@ -33,15 +34,16 @@ and identifies legacy directories without current source code.
 ```text
 xlab/
 |-- labs/               Topic-oriented mechanism labs (slatedb-oss, k8s-lab, ivm, linux, mac-lens, llm, llm-system, ...)
-|-- rust/               Rust lab, async/concurrency and data-structure workspace (`rlab`)
-|-- python/             Python lab (`pylab`) and retained/historical prototypes (`projects/`)
-|-- go/                 Go lab: `golab` (LeetCode exercises)
-|-- cc/                 Historical C++ lab, algorithms, benchmarks and low-level study (not for new engineering)
-|-- java/               Java projects, Iceberg and interview/test labs
+|-- rust/               Rust workspace (`rlab`) including zero-dep `idioms`, concurrency, and data structures
+|-- python/             Modern Python idioms (`idioms/`), active projects (`projects/`), and archive (`pylab/`)
+|-- go/                 Modern Go 1.26 module (`golab`): idioms (`iter.Seq`, `synctest`, `expr`) + LeetCode katas
+|-- typescript/         Zero-dependency strict TypeScript playground running natively on Node 22+
+|-- cc/                 C++ Active Triad (`cclab`, `algo`, `ccbench`) + Tier 4 archive (not for new engineering)
+|-- java/               Java projects, Iceberg and interview/test labs (Tier 4 archive)
 |-- ocaml/              Functional programming, expression interpreter and constant folding
 |-- lean4/              Functional programming and machine-checked correctness proofs
-|-- shell/              Shell utilities, Docker/MySQL/FIO helpers
-|-- tools/              Repository maintenance and local environment/registry check scripts
+|-- shell/              Shell utilities, Docker/MySQL/FIO helpers (Tier 4 archive)
+|-- tools/              Repository maintenance, unified `lab.py` CLI, and local environment/registry guards
 `-- docs/               Seven sections: design/ systems/ playbooks/ qa/ notes/ contracts/ archive/
 ```
 
@@ -87,7 +89,8 @@ their build systems; a scaffold is explicitly marked and has no build command.
 | SlateDB-OSS | [labs/slatedb-oss/](labs/slatedb-oss/) | Rust, OpenDAL | E2E verification of SlateDB over Aliyun OSS (`PutMode::Create` CAS, writer fencing, stateless reader, checkpoints). |
 | mac-lens | [labs/mac-lens/](labs/mac-lens/) | Rust | Read-only macOS / Apple Silicon inference performance observability TUI. |
 | LLM System | [labs/llm-system/](labs/llm-system/) | Python, Metal/Triton | Unified LLM serving + mechanisms + RLVR post-training lab: mini-vLLM (`engine/`), FlashAttention/RingAttention/SSM (`mechanisms/`), Qwen3 LoRA/SFT/GRPO (`training/`), and live paged-KV GRPO rollout (`bridge/`). |
-| Go LeetCode | `go/golab/` | Go | Standalone LeetCode solutions, one `main` per file; built and run with `make leetcode_<id>`. |
+| Go Lab | [go/golab/](go/golab/README.md) | Go 1.26 (stdlib only) | Modern Go idioms (`iter.Seq`, `synctest`, `expr`) + standalone `make leetcode_<id>` katas. |
+| TypeScript Lab | [typescript/](typescript/README.md) | TypeScript, Node 22+ | Zero-dependency strict TypeScript idioms (`node --test` + `tsc --noEmit`). |
 | Linux Lab | [labs/linux/](labs/linux/) | C, C++ | Page faults, page-table walk, TLB and RCU grace-period demos. |
 | LLM Lab | [labs/llm/](labs/llm/) | Python | Three stages: GPU environment, tiny-transformer training, quantified evaluation. |
 | Daft Lab | `labs/daft/` | Python | Daft columnar execution experiments. |

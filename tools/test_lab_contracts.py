@@ -251,6 +251,47 @@ class LabContractTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("make -C labs/ebpf doctor", buf.getvalue())
 
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = lab_cli.main(["list", "--trees"])
+        self.assertEqual(rc, 0)
+        self.assertIn("typescript", buf.getvalue())
+        self.assertIn("python-idioms", buf.getvalue())
+        self.assertIn("cc-algo", buf.getvalue())
+        self.assertIn("cc-ccbench", buf.getvalue())
+
+        for target, expected in (
+            ("typescript", "make -C typescript check"),
+            ("go-golab", "make -C go/golab test"),
+            ("python-idioms", "make -C python test-idioms"),
+            ("cc-algo", "make -C cc/algo smoke"),
+        ):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = lab_cli.main(["test", target, "--dry-run"])
+            self.assertEqual(rc, 0, target)
+            self.assertIn(expected, buf.getvalue())
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = lab_cli.main(["bench", "cache", "--dry-run"])
+        self.assertEqual(rc, 0)
+        self.assertIn("labs/cache/tools/run.py --suite quick", buf.getvalue())
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = lab_cli.main(["dashboard", "--dry-run"])
+        self.assertEqual(rc, 0)
+        self.assertIn("--catalog", buf.getvalue())
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = lab_cli.main(
+                ["diff", "cache", "--baseline", "a.json", "--candidate", "b.json", "--dry-run"]
+            )
+        self.assertEqual(rc, 0)
+        self.assertIn("--baseline a.json --candidate b.json", buf.getvalue())
+
     def test_repo_skills_have_valid_frontmatter(self):
         skills_root = ROOT / ".ai/skills"
         self.assertTrue(skills_root.is_dir(), ".ai/skills directory is missing")

@@ -1,45 +1,62 @@
-# Makefile for golab leetcode solutions
+# Makefile for go/golab (Go 1.26 idioms + standalone LeetCode katas)
 
-GO := go
+GO ?= go
 SRC_DIR := src/leetcode
 OUTPUT_DIR := bin
 
-# Find all leetcode_*.go files
 LEETCODE_FILES := $(wildcard $(SRC_DIR)/leetcode_*.go)
 LEETCODE_BINS := $(patsubst $(SRC_DIR)/leetcode_%.go,$(OUTPUT_DIR)/leetcode_%,$(LEETCODE_FILES))
 
-# Default target: build all leetcode binaries
-.PHONY: all
+.PHONY: help doctor test vet fmt bench all list clean
+
+help:
+	@echo "go/golab targets:"
+	@echo "  make doctor         - Verify Go version and optional golangci-lint"
+	@echo "  make test           - Run race-enabled idiom tests (go test -race -count=1 ./idioms/...)"
+	@echo "  make vet            - Run go vet ./idioms/..."
+	@echo "  make fmt            - Check gofmt formatting (fails if unformatted)"
+	@echo "  make bench          - Run idiom microbenchmarks"
+	@echo "  make leetcode_<id>  - Build and run a standalone kata (example: make leetcode_433)"
+	@echo "  make list           - List available LeetCode files"
+	@echo "  make clean          - Remove built kata binaries"
+
+doctor:
+	@echo "=== go/golab Doctor ==="
+	@printf "go:            "
+	@if command -v $(GO) >/dev/null 2>&1; then $(GO) version; else echo "MISSING"; exit 1; fi
+	@printf "golangci-lint: "
+	@if command -v golangci-lint >/dev/null 2>&1; then golangci-lint --version | head -n1; else echo "not installed (optional)"; fi
+
+test:
+	$(GO) test -race -count=1 -v ./idioms/...
+
+vet:
+	$(GO) vet ./idioms/...
+
+fmt:
+	@unformatted=$$(gofmt -l idioms src); \
+	if [ -n "$$unformatted" ]; then \
+		echo "Unformatted Go files:"; \
+		echo "$$unformatted"; \
+		exit 1; \
+	fi; \
+	echo "gofmt: ok"
+
+bench:
+	$(GO) test -run='^$$' -bench=. -benchmem ./idioms/...
+
 all: $(LEETCODE_BINS)
 
-# Pattern rule to build individual leetcode problems
 $(OUTPUT_DIR)/leetcode_%: $(SRC_DIR)/leetcode_%.go
 	@mkdir -p $(OUTPUT_DIR)
 	$(GO) build -o $@ $<
 
-# Run a specific problem
-# Example: make leetcode_433
-
 leetcode_%: $(OUTPUT_DIR)/leetcode_%
 	./$(OUTPUT_DIR)/$@
 
-# Clean build artifacts
-.PHONY: clean
-clean:
-	rm -rf $(OUTPUT_DIR)
-
-# List all available problems
-.PHONY: list
 list:
 	@echo "Available LeetCode problems:"
-	@for f in $(LEETCODE_FILES); do \
-		echo "  - $$f"; \
-	done
+	@for f in $(LEETCODE_FILES); do echo "  - $$f"; done
 
-.PHONY: help
-help:
-	@echo "Available targets:"
-	@echo "  all      - Build all leetcode binaries (default)"
-	@echo "  leetcode_<id> - Run a problem (example: make leetcode_433)"
-	@echo "  clean    - Remove built binaries"
-	@echo "  list     - List all available problems"
+clean:
+	rm -rf $(OUTPUT_DIR)

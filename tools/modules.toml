@@ -23,11 +23,12 @@ java = "17"
 ocaml = "5.5.2"
 lean4 = "4.35.0"
 
-# Shared foundation directories outside `labs/`
+# Shared foundation & language directories outside `labs/`
 [trees.tools]
 path = "tools"
 tier = 1
 langs = ["python", "shell"]
+offline_test = "python3 -B -m unittest discover -s tools -p 'test_*.py' -v"
 ruff_paths = ["tools"]
 ruff_format = true
 
@@ -39,6 +40,8 @@ tier = 1
 path = "rust/rlab"
 tier = 1
 langs = ["rust"]
+doctor = "make -C rust/rlab doctor"
+offline_test = "make -C rust/rlab test-idioms"
 
 [trees.py-toydb]
 path = "python/projects/py-toydb"
@@ -46,32 +49,69 @@ tier = 1
 langs = ["python"]
 ruff_paths = ["python/projects/py-toydb"]
 
+[trees.python-idioms]
+path = "python/idioms"
+tier = 2
+langs = ["python"]
+doctor = "make -C python doctor"
+offline_test = "make -C python test-idioms"
+ruff_format = true
+
 [trees.strata-review]
 path = "python/projects/strata-review"
 tier = 2
 langs = ["python"]
+offline_test = "python3 -B -m unittest discover -s python/projects/strata-review -p 'test_*.py' -v"
 ruff_paths = ["python/projects/strata-review"]
 ruff_format = true
+
+[trees.typescript]
+path = "typescript"
+tier = 2
+langs = ["typescript"]
+doctor = "make -C typescript doctor"
+offline_test = "make -C typescript check"
 
 [trees.cc-cclab]
 path = "cc/cclab"
 tier = 2
 langs = ["cpp"]
+doctor = "make -C cc doctor"
+offline_test = "bash cc/cclab/build.sh RELEASE"
+
+[trees.cc-algo]
+path = "cc/algo"
+tier = 2
+langs = ["cpp"]
+doctor = "make -C cc/algo doctor"
+offline_test = "make -C cc/algo smoke"
+
+[trees.cc-ccbench]
+path = "cc/ccbench"
+tier = 2
+langs = ["cpp"]
+doctor = "make -C cc/ccbench doctor"
 
 [trees.go-golab]
 path = "go/golab"
 tier = 2
 langs = ["go"]
+doctor = "make -C go/golab doctor"
+offline_test = "make -C go/golab test"
 
 [trees.ocaml]
 path = "ocaml"
 tier = 2
 langs = ["ocaml"]
+doctor = "make -C ocaml doctor"
+offline_test = "make -C ocaml test"
 
 [trees.lean4]
 path = "lean4"
 tier = 2
 langs = ["lean4"]
+doctor = "make -C lean4 doctor"
+offline_test = "make -C lean4 test"
 
 [trees.cc-legacy]
 path = "cc"
@@ -97,6 +137,8 @@ langs = ["python"]
 path = "shell"
 tier = 4
 langs = ["shell"]
+doctor = "make -C shell doctor"
+offline_test = "make -C shell lint"
 
 # Every tracked top-level directory under `labs/` must be listed below.
 # Enforced by `tools/test_navigation.py`, `tools/test_lab_isolation.py`,
@@ -123,6 +165,7 @@ tier = 2
 langs = ["cpp", "python"]
 network_policy = "forbidden"
 offline_test = "python3 -m unittest labs/cache/tests/test_tools.py -v"
+bench_quick = "python3 labs/cache/tools/run.py --suite quick"
 ruff_paths = ["labs/cache"]
 ruff_format = true
 allowed_deps = ["libs", "lab-viewer"]
@@ -132,6 +175,7 @@ tier = 2
 langs = ["c", "python"]
 network_policy = "forbidden"
 offline_test = "python3 -m unittest labs/counting/tests/test_report.py -v"
+bench_quick = "make -C labs/counting report"
 ruff_paths = ["labs/counting"]
 ruff_format = true
 allowed_deps = ["libs", "lab-viewer"]
@@ -172,6 +216,7 @@ tier = 2
 langs = ["cpp", "python"]
 network_policy = "forbidden"
 offline_test = "python3 -m unittest labs/hashmap/tests/test_tools.py -v"
+bench_quick = "python3 labs/hashmap/tools/run.py --suite quick"
 ruff_paths = ["labs/hashmap"]
 ruff_format = true
 allowed_deps = ["libs", "lab-viewer"]
@@ -211,6 +256,7 @@ tier = 1
 langs = ["typescript"]
 network_policy = "forbidden"
 offline_test = "npm --prefix labs/lab-viewer run typecheck && npm --prefix labs/lab-viewer test"
+allowed_deps = ["libs"]
 
 [labs.libs]
 tier = 1
@@ -263,7 +309,9 @@ tier = 3
 langs = ["c", "cpp", "asm"]
 network_policy = "forbidden"
 doctor = "make -C labs/lowlevel all"
+bench_quick = "make -C labs/lowlevel/simd bench"
 ruff_paths = ["labs/lowlevel"]
+allowed_deps = ["libs", "lab-viewer"]
 
 [labs.mac-lens]
 tier = 3
@@ -335,11 +383,14 @@ tier = 2
 langs = ["cpp", "python"]
 network_policy = "forbidden"
 offline_test = "python3 labs/tinykv/tools/check_headers.py"
+bench_quick = "make -C labs/tinykv bench-cli"
 ruff_paths = ["labs/tinykv"]
+allowed_deps = ["libs", "lab-viewer"]
 
 [labs.vla-lab]
 tier = 3
 langs = ["python", "shell"]
 network_policy = "opt-in"
 doctor = "make -C labs/vla-lab doctor"
+offline_test = "python3 -m unittest labs/vla-lab/tests/test_vla_offline.py -v"
 ruff_paths = ["labs/vla-lab"]

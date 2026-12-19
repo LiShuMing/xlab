@@ -1,6 +1,6 @@
 # xlab 项目路由索引
 
-更新日期：2026-12-18。相对路径属于 xlab；外部链接指向已迁移项目的当前仓库。
+更新日期：2026-12-19。相对路径属于 xlab；外部链接指向已迁移项目的当前仓库。
 
 本表按当前目录、实际源码和构建清单整理，包含语言实验室、独立项目、
 工作区成员、跨语言应用及第三方子模块。目录存在不代表已验证构建成功；
@@ -36,6 +36,8 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | 并行计数、perfbook 第 5 章、LL/SC vs LSE、缓存行伪共享 | [labs/counting/](labs/counting/) |
 | SlateDB、OpenDAL、阿里云 OSS、存算分离 LSM、Writer Fencing、Foyer 缓存 | [labs/slatedb-oss/](labs/slatedb-oss/)、[内核剖析](docs/systems/slatedb/slatedb-deep-dive.md) |
 | TypeScript 实验报告可视化、JSON 基准聚合对比面板 | [labs/lab-viewer/](labs/lab-viewer/)、[labs/libs/](labs/libs/) |
+| TypeScript / Go / Python / Rust 现代语言惯用法与跨语言 `expr` 常量折叠对照 | [typescript/](typescript/)、[go/golab/idioms/](go/golab/README.md)、[python/idioms/](python/idioms/)、[rust/rlab/lib/idioms/](rust/rlab/lib/idioms/) |
+| C++ 硬件微基准、Cache/指针追踪/内存带宽 | [cc/ccbench/](cc/ccbench/) |
 | Qwen3 本机持续实验、LoRA、SFT、GRPO、凑数/迷宫/SQL 程序奖励 | [labs/llm-system/training/](labs/llm-system/training/) |
 | C++ 数据结构、并发、协程、COW、一致性哈希 | [cc/cclab/](cc/cclab/) |
 | LeetCode、LCR、面试题、基础算法 | [cc/algo/](cc/algo/)、[rust/rlab/tools/leetcode/](rust/rlab/tools/leetcode/)、[python/pylab/](python/pylab/) |
@@ -130,8 +132,8 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | 项目目录 | 用途 | 入口 |
 | --- | --- | --- |
 | [cc/cclab/](cc/cclab/) | 核心 C++ 实验室；数据结构、并发、协程、COW | [README](cc/cclab/README.md)、[AGENTS](cc/cclab/AGENTS.md)、[CMakeLists](cc/cclab/CMakeLists.txt) |
-| [cc/algo/](cc/algo/) | 算法与刷题集合 | [README](cc/algo/README.md)、[Makefile](cc/algo/Makefile) |
-| [cc/ccbench/](cc/ccbench/) | C++ benchmark 实验室 | [CMakeLists](cc/ccbench/CMakeLists.txt)、[build.sh](cc/ccbench/build.sh) |
+| [cc/algo/](cc/algo/) | 活跃：核心算法、OI 笔记与刷题集合（支持 `MODE=debug\|release\|asan` 与 `make smoke`） | [README](cc/algo/README.md)、[AGENTS](cc/algo/AGENTS.md)、[Makefile](cc/algo/Makefile) |
+| [cc/ccbench/](cc/ccbench/) | 活跃：Google Benchmark 微基准实验室（Cache/指针追踪/内存带宽，无 `glog` 依赖） | [README](cc/ccbench/README.md)、[AGENTS](cc/ccbench/AGENTS.md)、[CMakeLists](cc/ccbench/CMakeLists.txt)、[Makefile](cc/ccbench/Makefile) |
 | [cc/srlab/](cc/srlab/) | SR Lab CMake scaffold 与实验；共享第三方依赖 | [README](cc/srlab/README.md)、[CMakeLists](cc/srlab/CMakeLists.txt) |
 | [cc/projects/cpython/](cc/projects/cpython/) | Python/C/C++ 互操作项目集合 | [README](cc/projects/cpython/README.md) |
 | [cc/projects/cpython/cpython/](cc/projects/cpython/cpython/) | 在 C++ 中嵌入 Python | [CMakeLists](cc/projects/cpython/cpython/CMakeLists.txt)、[main.cc](cc/projects/cpython/cpython/main.cc) |
@@ -169,7 +171,8 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 
 | 项目目录 | 用途 | 入口 |
 | --- | --- | --- |
-| [rust/rlab/](rust/rlab/) | Rust 算法、异步、并发工具工作区 | [README](rust/rlab/README.md)、[workspace Cargo.toml](rust/rlab/Cargo.toml) |
+| [rust/rlab/](rust/rlab/) | Rust 算法、惯用法、异步与并发工具工作区 | [总览](rust/README.md)、[README](rust/rlab/README.md)、[Makefile](rust/rlab/Makefile)、[workspace Cargo.toml](rust/rlab/Cargo.toml) |
+| [rust/rlab/lib/idioms/](rust/rlab/lib/idioms/) | 零依赖现代 Rust 惯用法库：所有权/`Cow`/`Pin`、Typestate/GAT、迭代器、原子序、手写 `Future` 与 Rosetta `expr` | [README](rust/rlab/lib/idioms/README.md)、[Cargo.toml](rust/rlab/lib/idioms/Cargo.toml) |
 | [rust/rlab/lib/rlab/](rust/rlab/lib/rlab/) | 核心库；排序、数学及语言实验 | [Cargo.toml](rust/rlab/lib/rlab/Cargo.toml) |
 | [rust/rlab/lib/spill-io/](rust/rlab/lib/spill-io/) | 外存算法共享物理 I/O 层（`SpillDirectory`、`SpillFile`） | [README](rust/rlab/lib/spill-io/README.md)、[Cargo.toml](rust/rlab/lib/spill-io/Cargo.toml) |
 | [rust/rlab/tools/rlab-tools/](rust/rlab/tools/rlab-tools/) | 排序 benchmark CLI、DWARF addr2line | [Cargo.toml](rust/rlab/tools/rlab-tools/Cargo.toml)、[源码](rust/rlab/tools/rlab-tools/src/) |
@@ -183,7 +186,8 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 
 | 项目目录 | 用途 | 入口 |
 | --- | --- | --- |
-| [python/pylab/](python/pylab/) | 核心 Python 实验室、算法、数据库及 benchmark 工具（**活跃**） | [README](python/pylab/README.md)、[AGENTS](python/pylab/AGENTS.md) |
+| [python/idioms/](python/idioms/) | 零依赖现代 Python 3.11+ 语言惯用法与 Rosetta `expr`（**活跃**） | [Python 总览](python/README.md)、[README](python/idioms/README.md)、[pyproject.toml](python/idioms/pyproject.toml) |
+| [python/pylab/](python/pylab/) | 历史 Python 算法、数据库及 benchmark 练习集合（Tier 4 归档） | [README](python/pylab/README.md)、[AGENTS](python/pylab/AGENTS.md) |
 | [python/projects/py-toydb/](python/projects/py-toydb/) | ToyDB 文档数据库（**活跃**，CI 覆盖） | [README](python/projects/py-toydb/README.md)、[pyproject.toml](python/projects/py-toydb/pyproject.toml) |
 | [python/projects/strata-review/](python/projects/strata-review/) | 本地 Strata 只读 Git diff/代码审查工具（**活跃**） | [README](python/projects/strata-review/README.md)、[strata_review.py](python/projects/strata-review/strata_review.py) |
 | [Lyra email-digest](https://github.com/LiShuMing/lyra/tree/main/modules/email-digest) | Gmail/newsletter 邮件摘要；安装后命令 `my-email` | [README](https://github.com/LiShuMing/lyra/blob/main/modules/email-digest/README.md)、[pyproject.toml](https://github.com/LiShuMing/lyra/blob/main/modules/email-digest/pyproject.toml) |
@@ -227,17 +231,17 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 
 | 项目目录 | 用途 | 入口 |
 | --- | --- | --- |
-| [go/golab/](go/golab/) | Go 算法练习（LeetCode），每个源文件自带 `main` | [Makefile](go/golab/Makefile)、[源码](go/golab/src/leetcode/) |
+| [go/golab/](go/golab/) | 现代 Go 1.26 单模块（零外部依赖）：`idioms/` 惯用法套件（`iter.Seq`、`synctest`、Rosetta `expr`）与独立 LeetCode 题 | [README](go/golab/README.md)、[AGENTS](go/golab/AGENTS.md)、[go.mod](go/golab/go.mod)、[Makefile](go/golab/Makefile) |
 | [lyra/llm-wiki/](https://github.com/LiShuMing/lyra/tree/main/llm-wiki/) | 个人上下文维护 POC、CLI 与服务 | [README](https://github.com/LiShuMing/lyra/blob/main/llm-wiki/README.md)、[go.mod](https://github.com/LiShuMing/lyra/blob/main/llm-wiki/go.mod)、[Makefile](https://github.com/LiShuMing/lyra/blob/main/llm-wiki/Makefile) |
 
-mini Kubernetes 控制面按主题归入 [labs/k8s-lab/](labs/k8s-lab/)，其并发测试运行 `go test -race ./...`；`go/golab` 没有 `go.mod`，用其 `Makefile`（`make leetcode_<id>`）构建运行。旧 `go/hello/` 不存在。
+mini Kubernetes 控制面按主题归入 [labs/k8s-lab/](labs/k8s-lab/)，其并发测试运行 `go test -race ./...`；`go/golab` 使用 `make test` 运行 `idioms/` 竞态测试，`make leetcode_<id>` 单独构建运行 `src/leetcode/` 独立文件。旧 `go/hello/` 不存在。
 
 ## OCaml 与 Lean 4
 
 | 项目目录 | 用途 | 入口 |
 | --- | --- | --- |
-| [ocaml/](ocaml/) | 类型、模式匹配、Map、带显式错误的解释器和常量折叠 | [README](ocaml/README.md)、[教程](ocaml/TUTORIAL.md)、[Dune](ocaml/dune-project) |
-| [lean4/](lean4/) | 列表归纳、自然数 AST 和常量折叠正确性证明 | [README](lean4/README.md)、[教程](lean4/TUTORIAL.md)、[Lake](lean4/lakefile.lean) |
+| [ocaml/](ocaml/) | 类型、模式匹配、Map、带显式错误的解释器和常量折叠 | [README](ocaml/README.md)、[AGENTS](ocaml/AGENTS.md)、[Makefile](ocaml/Makefile)、[教程](ocaml/TUTORIAL.md) |
+| [lean4/](lean4/) | 列表归纳、自然数 AST 和常量折叠正确性证明 | [README](lean4/README.md)、[AGENTS](lean4/AGENTS.md)、[Makefile](lean4/Makefile)、[教程](lean4/TUTORIAL.md) |
 
 Haskell 的四个旧项目及语言指南已按所有者要求移除，不再作为开发入口。
 它们不是新项目的等价迁移。
@@ -248,6 +252,7 @@ Haskell 的四个旧项目及语言指南已按所有者要求移除，不再作
 
 | 项目目录 | 技术与用途 | 入口 |
 | --- | --- | --- |
+| [typescript/](typescript/) | 零依赖严格 TypeScript 实验台（Node 22 原生执行 + `tsc --noEmit`）：类型体操、Rosetta `expr`、异步资源与边界校验 | [README](typescript/README.md)、[AGENTS](typescript/AGENTS.md)、[Makefile](typescript/Makefile)、[tsconfig](typescript/tsconfig.json) |
 | [carina](https://github.com/LiShuMing/carina/tree/main) | Python/FastAPI + PostgreSQL + React/TypeScript；原 Panming | [README](https://github.com/LiShuMing/carina/blob/main/README.md)、[pyproject.toml](https://github.com/LiShuMing/carina/blob/main/pyproject.toml)、[web](https://github.com/LiShuMing/carina/tree/main/web/) |
 | [lyra/](https://github.com/LiShuMing/lyra/tree/main/) | React/Vite + Python/FastAPI + Go；统一个人工作台 | [package.json](https://github.com/LiShuMing/lyra/blob/main/package.json)、[pyproject.toml](https://github.com/LiShuMing/lyra/blob/main/pyproject.toml)、[部署说明](https://github.com/LiShuMing/lyra/blob/main/docs/deployment.md) |
 | [lyra/src/](https://github.com/LiShuMing/lyra/tree/main/src/) | React 前端页面、组件与客户端逻辑 | [pages](https://github.com/LiShuMing/lyra/tree/main/src/pages/)、[components](https://github.com/LiShuMing/lyra/tree/main/src/components/) |
@@ -260,7 +265,7 @@ Haskell 的四个旧项目及语言指南已按所有者要求移除，不再作
 
 | 目录或文件 | 用途 | 入口 |
 | --- | --- | --- |
-| [shell/bin/](shell/bin/) | SSH/SCP、历史记录导出、SQLite 等个人脚本 | [README](shell/bin/README.md) |
+| [shell/bin/](shell/bin/) | SSH/SCP、历史记录导出、SQLite 等个人脚本（总入口见 [shell/README.md](shell/README.md)、[shell/Makefile](shell/Makefile)） | [README](shell/bin/README.md) |
 | [shell/docker/](shell/docker/) | Docker 与 Folly 构建脚本 | [Dockerfile](shell/docker/Dockerfile)、[build_folly.sh](shell/docker/build_folly.sh) |
 | [shell/fio/](shell/fio/) | fio I/O 测试配置 | [1.fio](shell/fio/1.fio)、[build.sh](shell/fio/build.sh) |
 | [shell/mysql/](shell/mysql/) | MySQL 并发、TPCH benchmark 脚本 | [目录](shell/mysql/) |

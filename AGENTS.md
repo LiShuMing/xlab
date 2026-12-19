@@ -28,6 +28,7 @@ Canonical root instruction entry point for AI coding agents working in `xlab`
 - `AGENTS.md` — Repo-wide governance, routing, reuse, and verification discipline (this file).
 - [PROJECTS.md](PROJECTS.md) — Sole project index (do not duplicate trees here; sync on add/move/remove).
 - [README.md](README.md) — Human-facing overview, quick start, and [build/CI scope](README.md#build-and-ci-scope).
+- [ROADMAP.md](ROADMAP.md) — Multi-language architecture & learning roadmap.
 - [tools/modules.toml](tools/modules.toml) — Machine-readable module tiers, languages, offline test commands, Ruff/CI scopes, and allowed cross-lab dependencies.
 - Keep `README.md` / `Makefile` as the source of run commands; do not duplicate long command catalogues into `AGENTS.md`. Keep long-term backlogs in `ROADMAP.md` or `docs/design/`, not inside `AGENTS.md`.
 
@@ -56,7 +57,7 @@ One directory answers one organizing dimension — decide the home before creati
 
 | The work is about … | Home | Test |
 | --- | --- | --- |
-| a language: syntax, standard library, toolchain | `cc/`, `python/`, `rust/`, `go/`, `java/`, `ocaml/`, `lean4/`, `shell/` | the exercise loses meaning in another language |
+| a language: syntax, standard library, toolchain | `cc/`, `python/`, `rust/`, `go/`, `typescript/`, `java/`, `ocaml/`, `lean4/`, `shell/` | the exercise loses meaning in another language |
 | a mechanism, system, or product | `labs/<topic>/` | the topic survives a rewrite in another language |
 | knowledge without runnable code | `docs/` | the content survives deleting all code |
 | the repository itself | `tools/` | it serves the repo, not a topic |
@@ -86,12 +87,12 @@ Rules for `labs/` (details in [labs/README.md](labs/README.md), mechanically enf
   (`CARGO_TARGET_DIR`, `UV_CACHE_DIR`, `UV_LINK_MODE=hardlink`, `GOMODCACHE`). Keep secrets strictly
   in `$HOME/.env`, never in `$HOME/.ENVS/`. OCaml/Lean 4 activate via `source tools/learning-env.sh`
   (no `sorry`, `admit`, or custom axioms; warnings fail builds).
-- **Unified lab dispatcher** ([tools/lab.py](tools/lab.py)):
+- **Unified lab & tree dispatcher** ([tools/lab.py](tools/lab.py)):
   ```bash
-  python3 tools/lab.py list              # inspect tiers, langs, and contract status
-  python3 tools/lab.py test <lab>        # run the manifest-declared offline_test
-  python3 tools/lab.py doctor <lab>      # run host/env diagnostics (Tier 3 / supported labs)
-  python3 tools/lab.py lint <lab>        # run configured formatter/linter checks
+  python3 tools/lab.py list --all        # inspect labs + language trees, tiers, and contracts
+  python3 tools/lab.py test <target>     # run manifest offline_test (lab or tree, e.g. typescript)
+  python3 tools/lab.py doctor <target>   # run host/env diagnostics (Tier 3 labs & language trees)
+  python3 tools/lab.py lint <target>     # run configured formatter/linter checks
   ```
 - **Repository guards (run before committing)**:
   ```bash

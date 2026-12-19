@@ -1,75 +1,88 @@
-CXX = g++
-CXXFLAGS = -std=c++17 -O0 -fno-omit-frame-pointer -g
-# CXXFLAGS = -std=c++17 -O2
+CXX ?= g++
+MODE ?= debug
+STD ?= auto
+EXTRA_CXXFLAGS ?=
+LDFLAGS ?= -pthread
 
-# Get the directory where this Makefile is located
-# This allows the Makefile to work when called with -f from subdirectories
-MAKEFILE_PATH := $(abspath $(lastword $(MAKEFILE_LIST)))
-MAKEFILE_DIR := $(dir $(MAKEFILE_PATH))
-
-# Determine if we're running from the Makefile's directory or from a subdirectory
-# If Makefile is in current directory, use simple relative paths
-# Otherwise, use paths relative to the Makefile location
-CURRENT_DIR := $(abspath .)
-ifeq ($(MAKEFILE_DIR),$(CURRENT_DIR)/)
-    # Running from Makefile's directory
-    BIN_DIR = bin
-    SRC_LEETCODE_DIR = src/leetcode
-	SRC_HACKERRANK_DIR = src/hackerrank
-    SRC_ALGO_DIR = src/algo
-    SRC_LCR_DIR = src/lcr
-    SRC_DAILYPROGRAMMER_DIR = src/dailyprogrammer
-    SRC_MSJD_DIR = src/msjd
-    SRC_OI_DIR = src/oi
+ifeq ($(STD),auto)
+STD_FLAG := $(shell $(CXX) -std=c++20 -x c++ -fsyntax-only /dev/null 2>/dev/null && echo -std=c++20 || ($(CXX) -std=c++2a -x c++ -fsyntax-only /dev/null 2>/dev/null && echo -std=c++2a || echo -std=c++17))
 else
-    # Running from subdirectory with -f flag, use paths relative to Makefile
-    BIN_DIR = $(MAKEFILE_DIR)bin
-    SRC_LEETCODE_DIR = $(MAKEFILE_DIR)src/leetcode
-    SRC_HACKERRANK_DIR = $(MAKEFILE_DIR)src/hackerrank
-    SRC_ALGO_DIR = $(MAKEFILE_DIR)src/algo
-    SRC_LCR_DIR = $(MAKEFILE_DIR)src/lcr
-    SRC_DAILYPROGRAMMER_DIR = $(MAKEFILE_DIR)src/dailyprogrammer
-    SRC_MSJD_DIR = $(MAKEFILE_DIR)src/msjd
-    SRC_OI_DIR = $(MAKEFILE_DIR)src/oi
+STD_FLAG := -std=$(STD)
 endif
 
-# Pattern rule for leetcode files - automatically builds any leetcode_*.cc file
+ifeq ($(MODE),debug)
+MODE_FLAGS := -O0 -g -fno-omit-frame-pointer -Wall -Wextra
+else ifeq ($(MODE),release)
+MODE_FLAGS := -O2 -DNDEBUG -Wall
+else ifeq ($(MODE),asan)
+MODE_FLAGS := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra
+else
+$(error Unknown MODE '$(MODE)'. Expected: debug, release, or asan)
+endif
+
+CXXFLAGS = $(STD_FLAG) $(MODE_FLAGS) $(EXTRA_CXXFLAGS)
+
+# Support calling this Makefile with -f from subdirectories.
+MAKEFILE_PATH := $(abspath $(lastword $(MAKEFILE_LIST)))
+MAKEFILE_DIR := $(dir $(MAKEFILE_PATH))
+CURRENT_DIR := $(abspath .)
+
+ifeq ($(MAKEFILE_DIR),$(CURRENT_DIR)/)
+BASE_DIR :=
+else
+BASE_DIR := $(MAKEFILE_DIR)
+endif
+
+BIN_ROOT := $(BASE_DIR)bin
+BIN_DIR := $(BIN_ROOT)/$(MODE)
+SRC_LEETCODE_DIR := $(BASE_DIR)src/leetcode
+SRC_HACKERRANK_DIR := $(BASE_DIR)src/hackerrank
+SRC_ALGO_DIR := $(BASE_DIR)src/algo
+SRC_LCR_DIR := $(BASE_DIR)src/lcr
+SRC_DAILYPROGRAMMER_DIR := $(BASE_DIR)src/dailyprogrammer
+SRC_MSJD_DIR := $(BASE_DIR)src/msjd
+SRC_OI_DIR := $(BASE_DIR)src/oi
+
+SMOKE_TARGETS := oi_prefix_sum algo_dsu algo_fenwick leetcode_1102 lcr_161
+OI_TEST_TARGETS := oi_prefix_sum oi_ternary_search oi_tree_difference oi_segment_tree_rollback_dsu_test
+ALGO_TEST_TARGETS := algo_dsu algo_fenwick algo_sparse_table algo_monotonic_queue algo_segment_tree
+
+.PHONY: help doctor test smoke test-oi test-algo algo_all new clean
+
+# Pattern rules (build into bin/<MODE>/)
 leetcode_%: $(SRC_LEETCODE_DIR)/leetcode_%.cc
 	@mkdir -p $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $<
+	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $< $(LDFLAGS)
 
-# Pattern rule for LCR files
 lcr_%: $(SRC_LCR_DIR)/lcr_%.cc
 	@mkdir -p $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $<
+	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $< $(LDFLAGS)
 
 hackerrank_%: $(SRC_HACKERRANK_DIR)/hackerrank_%.cc
 	@mkdir -p $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $<
+	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $< $(LDFLAGS)
 
-# Pattern rule for algo files - only build specified file if needed
 algo_%: $(SRC_ALGO_DIR)/algo_%.cc
 	@mkdir -p $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $<
+	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $< $(LDFLAGS)
 
 concurrent_%: $(SRC_ALGO_DIR)/concurrent/concurrent_%.cc
 	@mkdir -p $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $<
+	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $< $(LDFLAGS)
 
 dp_%: $(SRC_DAILYPROGRAMMER_DIR)/dp_%.cc
 	@mkdir -p $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $<
+	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $< $(LDFLAGS)
 
 jd_%: $(SRC_MSJD_DIR)/jd_%.cc
 	@mkdir -p $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $<
+	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $< $(LDFLAGS)
 
-# Pattern rule for OI notes (file names already carry the oi prefix: oi1.cc, oi2.cc ...)
 oi%: $(SRC_OI_DIR)/oi%.cc
 	@mkdir -p $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $<
+	$(CXX) $(CXXFLAGS) -o $(BIN_DIR)/$@ $< $(LDFLAGS)
 
-# Run targets: build then execute (e.g. make run_leetcode_1102 [ARGS="..."])
+# Build and execute targets
 run_leetcode_%: leetcode_%
 	$(BIN_DIR)/leetcode_$* $(ARGS)
 
@@ -94,35 +107,99 @@ run_jd_%: jd_%
 run_oi%: oi%
 	$(BIN_DIR)/oi$* $(ARGS)
 
-# Test: build a few targets to verify toolchain and Makefile in this env
-test: leetcode_1102 lcr_161
-	@echo "test: build ok"
+smoke: $(SMOKE_TARGETS)
+	@for t in $(SMOKE_TARGETS); do \
+		echo "=== RUN $$t ($(MODE)) ==="; \
+		$(BIN_DIR)/$$t || exit 1; \
+	done
+	@echo "smoke: $(words $(SMOKE_TARGETS)) targets passed ($(MODE), $(STD_FLAG))"
 
-# Convenience target to build all algorithms
-algo_all: $(patsubst $(SRC_ALGO_DIR)/algo_%.cc,algo_%, $(wildcard $(SRC_ALGO_DIR)/algo_*.cc))
+test: smoke
+
+test-oi: $(OI_TEST_TARGETS)
+	@for t in $(OI_TEST_TARGETS); do \
+		echo "=== RUN $$t ($(MODE)) ==="; \
+		$(BIN_DIR)/$$t || exit 1; \
+	done
+	@echo "test-oi: $(words $(OI_TEST_TARGETS)) targets passed ($(MODE))"
+
+test-algo: $(ALGO_TEST_TARGETS)
+	@for t in $(ALGO_TEST_TARGETS); do \
+		echo "=== RUN $$t ($(MODE)) ==="; \
+		$(BIN_DIR)/$$t || exit 1; \
+	done
+	@echo "test-algo: $(words $(ALGO_TEST_TARGETS)) targets passed ($(MODE))"
+
+algo_all: $(patsubst $(SRC_ALGO_DIR)/algo_%.cc,algo_%,$(wildcard $(SRC_ALGO_DIR)/algo_*.cc))
 
 $(BIN_DIR)/%: $(SRC_ALGO_DIR)/%.cc
 	@mkdir -p $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $@ $<
+	$(CXX) $(CXXFLAGS) -o $@ $< $(LDFLAGS)
+
+doctor:
+	@echo "=== cc/algo Doctor ==="
+	@printf "CXX:      "
+	@$(CXX) --version | head -n1
+	@echo "STD_FLAG: $(STD_FLAG)"
+	@echo "MODE:     $(MODE) ($(MODE_FLAGS))"
+	@printf "ASan:     "
+	@if printf 'int main(){return 0;}\n' | $(CXX) -x c++ -fsanitize=address,undefined -o /dev/null - 2>/dev/null; then \
+		echo "available"; \
+	else \
+		echo "unavailable"; \
+	fi
+	@echo "Sources:  algo=$$(ls -1 $(SRC_ALGO_DIR)/algo_*.cc 2>/dev/null | wc -l | tr -d ' '), oi=$$(ls -1 $(SRC_OI_DIR)/oi*.cc 2>/dev/null | wc -l | tr -d ' '), leetcode=$$(ls -1 $(SRC_LEETCODE_DIR)/leetcode_*.cc 2>/dev/null | wc -l | tr -d ' '), lcr=$$(ls -1 $(SRC_LCR_DIR)/lcr_*.cc 2>/dev/null | wc -l | tr -d ' ')"
+
+new:
+	@if [ -z "$(TYPE)" ] || [ -z "$(NAME)" ]; then \
+		echo "Usage: make new TYPE=algo|oi|leetcode|lcr NAME=<name>" >&2; \
+		exit 2; \
+	fi
+	@case "$(TYPE)" in \
+		algo) target="$(SRC_ALGO_DIR)/algo_$(NAME).cc"; run_cmd="make run_algo_$(NAME)" ;; \
+		oi) target="$(SRC_OI_DIR)/oi_$(NAME).cc"; run_cmd="make run_oi_$(NAME)" ;; \
+		leetcode) target="$(SRC_LEETCODE_DIR)/leetcode_$(NAME).cc"; run_cmd="make run_leetcode_$(NAME)" ;; \
+		lcr) target="$(SRC_LCR_DIR)/lcr_$(NAME).cc"; run_cmd="make run_lcr_$(NAME)" ;; \
+		*) echo "Unsupported TYPE='$(TYPE)'. Use algo, oi, leetcode, or lcr." >&2; exit 2 ;; \
+	esac; \
+	if [ -e "$$target" ]; then \
+		echo "Refusing to overwrite existing $$target" >&2; \
+		exit 1; \
+	fi; \
+	printf '%s\n' \
+		'// Topic: $(NAME)' \
+		'// Time: O(...)  Space: O(...)' \
+		'#include "../include/fwd.h"' \
+		'' \
+		'namespace {' \
+		'' \
+		'int SolveExample(int x) {' \
+		'    return x * 2;' \
+		'}' \
+		'' \
+		'}  // namespace' \
+		'' \
+		'int main() {' \
+		'    assert(SolveExample(21) == 42);' \
+		'    cout << "[PASS] $(TYPE)_$(NAME)" << endl;' \
+		'    return 0;' \
+		'}' > "$$target"; \
+	echo "Created $$target (run: $$run_cmd)"
 
 clean:
-	rm -f $(BIN_DIR)/*
+	rm -rf $(BIN_ROOT)
 
-# Help target
 help:
-	@echo "Available targets:"
+	@echo "cc/algo targets (MODE=debug|release|asan, STD=auto|c++20|c++2a|c++17):"
+	@echo "  doctor             - Check compiler, C++ standard, ASan, and file counts"
+	@echo "  smoke / test       - Build and execute representative targets across categories"
+	@echo "  test-oi            - Build and execute src/oi/ self-tests"
+	@echo "  test-algo          - Build and execute core src/algo/ data structure tests"
+	@echo "  new TYPE=... NAME= - Scaffold a new algo|oi|leetcode|lcr file"
 	@echo "  leetcode_<n>       - Build (e.g., make leetcode_1102)"
-	@echo "  lcr_<n>            - Build (e.g., make lcr_159)"
-	@echo "  run_leetcode_<n>   - Build and run (e.g., make run_leetcode_1102 [ARGS='...'])"
-	@echo "  run_lcr_<n>        - Build and run (e.g., make run_lcr_161)"
-	@echo "  run_algo_<name>    - Build and run algo (run_jd_*, run_dp_*, etc.)"
-	@echo "  (Linux 实验已迁到 ../../labs/linux：make -C ../../labs/linux all)"
-	@echo "  test               - Build a few targets to verify env"
-	@echo "  clean              - Remove all binaries"
-	@echo ""
-	@echo "Usage:"
-	@echo "  make leetcode_1102"
-	@echo "  make run_leetcode_1102"
-	@echo "  make run_leetcode_1102 ARGS='arg1 arg2'"
-	@echo "  make test"
-	@echo "  make -f ../Makefile run_leetcode_1102   # from subdir"
+	@echo "  lcr_<n>            - Build (e.g., make lcr_161)"
+	@echo "  algo_<name>        - Build (e.g., make algo_dsu)"
+	@echo "  oi_<name>          - Build (e.g., make oi_prefix_sum)"
+	@echo "  run_<target>       - Build and run (e.g., MODE=asan make run_oi_prefix_sum)"
+	@echo "  algo_all           - Build all src/algo/algo_*.cc targets"
+	@echo "  clean              - Remove bin/ outputs"

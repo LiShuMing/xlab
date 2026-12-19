@@ -1,0 +1,18 @@
+# Go lint baseline for `go/golab` (Go 1.26.2, Effective Go).
+# Formatting: `gofmt -l .` must be empty.
+# Concurrency: all tests must pass `go test -race -count=1 ./idioms/...`.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - errorlint
+    - contextcheck
+    - gocritic
+    - exhaustive
+    - unparam
+    - unused
+    - nilerr
