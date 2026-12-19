@@ -2,6 +2,15 @@
 
 > 本报告由 `python3 tools/lab.py dashboard` 从各实验最新实测 `bench-report-v1` 产物聚合生成，同代码库一起维护（交互式可视化版本见 [DASHBOARD.html](DASHBOARD.html)，演进路线见 [ROADMAP.md](ROADMAP.md)，变更台账见 [CHANGELOG.md](CHANGELOG.md)）。
 
+## 目录
+
+- [执行环境与阅读指南](#执行环境与阅读指南)
+- [全局总览（按技术领域归类）](#全局总览按技术领域归类)
+- [一、数据结构、缓存与存储引擎](#一数据结构缓存与存储引擎)（`cache` · `hashmap` · `lowlevel` · `tinykv`）
+- [二、并发、运行时与内核控制面](#二并发运行时与内核控制面)（`counting` · `k8s-lab` · `linux` · `runtime`）
+- [三、查询优化、增量计算与编译器](#三查询优化增量计算与编译器)（`interpreter` · `ivm` · `query-optimizer`）
+- [四、分布式数据与执行引擎](#四分布式数据与执行引擎)（`daft` · `raylab`）
+
 ## 执行环境与阅读指南
 
 - **覆盖范围**：共聚合 **16** 份原始快照，去重归纳为 **13** 条实测轨道（分布于 **4** 个技术领域）。

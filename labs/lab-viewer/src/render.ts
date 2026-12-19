@@ -623,6 +623,98 @@ const BASE_STYLES = `
     padding: 1px 5px;
     border-radius: 4px;
   }
+  html { scroll-behavior: smooth; }
+  [id] { scroll-margin-top: 20px; }
+  .page-layout {
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 22px 20px 48px;
+    display: grid;
+    grid-template-columns: 276px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .page-content { min-width: 0; }
+  .page-layout > main.page-content { max-width: none; margin: 0; padding: 0; }
+  .toc-sidebar {
+    position: sticky;
+    top: 18px;
+    max-height: calc(100vh - 36px);
+    overflow-y: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 12px 16px;
+  }
+  .toc-drawer { margin: 0; }
+  .toc-drawer > summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--navy);
+    padding: 2px 6px 10px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc-drawer > summary::-webkit-details-marker { display: none; }
+  .toc-count {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--teal);
+    background: var(--teal-soft);
+    border-radius: 999px;
+    padding: 1px 8px;
+  }
+  .toc-list { list-style: none; margin: 0; padding: 0; }
+  .toc-group { margin-top: 10px; padding-top: 8px; border-top: 1px dashed #e2eaf1; }
+  .toc-link {
+    display: block;
+    padding: 5px 8px;
+    border-radius: 6px;
+    border-left: 3px solid transparent;
+    color: var(--text);
+    font-size: 12.5px;
+    line-height: 1.4;
+    text-decoration: none;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+  .toc-link:hover { background: #f1f6f9; color: var(--teal); text-decoration: none; }
+  .toc-link.is-active {
+    background: var(--teal-soft);
+    color: var(--teal);
+    border-left-color: var(--teal);
+    font-weight: 600;
+  }
+  .toc-domain-link { font-weight: 700; color: var(--navy); font-size: 12.5px; }
+  .toc-sublist { list-style: none; margin: 2px 0 0; padding: 0 0 0 8px; }
+  .toc-item-link {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  .toc-item-slug {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 600;
+    color: inherit;
+  }
+  .toc-item-desc {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .toc-link.is-active .toc-item-desc { color: var(--teal); }
+  @media (max-width: 1040px) {
+    .page-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .toc-sidebar { position: static; max-height: none; }
+  }
   @media (max-width: 900px) {
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .guide-grid, .trend-grid { grid-template-columns: 1fr; }
@@ -632,6 +724,45 @@ const BASE_STYLES = `
     .kpi-grid { grid-template-columns: 1fr; }
   }
 `;
+
+const TOC_SCROLLSPY_JS = `(() => {
+  'use strict';
+  const links = Array.from(document.querySelectorAll('.toc-sidebar a.toc-link[href^="#"]'));
+  if (!links.length) return;
+  const byId = new Map();
+  for (const link of links) {
+    const id = link.getAttribute('href').slice(1);
+    if (id) byId.set(id, link);
+  }
+  const setActive = (id) => {
+    const target = byId.get(id);
+    if (!target) return;
+    for (const link of links) link.classList.toggle('is-active', link === target);
+    target.scrollIntoView({ block: 'nearest' });
+  };
+  for (const link of links) {
+    link.addEventListener('click', () => setActive(link.getAttribute('href').slice(1)));
+  }
+  if ('IntersectionObserver' in window) {
+    const targets = Array.from(byId.keys())
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length > 0 && visible[0].target.id) {
+          setActive(visible[0].target.id);
+        }
+      },
+      { rootMargin: '-12% 0px -70% 0px', threshold: 0 },
+    );
+    for (const el of targets) observer.observe(el);
+  }
+  if (location.hash.length > 1) setActive(decodeURIComponent(location.hash.slice(1)));
+  else if (links[0]) setActive(links[0].getAttribute('href').slice(1));
+})();`;
 
 export function renderHtml(reports: readonly NormalizedReport[]): string {
   const cards = reports.map((r, idx) => renderReportCardHtml(r, idx)).join("");
@@ -731,11 +862,26 @@ export function renderCatalogMarkdown(reports: readonly NormalizedReport[]): str
     tracks.some((t) => t.domainId === d.id),
   );
 
+  const mdTocLines: string[] = [
+    "## 目录",
+    "",
+    "- [执行环境与阅读指南](#执行环境与阅读指南)",
+    "- [全局总览（按技术领域归类）](#全局总览按技术领域归类)",
+    ...activeDomains.map((d) => {
+      const domainTracks = tracks.filter((t) => t.domainId === d.id);
+      const labSummary = domainTracks.map((t) => `\`${t.lab}\``).join(" · ");
+      const ghSlug = d.title.replace(/[、，,（）()]/g, "").replace(/\s+/g, "-").toLowerCase();
+      return `- [${d.title}](#${ghSlug})（${labSummary}）`;
+    }),
+    "",
+  ];
+
   const lines: string[] = [
     "# xlab Cross-Lab Benchmark Catalog",
     "",
     "> 本报告由 `python3 tools/lab.py dashboard` 从各实验最新实测 `bench-report-v1` 产物聚合生成，同代码库一起维护（交互式可视化版本见 [DASHBOARD.html](DASHBOARD.html)，演进路线见 [ROADMAP.md](ROADMAP.md)，变更台账见 [CHANGELOG.md](CHANGELOG.md)）。",
     "",
+    ...mdTocLines,
     "## 执行环境与阅读指南",
     "",
     `- **覆盖范围**：共聚合 **${reports.length}** 份原始快照，去重归纳为 **${tracks.length}** 条实测轨道（分布于 **${activeDomains.length}** 个技术领域）。`,
@@ -843,14 +989,33 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
     .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.badge)}</option>`)
     .join("");
 
-  const domainNavPills = [
-    `<a class="nav-pill" href="#overview">全局总览</a>`,
-    ...(trendCharts.length > 0 ? [`<a class="nav-pill" href="#trends">历史趋势</a>`] : []),
-    ...activeDomains.map(
-      (d) =>
-        `<a class="nav-pill" href="#domain-${escapeHtml(d.id)}">${escapeHtml(d.title)} (${tracks.filter((t) => t.domainId === d.id).length})</a>`,
-    ),
-  ].join("");
+  const tocGroupsHtml = activeDomains
+    .map((domain) => {
+      const domainTracks = tracks.filter((t) => t.domainId === domain.id);
+      const itemsHtml = domainTracks
+        .map((track) => {
+          const narrative = getLabNarrative(track.lab);
+          const desc = narrative?.shortTitle ?? track.suite;
+          return `<li><a class="toc-link toc-item-link" href="#${escapeHtml(track.anchorId)}"><span class="toc-item-slug">${escapeHtml(track.lab)}</span><span class="toc-item-desc">${escapeHtml(desc)}</span></a></li>`;
+        })
+        .join("");
+      return `<li class="toc-group"><a class="toc-link toc-domain-link" href="#domain-${escapeHtml(domain.id)}">${escapeHtml(domain.title)}</a><ul class="toc-sublist">${itemsHtml}</ul></li>`;
+    })
+    .join("");
+
+  const tocSidebarHtml = `<aside class="toc-sidebar" aria-label="目录导航">
+  <details class="toc-drawer" open>
+    <summary><span>目录导航</span><span class="toc-count">${tracks.length} 轨道</span></summary>
+    <nav aria-label="博客目录">
+      <ul class="toc-list">
+        <li><a class="toc-link" href="#summary">执行概览与阅读指南</a></li>
+        <li><a class="toc-link" href="#overview">全局实测总览表</a></li>
+        ${trendCharts.length > 0 ? '<li><a class="toc-link" href="#trends">多轮运行趋势</a></li>' : ""}
+        ${tocGroupsHtml}
+      </ul>
+    </nav>
+  </details>
+</aside>`;
 
   let cardIndex = 0;
   const domainSectionsHtml = activeDomains
@@ -876,7 +1041,8 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
       : "";
 
   const reportUiJs = loadSharedReportUiJs();
-  const inlineScript = reportUiJs.length > 0 ? `<script>\n${reportUiJs}\n</script>` : "";
+  const combinedJs = [reportUiJs, TOC_SCROLLSPY_JS].filter((s) => s.length > 0).join("\n");
+  const inlineScript = combinedJs.length > 0 ? `<script>\n${combinedJs}\n</script>` : "";
 
   return `<!doctype html>
 <html lang="zh-CN">
@@ -890,7 +1056,7 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
 <header class="hero">
   <div class="hero-inner">
     <h1>xlab 跨 Lab 性能与机制基准总报告</h1>
-    <p class="subtitle">先看结论与边界，再按领域定位差异，最后展开详细图表与原始指标表（100% 离线自包含，同代码库一起维护）</p>
+    <p class="subtitle">先看结论与边界，再按左侧目录定位领域与实验，最后展开详细图表与原始指标表（100% 离线自包含，同代码库一起维护）</p>
     <div class="hero-pills">
       <span class="hero-pill">CPU: ${escapeHtml(host.cpu)}</span>
       <span class="hero-pill">OS: ${escapeHtml(host.os)}</span>
@@ -899,8 +1065,10 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
     </div>
   </div>
 </header>
-<main>
-  <section class="kpi-grid" aria-label="Key Metrics">
+<div class="page-layout">
+${tocSidebarHtml}
+<main class="page-content">
+  <section id="summary" class="kpi-grid" aria-label="Key Metrics">
     <div class="kpi-card">
       <div class="kpi-label">实测实验轨道</div>
       <div class="kpi-value">${tracks.length}</div>
@@ -927,7 +1095,7 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
     <div class="guide-box">
       <h3>怎么读这份报告（Reading Guide）</h3>
       <ul>
-        <li><strong>按领域分块浏览</strong>：点击下方蓝色导航胶囊快速跳至四大领域；点击总览表中的 Lab 名称可直接跳转并自动展开详情。</li>
+        <li><strong>左侧目录快速跳转</strong>：桌面端左侧目录始终吸顶并随滚动高亮当前章节；点击任意技术域或 Lab 即可直达并自动展开详情（窄屏下可折叠目录抽屉）。</li>
         <li><strong>指标方向与高亮</strong>：表头与图表右上角均标明方向（<code>↓ 越低越好</code> 如延迟/内存/探查次数；<code>↑ 越高越好</code> 如吞吐/命中率/加速比），条形图中深青绿色条表示该组最优变体。</li>
         <li><strong>分层证据防刷屏</strong>：多负载大矩阵（如 <code>cache</code>、<code>hashmap</code>、<code>counting</code>）默认展示前 2 个核心场景，其余子表折叠在卡片底部，点击即可展开并支持关键词筛选与按列排序。</li>
       </ul>
@@ -938,11 +1106,6 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
       <p><strong>未在本机实测项</strong>：依赖现代 Linux 6.12+（<code>ebpf</code>/<code>async-io</code>/<code>reactor</code>）、GCC ≥ 10（<code>slatedb-oss</code>）、CUDA GPU（<code>gpu-kernel</code>/<code>llama-cpp</code>/<code>llm-system</code>）及 Apple Silicon（<code>mac-lens</code> 原生 GPU/<code>blender-labs</code>）的实验见 <code>labs/ROADMAP.md</code> Handoff A–D。</p>
     </div>
   </section>
-
-  <nav class="domain-nav" aria-label="Domain Navigation">
-    <span class="domain-nav-label">快速跳转：</span>
-    ${domainNavPills}
-  </nav>
 
   <article class="card" id="overview" data-report-explorer>
     <h2>全局实测总览（Overview）</h2>
@@ -982,6 +1145,7 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
   ${trendsBlockHtml}
   ${domainSectionsHtml}
 </main>
+</div>
 ${inlineScript}
 </body>
 </html>

@@ -493,6 +493,8 @@ test("preserves v1.1 provenance, notes, artifacts, computes regression diffs, an
     assert.match(catHtml, /data-report-explorer/);
     assert.match(catHtml, /data-report-table/);
     assert.match(catHtml, /data-report-filter="domain"/);
+    assert.match(catHtml, /class="toc-sidebar"/);
+    assert.match(catHtml, /class="page-layout"/);
     assert.match(catHtml, /一、数据结构、缓存与存储引擎/);
     assert.equal(
       sanitizeOsLabel("Linux 4.19.91-011.vendor.el7.x86_64 (x86_64)"),
