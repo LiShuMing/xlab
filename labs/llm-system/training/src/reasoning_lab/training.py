@@ -18,10 +18,11 @@ from __future__ import annotations
 import json
 import shutil
 import statistics
-import sys
 import time
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import torch
 
@@ -41,27 +42,25 @@ from .tasks import verify
 log = get_logger("train")
 
 
-def _create_paged_rollout_engine(model, cfg):
-    """Lazily load `PagedRolloutEngine` from sibling `bridge/` + `engine/` inside `llm-system`."""
-    system_root = Path(__file__).resolve().parents[3]
-    for sub in ("engine/src", "bridge/src"):
-        candidate = system_root / sub
-        if candidate.is_dir() and str(candidate) not in sys.path:
-            sys.path.insert(0, str(candidate))
-    from llm_system_bridge.grpo_rollout import PagedRolloutEngine
+RolloutEngineFactory = Callable[[Any, Any], Any]
+_ROLLOUT_BACKENDS: dict[str, RolloutEngineFactory] = {}
 
-    max_running = max(32, cfg.rollout_prompt_batch_size * cfg.group_size)
-    max_batched = max(512, cfg.rollout_prompt_batch_size * (cfg.max_length // 2))
-    return PagedRolloutEngine(
-        model,
-        num_kv_blocks=cfg.rollout_kv_blocks,
-        block_size=16,
-        max_seq_len=cfg.max_length,
-        max_num_batched_tokens=max_batched,
-        max_running_seqs=max_running,
-        enable_prefix_cache=True,
-        eviction_policy="lfu",
-    )
+
+def register_rollout_backend(name: str, factory: RolloutEngineFactory) -> None:
+    """Register an external rollout backend (e.g. from `bridge/`) without reverse imports."""
+    _ROLLOUT_BACKENDS[name] = factory
+
+
+def _create_paged_rollout_engine(model, cfg):
+    """Instantiate the registered `paged` rollout engine supplied by `bridge/`."""
+    factory = _ROLLOUT_BACKENDS.get("paged")
+    if factory is None:
+        raise RuntimeError(
+            "No 'paged' rollout backend is registered. Import `llm_system_bridge.grpo_rollout` "
+            "or call `reasoning_lab.training.register_rollout_backend('paged', factory)` before "
+            "running GRPO with rollout_backend='paged'."
+        )
+    return factory(model, cfg)
 
 
 def normalized_advantages(rewards: torch.Tensor) -> torch.Tensor:

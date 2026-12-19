@@ -91,9 +91,10 @@ void BPF_PROG(prio_fifo_enqueue, struct task_struct *p, u64 enq_flags) {
   if (is_high_prio(p)) {
     scx_bpf_dsq_insert(p, DSQ_HIGH, high_slice_ns, enq_flags);
     __sync_fetch_and_add(&nr_high_enqueues, 1);
-    /* Preempt CPU 0 immediately when the explicitly prioritized TGID wakes up. */
+    /* Preempt the task's last/target CPU immediately when the prioritized TGID wakes up. */
     if (enable_preempt && target_tgid != 0 && p->tgid == (s32)target_tgid) {
-      scx_bpf_kick_cpu(0, SCX_KICK_PREEMPT);
+      s32 target_cpu = scx_bpf_task_cpu(p);
+      scx_bpf_kick_cpu(target_cpu >= 0 ? target_cpu : 0, SCX_KICK_PREEMPT);
       __sync_fetch_and_add(&nr_high_preempt_kicks, 1);
     }
   } else {

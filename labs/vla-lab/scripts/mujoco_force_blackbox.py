@@ -286,7 +286,7 @@ def run_and_record(
 
     table = pa.table(rows)
     pq.write_table(table, parquet_path, compression="zstd")
-    io.mimsave(video_path, np.stack(frames), fps=cam_hz)
+    imageio.mimsave(video_path, np.stack(frames), fps=cam_hz)
 
     # 模拟工业黑匣子按“法向/合接触力超限窗口”做毫秒级多模态切片检索
     loaded = pq.read_table(parquet_path)

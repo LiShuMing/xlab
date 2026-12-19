@@ -13,6 +13,7 @@ A4 (M3.2 Confidence Early-Abort Pareto Frontier on 40 Countdown dev prompts x n=
 
 from __future__ import annotations
 
+import argparse
 import json
 import statistics
 import time
@@ -37,14 +38,16 @@ SYSTEM_ROOT = Path(__file__).resolve().parents[1]
 TRAIN_ROOT = SYSTEM_ROOT / "training"
 MODEL_DIR = TRAIN_ROOT / ".local" / "models" / "qwen3-0.6b"
 DATA_DIR = TRAIN_ROOT / ".local" / "data" / "countdown-v1"
-SFT_CKPT = (
-    TRAIN_ROOT
-    / ".local"
-    / "sft-runs"
-    / "20261109-165402-783588_countdown_sft_42"
-    / "checkpoints"
-    / "best.pt"
-)
+
+
+def _discover_latest_sft_ckpt(train_root: Path) -> Path:
+    sft_runs = train_root / ".local" / "sft-runs"
+    candidates = sorted(sft_runs.glob("*/checkpoints/best.pt")) if sft_runs.is_dir() else []
+    if not candidates:
+        raise FileNotFoundError(
+            f"No SFT checkpoint found under {sft_runs}; pass --sft-ckpt explicitly."
+        )
+    return candidates[-1]
 
 
 def _load_sft_adapter_state(ckpt_path: Path) -> dict[str, torch.Tensor]:
@@ -309,17 +312,25 @@ def _run_early_abort_pareto(
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model-dir", type=Path, default=MODEL_DIR)
+    parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
+    parser.add_argument("--sft-ckpt", type=Path, default=None)
+    parser.add_argument("--max-seconds", type=float, default=90.0)
+    args = parser.parse_args()
+
+    sft_ckpt = args.sft_ckpt or _discover_latest_sft_ckpt(TRAIN_ROOT)
     device = resolve_device("auto")
     env = probe_device_env(device)
     print(f"Device: {env['device_name']} [{env['arch_tag']}] ({env['total_memory_gib']} GiB)")
-    tokenizer = AutoTokenizer.from_pretrained(str(MODEL_DIR), local_files_only=True)
-    train_tasks = load_dataset(DATA_DIR, "train")
-    dev_tasks = load_dataset(DATA_DIR, "dev")
-    sft_adapter = _load_sft_adapter_state(SFT_CKPT)
+    tokenizer = AutoTokenizer.from_pretrained(str(args.model_dir), local_files_only=True)
+    train_tasks = load_dataset(args.data_dir, "train")
+    dev_tasks = load_dataset(args.data_dir, "dev")
+    sft_adapter = _load_sft_adapter_state(sft_ckpt)
 
     # Baseline SFT dev-40 accuracy before GRPO
     dtype = torch.bfloat16 if device.type in ("mps", "cuda") else torch.float32
-    sft_model, _ = load_model(MODEL_DIR, device=str(device), dtype=dtype, rank=16, alpha=16.0)
+    sft_model, _ = load_model(args.model_dir, device=str(device), dtype=dtype, rank=16, alpha=16.0)
     sft_model.load_adapter(sft_adapter)
     base_cfg = Config(
         stage="eval",
@@ -360,7 +371,7 @@ def main() -> None:
                 rollout_backend=backend,
                 group_size=gsize,
                 prompt_batch_size=pbatch,
-                max_seconds=90.0,
+                max_seconds=args.max_seconds,
                 device=device,
                 tokenizer=tokenizer,
                 train_tasks=train_tasks,

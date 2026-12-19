@@ -563,7 +563,7 @@
             major_after_retouch - major_after);
  
      printf("结论: madvise(MADV_DONTNEED) 释放物理页但保留虚拟地址映射\n");
-     printf("      再次访问会导致新的缺页（通常是 major page fault）\n");
+     printf("      匿名页再次访问会从零页重新分配物理页（触发 minor page fault，而非磁盘 major fault）\n");
  
      munmap(ptr, ALLOC_SIZE);
  }
@@ -680,6 +680,11 @@
      if (!ptr) {
          perror("malloc");
          return;
+     }
+
+     /* 与随机写对照组保持一致：先预触碰所有页，避免首轮缺页污染稳态吞吐 */
+     for (size_t i = 0; i < large_size; i += PAGE_SIZE) {
+         ptr[i] = 0;
      }
 
      struct timespec start, end;

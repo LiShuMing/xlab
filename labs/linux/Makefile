@@ -3,7 +3,9 @@
 
 CXX ?= g++
 CC ?= gcc
-CXXFLAGS ?= -std=c++17 -O0 -fno-omit-frame-pointer -g
+# Default to -O2 so pagetable/TLB benchmarks measure memory hierarchy rather than -O0 loop overhead.
+# Override with `make CXXFLAGS='-std=c++17 -O0 -g'` when inspecting unoptimized codegen.
+CXXFLAGS ?= -std=c++17 -O2 -fno-omit-frame-pointer -g
 CFLAGS ?= -O2 -Wall -Wextra -pthread
 BIN_DIR := bin
 

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "common.h"
@@ -48,14 +49,29 @@ static int handle_rb_event(void *ctx, void *data, size_t data_sz) {
   return 0;
 }
 
-static void print_hist(int map_fd, const char *title, uint32_t base_slot) {
+static uint64_t monotonic_ns(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
+static uint64_t sum_percpu_slot(int map_fd, uint32_t key, int nr_cpus) {
+  uint64_t *percpu = calloc((size_t)nr_cpus, sizeof(uint64_t));
+  if (!percpu) return 0;
+  uint64_t sum = 0;
+  if (bpf_map_lookup_elem(map_fd, &key, percpu) == 0) {
+    for (int c = 0; c < nr_cpus; ++c) sum += percpu[c];
+  }
+  free(percpu);
+  return sum;
+}
+
+static void print_hist(int map_fd, const char *title, uint32_t base_slot, int nr_cpus) {
   uint64_t vals[HIST_SLOTS] = {0};
   uint64_t total = 0;
   for (uint32_t i = 0; i < HIST_SLOTS; ++i) {
-    uint32_t key = base_slot + i;
-    if (bpf_map_lookup_elem(map_fd, &key, &vals[i]) == 0) {
-      total += vals[i];
-    }
+    vals[i] = sum_percpu_slot(map_fd, base_slot + i, nr_cpus);
+    total += vals[i];
   }
   if (total == 0) return;
   printf("\n--- %s (total=%llu) ---\n", title, (unsigned long long)total);
@@ -120,30 +136,43 @@ int main(int argc, char **argv) {
          target_pid, trace_exec_exit);
   fflush(stdout);
 
-  int ticks = 0;
+  uint64_t deadline_ns =
+      duration_sec > 0 ? monotonic_ns() + (uint64_t)duration_sec * 1000000000ULL : 0;
   while (!g_stop) {
-    int err = ring_buffer__poll(rb, 100);
+    int timeout_ms = 100;
+    if (deadline_ns > 0) {
+      uint64_t now = monotonic_ns();
+      if (now >= deadline_ns) break;
+      uint64_t rem_ms = (deadline_ns - now) / 1000000ULL;
+      if (rem_ms < (uint64_t)timeout_ms) timeout_ms = (int)rem_ms + 1;
+    }
+    int err = ring_buffer__poll(rb, timeout_ms);
     if (err == -EINTR) break;
     if (err < 0) {
       fprintf(stderr, "ring_buffer__poll error: %d\n", err);
       break;
     }
-    ticks++;
-    if (duration_sec > 0 && ticks >= duration_sec * 10) {
-      break;
-    }
   }
 
+  int nr_cpus = libbpf_num_possible_cpus();
+  if (nr_cpus <= 0) nr_cpus = 1;
+  int stats_fd = bpf_map__fd(skel->maps.rb_stats);
+  uint64_t rb_submitted = sum_percpu_slot(stats_fd, 0, nr_cpus);
+  uint64_t rb_dropped = sum_percpu_slot(stats_fd, 1, nr_cpus);
+
   printf(
-      "\nSummary: exec=%llu exit=%llu read=%llu write=%llu (printed first %d)\n",
+      "\nSummary: exec=%llu exit=%llu read=%llu write=%llu "
+      "rb_submitted=%llu rb_dropped=%llu (printed first %d)\n",
       (unsigned long long)g_evt_counts[EVT_EXEC],
       (unsigned long long)g_evt_counts[EVT_EXIT],
       (unsigned long long)g_evt_counts[EVT_READ],
-      (unsigned long long)g_evt_counts[EVT_WRITE], g_printed);
+      (unsigned long long)g_evt_counts[EVT_WRITE],
+      (unsigned long long)rb_submitted,
+      (unsigned long long)rb_dropped, g_printed);
 
   int hist_fd = bpf_map__fd(skel->maps.rw_lat_hist);
-  print_hist(hist_fd, "READ latency histogram", 0);
-  print_hist(hist_fd, "WRITE latency histogram", HIST_SLOTS);
+  print_hist(hist_fd, "READ latency histogram", 0, nr_cpus);
+  print_hist(hist_fd, "WRITE latency histogram", HIST_SLOTS, nr_cpus);
 
   ring_buffer__free(rb);
   exec_rw_trace_bpf__destroy(skel);

@@ -256,3 +256,28 @@ class PagedRolloutEngine:
             conf_window_size=conf_window_size,
         )
         return batches[0], metrics
+
+
+def _build_paged_rollout_engine(model: Qwen3, cfg) -> PagedRolloutEngine:
+    max_running = max(32, cfg.rollout_prompt_batch_size * cfg.group_size)
+    max_batched = max(512, cfg.rollout_prompt_batch_size * (cfg.max_length // 2))
+    return PagedRolloutEngine(
+        model,
+        num_kv_blocks=cfg.rollout_kv_blocks,
+        block_size=16,
+        max_seq_len=cfg.max_length,
+        max_num_batched_tokens=max_batched,
+        max_running_seqs=max_running,
+        enable_prefix_cache=True,
+        eviction_policy="lfu",
+    )
+
+
+def register_with_training() -> None:
+    """Register the `paged` rollout engine into `reasoning_lab.training` (top-down DI)."""
+    from reasoning_lab.training import register_rollout_backend
+
+    register_rollout_backend("paged", _build_paged_rollout_engine)
+
+
+register_with_training()

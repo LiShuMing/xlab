@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import threading
@@ -41,36 +42,48 @@ def parse_gpu(text: str) -> dict[str, float]:
 
 
 def parse_nvidia_smi(text: str) -> dict[str, float]:
-    """Parse one GPU row, allowing an unavailable power reading."""
+    """Parse one or more GPU rows, preserving GPU-0 metrics and multi-GPU totals."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if not lines:
         raise ValueError("nvidia-smi returned no GPU rows")
-    parts = [part.strip() for part in lines[0].split(",")]
-    if len(parts) < 6:
-        raise ValueError(f"Unexpected nvidia-smi CSV format: {lines[0]!r}")
 
     def parse_float(raw: str, field: str) -> float:
         if raw.upper() in {"N/A", "[N/A]", "[NOT SUPPORTED]", ""}:
             raise ValueError(f"nvidia-smi field {field} unavailable")
         return float(raw)
 
-    gpu_util = parse_float(parts[0], "utilization.gpu")
-    mem_util = parse_float(parts[1], "utilization.memory")
-    mem_used_mib = parse_float(parts[2], "memory.used")
-    mem_total_mib = parse_float(parts[3], "memory.total")
-    temp_c = parse_float(parts[4], "temperature.gpu")
-    if not (0.0 <= gpu_util <= 100.0 and 0.0 <= mem_util <= 100.0):
-        raise ValueError("nvidia-smi utilization percentage out of [0, 100]")
+    def parse_row(line: str) -> dict[str, float]:
+        parts = [part.strip() for part in line.split(",")]
+        if len(parts) < 6:
+            raise ValueError(f"Unexpected nvidia-smi CSV format: {line!r}")
+        gpu_util = parse_float(parts[0], "utilization.gpu")
+        mem_util = parse_float(parts[1], "utilization.memory")
+        mem_used_mib = parse_float(parts[2], "memory.used")
+        mem_total_mib = parse_float(parts[3], "memory.total")
+        temp_c = parse_float(parts[4], "temperature.gpu")
+        if not (0.0 <= gpu_util <= 100.0 and 0.0 <= mem_util <= 100.0):
+            raise ValueError("nvidia-smi utilization percentage out of [0, 100]")
+        row: dict[str, float] = {
+            "gpu_device_utilization_ratio": gpu_util / 100.0,
+            "gpu_memory_utilization_ratio": mem_util / 100.0,
+            "gpu_memory_used_bytes": mem_used_mib * 1024.0 * 1024.0,
+            "gpu_memory_total_bytes": mem_total_mib * 1024.0 * 1024.0,
+            "gpu_temperature_celsius": temp_c,
+        }
+        with suppress(ValueError):
+            row["gpu_power_draw_watts"] = parse_float(parts[5], "power.draw")
+        return row
 
-    metrics: dict[str, float] = {
-        "gpu_device_utilization_ratio": gpu_util / 100.0,
-        "gpu_memory_utilization_ratio": mem_util / 100.0,
-        "gpu_memory_used_bytes": mem_used_mib * 1024.0 * 1024.0,
-        "gpu_memory_total_bytes": mem_total_mib * 1024.0 * 1024.0,
-        "gpu_temperature_celsius": temp_c,
-    }
-    with suppress(ValueError):
-        metrics["gpu_power_draw_watts"] = parse_float(parts[5], "power.draw")
+    parsed_rows = [parse_row(line) for line in lines]
+    metrics = dict(parsed_rows[0])
+    if len(parsed_rows) > 1:
+        metrics["gpu_count"] = float(len(parsed_rows))
+        metrics["gpu_memory_used_bytes_sum"] = sum(
+            r["gpu_memory_used_bytes"] for r in parsed_rows
+        )
+        metrics["gpu_memory_total_bytes_sum"] = sum(
+            r["gpu_memory_total_bytes"] for r in parsed_rows
+        )
     return metrics
 
 
@@ -193,6 +206,17 @@ class HostCollector:
                 raise ValueError("System swap/pressure measurement unavailable")
             values["swap_used_bytes"] = float(swap[1]) * 1024 * 1024
             values["memory_pressure_free_ratio"] = int(pressure[1]) / 100
+        else:
+            meminfo_path = Path("/proc/meminfo")
+            if meminfo_path.is_file():
+                mem = {
+                    m[1]: int(m[2]) * 1024
+                    for m in re.finditer(
+                        r"^(\w+):\s+(\d+) kB", meminfo_path.read_text(encoding="utf-8"), re.M
+                    )
+                }
+                if "SwapTotal" in mem and "SwapFree" in mem:
+                    values["swap_used_bytes"] = float(max(0, mem["SwapTotal"] - mem["SwapFree"]))
         return values
 
     def wait_next(self, deadline: float, period: float) -> float:
@@ -214,15 +238,16 @@ class HostCollector:
     def sample(self) -> None:
         deadline = time.monotonic()
         sysname = os.uname().sysname
+        has_nvidia_smi = sysname != "Darwin" and shutil.which("nvidia-smi") is not None
         while not self.stop.is_set():
             self.probe("vm_stat", self.vm)
+            self.probe("cpu", self.cpu)
             if sysname == "Darwin":
-                self.probe("cpu", self.cpu)
                 self.probe(
                     "ioreg",
                     lambda: parse_gpu(command(["ioreg", "-r", "-c", "AGXAccelerator", "-d", "1"])),
                 )
-            else:
+            elif has_nvidia_smi:
                 self.probe(
                     "nvidia_smi",
                     lambda: parse_nvidia_smi(

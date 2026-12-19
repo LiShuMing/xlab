@@ -44,12 +44,26 @@ struct {
 } rw_start SEC(".maps");
 
 // Slots [0..31] = read latency log2(us), [32..63] = write latency log2(us).
+// Per-CPU array avoids cross-CPU atomic contention on hot syscall exit paths.
 struct {
-  __uint(type, BPF_MAP_TYPE_ARRAY);
+  __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
   __uint(max_entries, HIST_SLOTS * 2);
   __type(key, u32);
   __type(value, u64);
 } rw_lat_hist SEC(".maps");
+
+// RingBuffer health counters: slot 0 = submitted, slot 1 = dropped (reserve NULL).
+struct {
+  __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+  __uint(max_entries, 2);
+  __type(key, u32);
+  __type(value, u64);
+} rb_stats SEC(".maps");
+
+static __always_inline void bump_rb_stat(u32 slot) {
+  u64 *cnt = bpf_map_lookup_elem(&rb_stats, &slot);
+  if (cnt) (*cnt)++;
+}
 
 static __always_inline u32 log2_u64(u64 v) {
   u32 r = 0;
@@ -73,7 +87,10 @@ int handle_exec(struct trace_event_raw_sched_process_exec *ctx) {
   bpf_map_update_elem(&exec_start, &pid, &ts, BPF_ANY);
 
   struct rb_event *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
-  if (!e) return 0;
+  if (!e) {
+    bump_rb_stat(1);
+    return 0;
+  }
 
   struct task_struct *task = (struct task_struct *)bpf_get_current_task();
   e->kind = EVT_EXEC;
@@ -88,6 +105,7 @@ int handle_exec(struct trace_event_raw_sched_process_exec *ctx) {
   bpf_probe_read_str(&e->filename, sizeof(e->filename), (void *)ctx + fname_off);
 
   bpf_ringbuf_submit(e, 0);
+  bump_rb_stat(0);
   return 0;
 }
 
@@ -108,7 +126,10 @@ int handle_exit(struct trace_event_raw_sched_process_template *ctx) {
   bpf_map_delete_elem(&exec_start, &pid);
 
   struct rb_event *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
-  if (!e) return 0;
+  if (!e) {
+    bump_rb_stat(1);
+    return 0;
+  }
 
   struct task_struct *task = (struct task_struct *)bpf_get_current_task();
   e->kind = EVT_EXIT;
@@ -121,6 +142,7 @@ int handle_exit(struct trace_event_raw_sched_process_template *ctx) {
   e->filename[0] = '\0';
 
   bpf_ringbuf_submit(e, 0);
+  bump_rb_stat(0);
   return 0;
 }
 
@@ -158,11 +180,14 @@ static __always_inline int record_rw_exit(long long ret) {
   u32 slot = (op == EVT_WRITE ? HIST_SLOTS : 0) + bucket;
   u64 *cnt = bpf_map_lookup_elem(&rw_lat_hist, &slot);
   if (cnt) {
-    __sync_fetch_and_add(cnt, 1);
+    (*cnt)++;
   }
 
   struct rb_event *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
-  if (!e) return 0;
+  if (!e) {
+    bump_rb_stat(1);
+    return 0;
+  }
 
   e->kind = op;
   e->pid = pid;
@@ -174,6 +199,7 @@ static __always_inline int record_rw_exit(long long ret) {
   e->filename[0] = '\0';
 
   bpf_ringbuf_submit(e, 0);
+  bump_rb_stat(0);
   return 0;
 }
 

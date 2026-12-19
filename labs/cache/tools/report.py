@@ -474,28 +474,52 @@ def build_bench_report(
 
     sections = []
     for (workload, capacity), group_rows in sorted(grouped.items()):
-        section_rows = [
-            make_row(
-                str(row["variant"]),
-                {
-                    "hit_rate_pct": round(float(row["hit_rate"]) * 100.0, 3),
-                    "median_ns_per_op": round(float(row["median"]), 3),
-                    "cpu_ns_per_op": round(float(row["cpu"]), 3),
-                    "p50_ns": round(float(row["p50"]), 3),
-                    "p95_ns": round(float(row["p95"]), 3),
-                    "p99_ns": round(float(row["p99"]), 3),
-                    "spread_pct": round(float(row["spread_pct"]), 2),
-                    "delta_pct": round(float(row["delta_pct"]), 2)
-                    if row.get("delta_pct") is not None
-                    else None,
-                    "hit_delta_pp": round(float(row["hit_delta_pp"]), 3)
-                    if row.get("hit_delta_pp") is not None
-                    else None,
-                    "sample_count": int(row["sample_count"]),
-                },
-            )
-            for row in group_rows
-        ]
+        section_rows = []
+        for row in group_rows:
+            events = row.get("events") or {}
+            metrics: dict[str, Any] = {
+                "hit_rate_pct": round(float(row["hit_rate"]) * 100.0, 3),
+                "point_hit_pct": round(float(row["point_hit"]) * 100.0, 3)
+                if row.get("point_hit") is not None
+                else None,
+                "scan_hit_pct": round(float(row["scan_hit"]) * 100.0, 3)
+                if row.get("scan_hit") is not None
+                else None,
+                "median_ns_per_op": round(float(row["median"]), 3),
+                "cpu_ns_per_op": round(float(row["cpu"]), 3),
+                "p50_ns": round(float(row["p50"]), 3),
+                "p95_ns": round(float(row["p95"]), 3),
+                "p99_ns": round(float(row["p99"]), 3),
+                "clock_floor_p50_ns": round(float(row["clock_floor"]), 3)
+                if row.get("clock_floor") is not None
+                else None,
+                "spread_pct": round(float(row["spread_pct"]), 2),
+                "delta_pct": round(float(row["delta_pct"]), 2)
+                if row.get("delta_pct") is not None
+                else None,
+                "hit_delta_pp": round(float(row["hit_delta_pp"]), 3)
+                if row.get("hit_delta_pp") is not None
+                else None,
+                "sketch_bytes": int(row["sketch_bytes"])
+                if row.get("sketch_bytes") is not None
+                else None,
+                "history_entries": round(float(row["history"]), 1)
+                if row.get("history") is not None
+                else None,
+                "sample_count": int(row["sample_count"]),
+            }
+            for ev_name in (
+                "admissions",
+                "evictions",
+                "rejections",
+                "promotions",
+                "demotions",
+                "sketch_resets",
+                "ghost_hits",
+            ):
+                if ev_name in events:
+                    metrics[f"ev_{ev_name}"] = round(float(events[ev_name]), 1)
+            section_rows.append(make_row(str(row["variant"]), metrics))
         sections.append(make_section(f"Workload: {workload} (capacity={capacity})", section_rows))
 
     limitations = manifest.get("limitations")

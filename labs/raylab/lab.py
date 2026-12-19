@@ -29,6 +29,27 @@ EXPERIMENTS = {
 }
 
 
+def _detect_git_revision(start: Path) -> str:
+    """Walk upward from `start` to find the owning Git repository HEAD (or 'unknown')."""
+    current = start.resolve()
+    if current.is_file():
+        current = current.parent
+    for candidate in (current, *current.parents):
+        if (candidate / ".git").exists():
+            proc = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=candidate,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=5,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return proc.stdout.strip()
+            break
+    return "unknown"
+
+
 def doctor():
     import ray
     import ray._raylet
@@ -43,9 +64,9 @@ def doctor():
         "inherits_conda_dependencies": True,
         "ray_source": ray.__file__,
         "ray_native": ray._raylet.__file__,
-        "source_revision": subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT.parent, text=True
-        ).strip(),
+        "ray_source_revision": _detect_git_revision(Path(ray.__file__)),
+        "source_revision": _detect_git_revision(Path(ray.__file__)),
+        "xlab_revision": _detect_git_revision(ROOT),
         "packages": packages,
         "cpu_visible": os.cpu_count(),
         "gpu_device_present": Path("/dev/nvidia0").exists(),

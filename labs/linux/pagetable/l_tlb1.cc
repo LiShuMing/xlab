@@ -124,6 +124,7 @@
 //        1.644362000 seconds user
 //        0.436096000 seconds sys
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -131,6 +132,7 @@
 #include <chrono>
 #include <new>
 #include <random>
+#include <vector>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -190,18 +192,28 @@ void sequential_access(volatile uint8_t* data, size_t size, size_t num_accesses)
 }
 
 /**
- * Random access (cache-unfriendly, TLB-unfriendly)
+ * Random pointer-chasing access: pre-built cyclic permutation removes PRNG overhead
+ * from the timed loop and defeats hardware stream prefetchers to expose real TLB+cache latency.
  */
 void random_access(volatile uint8_t* data, size_t size, size_t num_accesses,
                    std::mt19937& rng) {
-    std::uniform_int_distribution<size_t> dist(0, size - 1);
-    uint64_t sum = 0;
+    constexpr size_t kStep = 64;
+    const size_t num_lines = std::max<size_t>(1, size / kStep);
+    std::vector<uint32_t> perm(num_lines);
+    for (size_t i = 0; i < num_lines; ++i) perm[i] = static_cast<uint32_t>(i);
+    std::shuffle(perm.begin(), perm.end(), rng);
 
+    std::vector<uint32_t> next(num_lines);
+    for (size_t i = 0; i + 1 < num_lines; ++i) next[perm[i]] = perm[i + 1];
+    next[perm[num_lines - 1]] = perm[0];
+
+    uint32_t cur = perm[0];
+    uint64_t sum = 0;
     for (size_t i = 0; i < num_accesses; ++i) {
-        size_t index = dist(rng);
-        sum += data[index];
-        do_not_optimize(&data[index]);
+        sum += data[static_cast<size_t>(cur) * kStep];
+        cur = next[cur];
     }
+    do_not_optimize(&sum);
     if (sum == UINT64_MAX) {
         printf("Impossible value: %lu\n", sum);
     }
@@ -301,10 +313,14 @@ void run_benchmark(const char* name, uint8_t* data, size_t data_size, size_t num
 
     auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     double ms = duration.count() / 1000.0;
-    double throughput = (num_accesses * STRIDE) / (1024.0 * 1024.0 * (ms / 1000.0));
+    double ns_per_access = ms > 0.0 ? (ms * 1e6) / static_cast<double>(num_accesses) : 0.0;
+    // Actual cache lines fetched = num_accesses * 64B (do NOT multiply by skipped STRIDE).
+    double eff_bw_mb_s = ms > 0.0
+                             ? (static_cast<double>(num_accesses) * 64.0) /
+                                   (1024.0 * 1024.0 * (ms / 1000.0))
+                             : 0.0;
 
-    printf("%8.2f ms, ", ms);
-    printf("throughput: %10.2f MB/s\n", throughput);
+    printf("%8.2f ms, %6.2f ns/access, eff_line_bw: %8.2f MB/s\n", ms, ns_per_access, eff_bw_mb_s);
 }
 
 void run_random_benchmark(uint8_t* data, size_t data_size, size_t num_accesses,
@@ -317,10 +333,13 @@ void run_random_benchmark(uint8_t* data, size_t data_size, size_t num_accesses,
 
     auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     double ms = duration.count() / 1000.0;
-    double throughput = (num_accesses * sizeof(uint8_t)) / (1024.0 * 1024.0 * (ms / 1000.0));
+    double ns_per_access = ms > 0.0 ? (ms * 1e6) / static_cast<double>(num_accesses) : 0.0;
+    double eff_bw_mb_s = ms > 0.0
+                             ? (static_cast<double>(num_accesses) * 64.0) /
+                                   (1024.0 * 1024.0 * (ms / 1000.0))
+                             : 0.0;
 
-    printf("%8.2f ms, ", ms);
-    printf("throughput: %10.2f MB/s\n", throughput);
+    printf("%8.2f ms, %6.2f ns/access, eff_line_bw: %8.2f MB/s\n", ms, ns_per_access, eff_bw_mb_s);
 }
 
 void run_sequential_benchmark(uint8_t* data, size_t data_size, size_t num_accesses) {
@@ -332,10 +351,13 @@ void run_sequential_benchmark(uint8_t* data, size_t data_size, size_t num_access
 
     auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     double ms = duration.count() / 1000.0;
-    double throughput = (num_accesses * sizeof(uint8_t)) / (1024.0 * 1024.0 * (ms / 1000.0));
+    double ns_per_access = ms > 0.0 ? (ms * 1e6) / static_cast<double>(num_accesses) : 0.0;
+    double eff_bw_mb_s = ms > 0.0
+                             ? (static_cast<double>(num_accesses) * 64.0) /
+                                   (1024.0 * 1024.0 * (ms / 1000.0))
+                             : 0.0;
 
-    printf("%8.2f ms, ", ms);
-    printf("throughput: %10.2f MB/s\n", throughput);
+    printf("%8.2f ms, %6.2f ns/access, eff_line_bw: %8.2f MB/s\n", ms, ns_per_access, eff_bw_mb_s);
 }
 
 /**

@@ -53,7 +53,6 @@ void demoM1_AST() {
 
 int main() {
     std::cout << "LLVM JIT Expression Fusion - Learning Project\n";
-    std::cout << "Platform: macOS ARM64\n";
     std::cout << "=============================================\n";
 
     demoM0_JITSetup();
