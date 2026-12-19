@@ -267,6 +267,18 @@ export function selectPrimaryMetricKey(
   return meaningful ?? chartable[0];
 }
 
+export function formatDisplayNumber(val: number): string {
+  if (!Number.isFinite(val)) return String(val);
+  if (Number.isInteger(val)) return val.toLocaleString("en-US");
+  const abs = Math.abs(val);
+  if (abs >= 1000) {
+    return val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  if (abs >= 10) return Number(val.toFixed(2)).toString();
+  if (abs >= 0.01) return Number(val.toFixed(3)).toString();
+  return Number(val.toFixed(4)).toString();
+}
+
 export function formatPrimarySnapshot(report: NormalizedReport): string {
   const narrative = getLabNarrative(report.lab);
   let targetSec = report.sections[0];
@@ -296,5 +308,5 @@ export function formatPrimarySnapshot(report: NormalizedReport): string {
     for (const v of values) if (v.val < chosen.val && v.val > 0) chosen = v;
   }
   const unitSuffix = dir.unit ? ` ${dir.unit}` : "";
-  return `${key}=${chosen.val}${unitSuffix} (${chosen.label})`;
+  return `${key} = ${formatDisplayNumber(chosen.val)}${unitSuffix} (${chosen.label})`;
 }
