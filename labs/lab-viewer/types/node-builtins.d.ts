@@ -7,6 +7,7 @@ declare var console: {
 
 declare var process: {
   argv: string[];
+  exitCode?: number;
   exit(code?: number): never;
   stdout: { write(chunk: string): boolean };
 };
@@ -16,6 +17,7 @@ declare module "node:fs" {
     isFile(): boolean;
     isDirectory(): boolean;
   }
+  export function existsSync(path: string): boolean;
   export function mkdirSync(path: string, options?: { recursive?: boolean }): string | undefined;
   export function mkdtempSync(prefix: string): string;
   export function readdirSync(path: string): string[];

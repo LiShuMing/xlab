@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/LiShuMing/xlab/docs/contracts/bench-report-v1.schema.json",
   "title": "xlab bench-report-v1",
-  "description": "Lightweight cross-lab benchmark report envelope consumed by labs/lab-viewer and produced via labs/libs/bench_report.",
+  "description": "Lightweight cross-lab benchmark report envelope consumed by labs/lab-viewer and produced via labs/libs/bench_report (supports backward-compatible v1.0 and v1.1 provenance/metric_specs/artifacts extensions).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,8 +17,8 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "1.0",
-      "description": "Contract version identifier; must be exactly \"1.0\" for bench-report-v1."
+      "enum": ["1.0", "1.1"],
+      "description": "Contract version identifier (\"1.0\" or backward-compatible \"1.1\")."
     },
     "lab": {
       "type": "string",
@@ -52,6 +52,46 @@
           "type": "string",
           "minLength": 1,
           "description": "Repository commit SHA (or \"unknown\" outside a Git checkout)."
+        },
+        "arch": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional CPU architecture (e.g. x86_64, arm64)."
+        },
+        "cpu_cores_logical": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Optional logical CPU thread count."
+        },
+        "ram_gib": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Optional total physical RAM in GiB."
+        },
+        "simd_flags": {
+          "type": "string",
+          "description": "Optional comma-separated SIMD instruction sets (e.g. sse4_2,avx2,avx512f)."
+        },
+        "gpu": {
+          "type": "string",
+          "description": "Optional GPU model or \"none\"."
+        },
+        "glibc": {
+          "type": "string",
+          "description": "Optional libc version string."
+        },
+        "compiler": {
+          "type": "string",
+          "description": "Optional compiler version string."
+        },
+        "runtime": {
+          "type": "string",
+          "description": "Optional primary language runtime version string."
+        },
+        "host_fingerprint": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional deterministic short hash of the hardware profile to guard against cross-host miscomparisons."
         }
       },
       "additionalProperties": {
@@ -124,6 +164,103 @@
     "metadata": {
       "type": "object",
       "description": "Optional structured provenance or extra non-scalar metadata."
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional execution provenance for longitudinal tracking.",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "git_branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "git_dirty": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "duration_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "warn", "failed", "partial"]
+        }
+      }
+    },
+    "metric_specs": {
+      "type": "object",
+      "description": "Optional semantic metadata per metric key governing regression direction and thresholds.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["direction"],
+        "properties": {
+          "unit": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["lower_is_better", "higher_is_better", "info"]
+          },
+          "warn_pct": {
+            "type": "number",
+            "minimum": 0
+          },
+          "fail_pct": {
+            "type": "number",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["throughput", "latency", "memory", "accuracy", "counter", "ratio", "other"]
+          }
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "description": "Optional auxiliary artifacts (traces, parquet, html, plans) with provenance hashes.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "path"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "minLength": 1
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
     }
   }
 }

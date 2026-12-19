@@ -18,8 +18,34 @@ export interface BenchReportEnv {
   readonly [key: string]: string | number | boolean | null | undefined;
 }
 
+export interface BenchReportRun {
+  readonly run_id?: string;
+  readonly git_branch?: string;
+  readonly git_dirty?: boolean;
+  readonly command?: string;
+  readonly tags?: readonly string[];
+  readonly duration_s?: number;
+  readonly status?: "ok" | "warn" | "failed" | "partial";
+}
+
+export interface BenchMetricSpec {
+  readonly direction: "lower_is_better" | "higher_is_better" | "info";
+  readonly unit?: string;
+  readonly warn_pct?: number;
+  readonly fail_pct?: number;
+  readonly kind?: string;
+}
+
+export interface BenchArtifact {
+  readonly kind: string;
+  readonly path: string;
+  readonly sha256?: string;
+  readonly bytes?: number;
+  readonly description?: string;
+}
+
 export interface BenchReportV1 {
-  readonly schema_version: "1.0";
+  readonly schema_version: "1.0" | "1.1";
   readonly lab: string;
   readonly title: string;
   readonly seed: number;
@@ -33,6 +59,9 @@ export interface BenchReportV1 {
   readonly suite?: string;
   readonly notes?: readonly string[];
   readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly run?: BenchReportRun;
+  readonly metric_specs?: Readonly<Record<string, BenchMetricSpec>>;
+  readonly artifacts?: readonly BenchArtifact[];
 }
 
 export interface NormalizedReport {
@@ -42,6 +71,13 @@ export interface NormalizedReport {
   readonly schemaVersion?: string;
   readonly seed?: number;
   readonly env?: BenchReportEnv;
+  readonly generatedAt?: string;
+  readonly suite?: string;
+  readonly notes?: readonly string[];
+  readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly run?: BenchReportRun;
+  readonly metricSpecs?: Readonly<Record<string, BenchMetricSpec>>;
+  readonly artifacts?: readonly BenchArtifact[];
   readonly summary: Readonly<Record<string, string | number | boolean>>;
   readonly sections: ReadonlyArray<{
     readonly heading: string;
@@ -125,7 +161,24 @@ const BENCH_REPORT_V1_KEYS = new Set([
   "suite",
   "notes",
   "metadata",
+  "run",
+  "metric_specs",
+  "artifacts",
 ]);
+
+const RUN_KEYS = new Set([
+  "run_id",
+  "git_branch",
+  "git_dirty",
+  "command",
+  "tags",
+  "duration_s",
+  "status",
+]);
+const RUN_STATUSES = new Set(["ok", "warn", "failed", "partial"]);
+const METRIC_SPEC_KEYS = new Set(["unit", "direction", "warn_pct", "fail_pct", "kind"]);
+const METRIC_DIRECTIONS = new Set(["lower_is_better", "higher_is_better", "info"]);
+const ARTIFACT_KEYS = new Set(["kind", "path", "sha256", "bytes", "description"]);
 
 function requireNonEmptyString(
   parent: Record<string, unknown>,
@@ -238,12 +291,189 @@ function parseBenchReportSections(
   });
 }
 
+function parseBenchReportRun(raw: unknown, sourceFile: string): BenchReportRun {
+  if (!isRecord(raw)) {
+    throw new Error(`${sourceFile}: expected object at "run"`);
+  }
+  for (const key of Object.keys(raw)) {
+    if (!RUN_KEYS.has(key)) {
+      throw new Error(`${sourceFile}: unexpected field "run.${key}"`);
+    }
+  }
+  const runId =
+    raw["run_id"] !== undefined
+      ? requireNonEmptyString(raw, "run_id", "run.run_id", sourceFile)
+      : undefined;
+  const gitBranch =
+    raw["git_branch"] !== undefined
+      ? requireNonEmptyString(raw, "git_branch", "run.git_branch", sourceFile)
+      : undefined;
+  const command =
+    raw["command"] !== undefined
+      ? requireNonEmptyString(raw, "command", "run.command", sourceFile)
+      : undefined;
+  let gitDirty: boolean | undefined;
+  if (raw["git_dirty"] !== undefined) {
+    if (typeof raw["git_dirty"] !== "boolean") {
+      throw new Error(`${sourceFile}: expected boolean at "run.git_dirty"`);
+    }
+    gitDirty = raw["git_dirty"];
+  }
+  let tags: readonly string[] | undefined;
+  if (raw["tags"] !== undefined) {
+    const rawTags = raw["tags"];
+    if (
+      !Array.isArray(rawTags) ||
+      !rawTags.every((t) => typeof t === "string" && t.trim().length > 0)
+    ) {
+      throw new Error(`${sourceFile}: expected non-empty string array at "run.tags"`);
+    }
+    tags = rawTags;
+  }
+  let durationS: number | undefined;
+  if (raw["duration_s"] !== undefined) {
+    const val = raw["duration_s"];
+    if (typeof val !== "number" || !Number.isFinite(val) || val < 0) {
+      throw new Error(`${sourceFile}: expected non-negative finite number at "run.duration_s"`);
+    }
+    durationS = val;
+  }
+  let status: BenchReportRun["status"];
+  if (raw["status"] !== undefined) {
+    const s = requireNonEmptyString(raw, "status", "run.status", sourceFile);
+    if (!RUN_STATUSES.has(s)) {
+      throw new Error(`${sourceFile}: invalid status "${s}" at "run.status"`);
+    }
+    status = s as BenchReportRun["status"];
+  }
+  return {
+    ...(runId !== undefined ? { run_id: runId } : {}),
+    ...(gitBranch !== undefined ? { git_branch: gitBranch } : {}),
+    ...(gitDirty !== undefined ? { git_dirty: gitDirty } : {}),
+    ...(command !== undefined ? { command } : {}),
+    ...(tags !== undefined ? { tags } : {}),
+    ...(durationS !== undefined ? { duration_s: durationS } : {}),
+    ...(status !== undefined ? { status } : {}),
+  };
+}
+
+function parseMetricSpecs(
+  raw: unknown,
+  sourceFile: string,
+): Readonly<Record<string, BenchMetricSpec>> {
+  if (!isRecord(raw)) {
+    throw new Error(`${sourceFile}: expected object at "metric_specs"`);
+  }
+  const out: Record<string, BenchMetricSpec> = {};
+  for (const [metricKey, rawSpec] of Object.entries(raw)) {
+    if (metricKey.trim().length === 0) {
+      throw new Error(`${sourceFile}: expected non-empty key in "metric_specs"`);
+    }
+    const specPath = `metric_specs.${metricKey}`;
+    if (!isRecord(rawSpec)) {
+      throw new Error(`${sourceFile}: expected object at "${specPath}"`);
+    }
+    for (const key of Object.keys(rawSpec)) {
+      if (!METRIC_SPEC_KEYS.has(key)) {
+        throw new Error(`${sourceFile}: unexpected field "${specPath}.${key}"`);
+      }
+    }
+    const dir = requireNonEmptyString(rawSpec, "direction", `${specPath}.direction`, sourceFile);
+    if (!METRIC_DIRECTIONS.has(dir)) {
+      throw new Error(`${sourceFile}: invalid direction "${dir}" at "${specPath}.direction"`);
+    }
+    const unit =
+      rawSpec["unit"] !== undefined
+        ? typeof rawSpec["unit"] === "string"
+          ? rawSpec["unit"]
+          : (() => {
+              throw new Error(`${sourceFile}: expected string at "${specPath}.unit"`);
+            })()
+        : undefined;
+    let warnPct: number | undefined;
+    if (rawSpec["warn_pct"] !== undefined) {
+      const val = rawSpec["warn_pct"];
+      if (typeof val !== "number" || !Number.isFinite(val) || val < 0) {
+        throw new Error(`${sourceFile}: expected non-negative number at "${specPath}.warn_pct"`);
+      }
+      warnPct = val;
+    }
+    let failPct: number | undefined;
+    if (rawSpec["fail_pct"] !== undefined) {
+      const val = rawSpec["fail_pct"];
+      if (typeof val !== "number" || !Number.isFinite(val) || val < 0) {
+        throw new Error(`${sourceFile}: expected non-negative number at "${specPath}.fail_pct"`);
+      }
+      failPct = val;
+    }
+    const kind =
+      rawSpec["kind"] !== undefined
+        ? requireNonEmptyString(rawSpec, "kind", `${specPath}.kind`, sourceFile)
+        : undefined;
+    out[metricKey] = {
+      direction: dir as BenchMetricSpec["direction"],
+      ...(unit !== undefined ? { unit } : {}),
+      ...(warnPct !== undefined ? { warn_pct: warnPct } : {}),
+      ...(failPct !== undefined ? { fail_pct: failPct } : {}),
+      ...(kind !== undefined ? { kind } : {}),
+    };
+  }
+  return out;
+}
+
+function parseArtifacts(raw: unknown, sourceFile: string): readonly BenchArtifact[] {
+  if (!Array.isArray(raw)) {
+    throw new Error(`${sourceFile}: expected array at "artifacts"`);
+  }
+  return raw.map((item, idx) => {
+    const itemPath = `artifacts[${idx}]`;
+    if (!isRecord(item)) {
+      throw new Error(`${sourceFile}: expected object at "${itemPath}"`);
+    }
+    for (const key of Object.keys(item)) {
+      if (!ARTIFACT_KEYS.has(key)) {
+        throw new Error(`${sourceFile}: unexpected field "${itemPath}.${key}"`);
+      }
+    }
+    const kind = requireNonEmptyString(item, "kind", `${itemPath}.kind`, sourceFile);
+    const path = requireNonEmptyString(item, "path", `${itemPath}.path`, sourceFile);
+    const sha256 =
+      item["sha256"] !== undefined
+        ? requireNonEmptyString(item, "sha256", `${itemPath}.sha256`, sourceFile)
+        : undefined;
+    let bytes: number | undefined;
+    if (item["bytes"] !== undefined) {
+      const val = item["bytes"];
+      if (typeof val !== "number" || !Number.isInteger(val) || val < 0) {
+        throw new Error(`${sourceFile}: expected non-negative integer at "${itemPath}.bytes"`);
+      }
+      bytes = val;
+    }
+    const description =
+      item["description"] !== undefined
+        ? typeof item["description"] === "string"
+          ? item["description"]
+          : (() => {
+              throw new Error(`${sourceFile}: expected string at "${itemPath}.description"`);
+            })()
+        : undefined;
+    return {
+      kind,
+      path,
+      ...(sha256 !== undefined ? { sha256 } : {}),
+      ...(bytes !== undefined ? { bytes } : {}),
+      ...(description !== undefined ? { description } : {}),
+    };
+  });
+}
+
 export function parseBenchReportV1(
   parsed: Record<string, unknown>,
   sourceFile: string,
 ): BenchReportV1 {
-  if (parsed["schema_version"] !== "1.0") {
-    throw new Error(`${sourceFile}: expected schema_version "1.0"`);
+  const version = parsed["schema_version"];
+  if (version !== "1.0" && version !== "1.1") {
+    throw new Error(`${sourceFile}: expected schema_version "1.0" or "1.1"`);
   }
   for (const key of Object.keys(parsed)) {
     if (!BENCH_REPORT_V1_KEYS.has(key)) {
@@ -281,9 +511,19 @@ export function parseBenchReportV1(
     }
     metadata = rawMeta;
   }
+  const run =
+    parsed["run"] !== undefined ? parseBenchReportRun(parsed["run"], sourceFile) : undefined;
+  const metricSpecs =
+    parsed["metric_specs"] !== undefined
+      ? parseMetricSpecs(parsed["metric_specs"], sourceFile)
+      : undefined;
+  const artifacts =
+    parsed["artifacts"] !== undefined
+      ? parseArtifacts(parsed["artifacts"], sourceFile)
+      : undefined;
 
   return {
-    schema_version: "1.0",
+    schema_version: version,
     lab,
     title,
     seed,
@@ -294,10 +534,15 @@ export function parseBenchReportV1(
     ...(suite !== undefined ? { suite } : {}),
     ...(notes !== undefined ? { notes } : {}),
     ...(metadata !== undefined ? { metadata } : {}),
+    ...(run !== undefined ? { run } : {}),
+    ...(metricSpecs !== undefined ? { metric_specs: metricSpecs } : {}),
+    ...(artifacts !== undefined ? { artifacts } : {}),
   };
 }
 
 function normalizeBenchReportV1(raw: BenchReportV1, sourceFile: string): NormalizedReport {
+  const hostFp =
+    typeof raw.env["host_fingerprint"] === "string" ? raw.env["host_fingerprint"] : undefined;
   return {
     sourceFile,
     lab: raw.lab,
@@ -305,12 +550,22 @@ function normalizeBenchReportV1(raw: BenchReportV1, sourceFile: string): Normali
     schemaVersion: raw.schema_version,
     seed: raw.seed,
     env: raw.env,
+    ...(raw.generated_at !== undefined ? { generatedAt: raw.generated_at } : {}),
+    ...(raw.suite !== undefined ? { suite: raw.suite } : {}),
+    ...(raw.notes !== undefined ? { notes: raw.notes } : {}),
+    ...(raw.metadata !== undefined ? { metadata: raw.metadata } : {}),
+    ...(raw.run !== undefined ? { run: raw.run } : {}),
+    ...(raw.metric_specs !== undefined ? { metricSpecs: raw.metric_specs } : {}),
+    ...(raw.artifacts !== undefined ? { artifacts: raw.artifacts } : {}),
     summary: {
       schema_version: raw.schema_version,
       seed: raw.seed,
       os: raw.env.os,
       cpu: raw.env.cpu,
       git_sha: raw.env.git_sha,
+      ...(hostFp !== undefined ? { host_fingerprint: hostFp } : {}),
+      ...(raw.suite !== undefined ? { suite: raw.suite } : {}),
+      ...(raw.run?.git_dirty !== undefined ? { git_dirty: raw.run.git_dirty } : {}),
       ...raw.summary,
     },
     sections: raw.sections,
@@ -688,7 +943,7 @@ export function normalizeReport(parsed: unknown, sourceFile: string): Normalized
     throw new Error(`Expected JSON object in ${sourceFile}`);
   }
   if (typeof parsed["schema_version"] === "string") {
-    if (parsed["schema_version"] === "1.0") {
+    if (parsed["schema_version"] === "1.0" || parsed["schema_version"] === "1.1") {
       return normalizeBenchReportV1(parseBenchReportV1(parsed, sourceFile), sourceFile);
     }
     throw new Error(
@@ -704,7 +959,49 @@ export function normalizeReport(parsed: unknown, sourceFile: string): Normalized
   return normalizeGeneric(parsed, sourceFile);
 }
 
-export function discoverJsonFiles(inputs: readonly string[]): string[] {
+const RECURSIVE_SKIP_DIRS = new Set([
+  ".git",
+  ".venv",
+  "venv",
+  "node_modules",
+  "target",
+  "build",
+  "rootfs",
+  "__pycache__",
+  ".mypy_cache",
+  ".pytest_cache",
+  ".ruff_cache",
+  "uv-cache",
+]);
+
+function walkCatalogReports(dir: string, out: string[], depth: number): void {
+  if (depth > 8) return;
+  for (const entry of readdirSync(dir).sort()) {
+    const child = join(dir, entry);
+    let st;
+    try {
+      st = statSync(child);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) {
+      if (RECURSIVE_SKIP_DIRS.has(entry)) continue;
+      walkCatalogReports(child, out, depth + 1);
+    } else if (
+      st.isFile() &&
+      extname(entry).toLowerCase() === ".json" &&
+      entry.toLowerCase().startsWith("bench-report")
+    ) {
+      out.push(child);
+    }
+  }
+}
+
+export function discoverJsonFiles(
+  inputs: readonly string[],
+  options?: { readonly recursive?: boolean },
+): string[] {
+  const recursive = options?.recursive === true;
   const found: string[] = [];
   for (const rawPath of inputs) {
     const abs = resolve(rawPath);
@@ -712,10 +1009,14 @@ export function discoverJsonFiles(inputs: readonly string[]): string[] {
     if (st.isFile() && extname(abs).toLowerCase() === ".json") {
       found.push(abs);
     } else if (st.isDirectory()) {
-      for (const entry of readdirSync(abs).sort()) {
-        const child = join(abs, entry);
-        if (statSync(child).isFile() && extname(child).toLowerCase() === ".json") {
-          found.push(child);
+      if (recursive) {
+        walkCatalogReports(abs, found, 0);
+      } else {
+        for (const entry of readdirSync(abs).sort()) {
+          const child = join(abs, entry);
+          if (statSync(child).isFile() && extname(child).toLowerCase() === ".json") {
+            found.push(child);
+          }
         }
       }
     }
@@ -723,8 +1024,11 @@ export function discoverJsonFiles(inputs: readonly string[]): string[] {
   return found;
 }
 
-export function loadReports(inputs: readonly string[]): NormalizedReport[] {
-  const files = discoverJsonFiles(inputs);
+export function loadReports(
+  inputs: readonly string[],
+  options?: { readonly recursive?: boolean },
+): NormalizedReport[] {
+  const files = discoverJsonFiles(inputs, options);
   return files.map((filePath) => {
     const content = readFileSync(filePath, "utf8");
     let raw: unknown;

@@ -3,6 +3,8 @@
 这里按「要搞懂的机制」组织，不按「用什么语言写」组织。每个实验自包含：进入目录就能
 构建、运行、复现结论，不读父目录，也不依赖同仓库的其它语言目录。
 
+> 跨实验演进规划与跨机交接清单见 [ROADMAP.md](ROADMAP.md)，迭代进展与基线变更见 [CHANGELOG.md](CHANGELOG.md)。
+
 | 主题 | 内容 | 入口 |
 | --- | --- | --- |
 | `query-optimizer/` | 关系代数、Volcano 与 Cascades 计划枚举和代价对照 | [query-optimizer/README.md](query-optimizer/README.md) |

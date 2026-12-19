@@ -3,15 +3,21 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { parseCli } from "../src/cli.ts";
+import { diffNormalizedReports, renderDiffHtml, renderDiffMarkdown } from "../src/diff.ts";
 import { loadReports, normalizeReport } from "../src/loader.ts";
-import { renderHtml, renderMarkdown } from "../src/render.ts";
+import {
+  renderCatalogHtml,
+  renderCatalogMarkdown,
+  renderHtml,
+  renderMarkdown,
+} from "../src/render.ts";
 
 test("normalizes slatedb-oss and duckdb-oss-compare JSON reports", () => {
   const slate = normalizeReport(
@@ -398,5 +404,115 @@ test("rejects malformed bench-report-v1 payloads with field-specific errors", ()
   assert.throws(
     () => normalizeReport(unsupportedVersion, "v1.json"),
     /v1\.json.*unsupported schema_version "2\.0"/,
+  );
+});
+
+test("preserves v1.1 provenance, notes, artifacts, computes regression diffs, and renders catalog", () => {
+  const mk = (gitSha: string, ts: string, nsPerOp: number, hostFp: string) => ({
+    schema_version: "1.1",
+    lab: "hashmap",
+    title: "Hashmap Bench",
+    seed: 42,
+    generated_at: ts,
+    suite: "quick",
+    notes: ["pinned host"],
+    env: {
+      os: "Linux 4.19 (x86_64)",
+      cpu: "Intel Xeon",
+      git_sha: gitSha,
+      host_fingerprint: hostFp,
+    },
+    run: {
+      run_id: `run-${gitSha}`,
+      git_branch: "main",
+      git_dirty: false,
+      status: "ok",
+    },
+    metric_specs: {
+      ns_per_op: { direction: "lower_is_better", unit: "ns", warn_pct: 5, fail_pct: 15 },
+    },
+    artifacts: [{ kind: "html", path: ".local/report.html", sha256: "abcdef0123456789" }],
+    summary: { cases: 1 },
+    sections: [
+      {
+        heading: "lookup",
+        rows: [{ label: "swiss", metrics: { ns_per_op: nsPerOp } }],
+      },
+    ],
+  });
+
+  const base = normalizeReport(mk("1111111", "2026-12-19T10:00:00+08:00", 10.0, "host-a"), "a.json");
+  const fast = normalizeReport(mk("2222222", "2026-12-19T11:00:00+08:00", 7.5, "host-a"), "b.json");
+  const slow = normalizeReport(mk("3333333", "2026-12-19T12:00:00+08:00", 13.0, "host-a"), "c.json");
+  const otherHost = normalizeReport(
+    mk("4444444", "2026-12-19T13:00:00+08:00", 13.0, "host-b"),
+    "d.json",
+  );
+
+  assert.equal(base.generatedAt, "2026-12-19T10:00:00+08:00");
+  assert.equal(base.suite, "quick");
+  assert.deepEqual(base.notes, ["pinned host"]);
+  assert.equal(base.run?.run_id, "run-1111111");
+  assert.equal(base.artifacts?.length, 1);
+
+  const okDiff = diffNormalizedReports(base, fast);
+  assert.equal(okDiff.status, "OK");
+  assert.equal(okDiff.counts.improved, 1);
+  assert.match(renderDiffMarkdown(okDiff), /-25\.00%/);
+  assert.match(renderDiffHtml(okDiff), /Bidirectional Delta %/);
+
+  const regDiff = diffNormalizedReports(base, slow);
+  assert.equal(regDiff.status, "REGRESS");
+  assert.equal(regDiff.counts.regressed, 1);
+
+  const hostWarn = diffNormalizedReports(base, otherHost);
+  assert.equal(hostWarn.hostMismatch, true);
+  assert.equal(hostWarn.status, "WARN");
+
+  const dir = mkdtempSync(join(tmpdir(), "lab-viewer-catalog-"));
+  try {
+    mkdirSync(join(dir, "hashmap", ".local", "runs", "r1"), { recursive: true });
+    mkdirSync(join(dir, "hashmap", ".local", "runs", "r2"), { recursive: true });
+    writeFileSync(
+      join(dir, "hashmap", ".local", "runs", "r1", "bench-report.json"),
+      JSON.stringify(mk("1111111", "2026-12-19T10:00:00+08:00", 10.0, "host-a")),
+      "utf8",
+    );
+    writeFileSync(
+      join(dir, "hashmap", ".local", "runs", "r2", "bench-report.json"),
+      JSON.stringify(mk("2222222", "2026-12-19T11:00:00+08:00", 7.5, "host-a")),
+      "utf8",
+    );
+    const loaded = loadReports([dir], { recursive: true });
+    assert.equal(loaded.length, 2);
+    const catMd = renderCatalogMarkdown(loaded);
+    assert.match(catMd, /xlab Cross-Lab Benchmark Catalog/);
+    assert.match(catMd, /host-a/);
+    const catHtml = renderCatalogHtml(loaded);
+    assert.match(catHtml, /Trend: hashmap/);
+    assert.match(catHtml, /data-report-explorer/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  assert.deepEqual(
+    parseCli([
+      "--baseline",
+      "a.json",
+      "--candidate",
+      "b.json",
+      "--fail-on-regression",
+      "10",
+      "--format",
+      "html",
+    ]),
+    {
+      inputs: [],
+      format: "html",
+      help: false,
+      baseline: "a.json",
+      candidate: "b.json",
+      failOnRegression: 10,
+    },
   );
 });

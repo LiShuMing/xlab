@@ -7,7 +7,8 @@
 | 模块 | 语言 / 依赖 | 职责 | 校验入口 |
 | --- | --- | --- | --- |
 | [`report_ui/`](report_ui/) | Vanilla JS（零依赖） | 离线 HTML 报告表格搜索、筛选、数值排序、重置与锚点展开交互（单一真源，供 `labs/cache` 与 `labs/hashmap` 复用） | `node labs/libs/report_ui/report_ui_test.cjs` |
-| [`bench_report/`](bench_report/) | Python 3.11+ 纯标准库 | 统一 `sha256_file`、安全子进程封装（显式 `check`/`timeout`）、东八区时间戳、原子 JSON 写入、确定性随机种子、`bench-report-v1` JSON Envelope 构建与校验 | `python3 -m unittest discover -s labs/libs/bench_report/tests -p 'test_*.py' -v` |
+| [`bench_report/`](bench_report/) | Python 3.11+ 纯标准库 | 统一 `sha256_file`、安全子进程封装、硬件指纹、`bench-report-v1` (1.0/1.1) 构建校验、`compare` 回归判定与 `catalog` 台账索引 | `python3 -m unittest discover -s labs/libs/bench_report/tests -p 'test_*.py' -v` |
+| [`bench_report_cpp/`](bench_report_cpp/) | C++17 单头文件（零依赖） | C/C++ 实验原生 `bench-report-v1` (1.0/1.1) 原子 JSON Emitter（`bench_report.hpp`） | 随消费方 C++ 测试校验 |
 
 ## 快速验证
 

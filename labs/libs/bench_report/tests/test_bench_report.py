@@ -18,12 +18,22 @@ from bench_report import (  # noqa: E402
     CST_TZ,
     REPORT_UI_JS_PATH,
     SCHEMA_VERSION,
+    SCHEMA_VERSION_V1_1,
+    append_ledger,
     build_report,
     collect_env_info,
+    compute_host_fingerprint,
+    diff_reports,
+    discover_bench_reports,
     iso_now,
+    load_ledger,
     load_report_ui_js,
+    make_artifact,
+    make_metric_spec,
     make_row,
+    make_run_info,
     make_section,
+    render_diff_markdown,
     run_checked_command,
     run_logged_command,
     run_text_command,
@@ -177,6 +187,110 @@ class EnvelopeTests(unittest.TestCase):
         extra_key = dict(base, unexpected="boom")
         with self.assertRaisesRegex(ValueError, "unknown top-level keys"):
             validate_report(extra_key)
+
+    def test_v1_1_provenance_metric_specs_artifacts_and_compare(self) -> None:
+        env = collect_env_info(cwd=LIBS_ROOT)
+        self.assertIn("host_fingerprint", env)
+        self.assertEqual(env["host_fingerprint"], compute_host_fingerprint(env))
+
+        baseline = build_report(
+            schema_version=SCHEMA_VERSION_V1_1,
+            lab="hashmap",
+            title="Hashmap Bench",
+            seed=42,
+            env={**env, "git_sha": "aaa1111"},
+            summary={"suite": "quick"},
+            sections=[
+                make_section(
+                    "lookup / u64",
+                    [
+                        make_row("swiss", {"ns_per_op": 10.0, "mops_s": 100.0}),
+                    ],
+                )
+            ],
+            suite="quick",
+            run=make_run_info(
+                run_id="run-001",
+                git_branch="main",
+                git_dirty=False,
+                command="make bench",
+                tags=["baseline"],
+                duration_s=1.25,
+                status="ok",
+            ),
+            metric_specs={
+                "ns_per_op": make_metric_spec(
+                    direction="lower_is_better", unit="ns", warn_pct=5.0, fail_pct=15.0
+                ),
+                "mops_s": make_metric_spec(
+                    direction="higher_is_better", unit="Mops/s", warn_pct=5.0, fail_pct=15.0
+                ),
+            },
+            artifacts=[
+                make_artifact(
+                    kind="html",
+                    path=".local/report.html",
+                    sha256="0" * 64,
+                    size_bytes=1024,
+                )
+            ],
+        )
+        validate_report(baseline)
+
+        improved = dict(
+            baseline,
+            env={**env, "git_sha": "bbb2222"},
+            sections=[
+                make_section(
+                    "lookup / u64",
+                    [make_row("swiss", {"ns_per_op": 8.0, "mops_s": 125.0})],
+                )
+            ],
+        )
+        ok_diff = diff_reports(baseline, improved)
+        self.assertEqual(ok_diff.status, "OK")
+        self.assertFalse(ok_diff.host_mismatch)
+        self.assertEqual(ok_diff.counts["improved"], 2)
+        md = render_diff_markdown(ok_diff)
+        self.assertIn("`OK`", md)
+
+        regressed = dict(
+            baseline,
+            env={**env, "git_sha": "ccc3333"},
+            sections=[
+                make_section(
+                    "lookup / u64",
+                    [make_row("swiss", {"ns_per_op": 13.0, "mops_s": 75.0})],
+                )
+            ],
+        )
+        bad_diff = diff_reports(baseline, regressed)
+        self.assertEqual(bad_diff.status, "REGRESS")
+        self.assertEqual(bad_diff.counts["regressed"], 2)
+
+        cross_host = dict(
+            regressed,
+            env={
+                "os": "Darwin 24",
+                "cpu": "Apple M4",
+                "git_sha": "ddd4444",
+                "host_fingerprint": "otherhost123",
+            },
+        )
+        warn_diff = diff_reports(baseline, cross_host)
+        self.assertTrue(warn_diff.host_mismatch)
+        self.assertEqual(warn_diff.status, "WARN")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            nested = Path(tmpdir) / "runs" / "r1" / "bench-report.json"
+            write_report(nested, baseline)
+            ledger = Path(tmpdir) / "ledger.jsonl"
+            append_ledger(ledger, nested, baseline)
+            entries = load_ledger(ledger)
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0]["run_id"], "run-001")
+            discovered = discover_bench_reports(Path(tmpdir))
+            self.assertEqual(discovered, [nested])
 
 
 if __name__ == "__main__":

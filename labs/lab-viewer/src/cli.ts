@@ -1,8 +1,6 @@
 /**
- * CLI entry point for aggregating xlab benchmark JSON reports into Markdown or HTML.
- *
- * Accepts one or more `--input` files/directories conforming to `bench-report-v1`
- * or supported lab report schemas and writes static output without runtime dependencies.
+ * CLI entry point for aggregating xlab benchmark JSON reports, computing baseline diffs,
+ * and rendering cross-lab catalogs into Markdown or self-contained offline HTML.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -10,18 +8,33 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { diffNormalizedReports, renderDiffHtml, renderDiffMarkdown } from "./diff.ts";
 import { loadReports } from "./loader.ts";
-import { renderHtml, renderMarkdown } from "./render.ts";
+import {
+  renderCatalogHtml,
+  renderCatalogMarkdown,
+  renderHtml,
+  renderMarkdown,
+} from "./render.ts";
 
 export interface CliOptions {
   readonly inputs: readonly string[];
   readonly format: "markdown" | "html";
   readonly out?: string;
   readonly help: boolean;
+  readonly baseline?: string;
+  readonly candidate?: string;
+  readonly failOnRegression?: number;
+  readonly ignoreHostMismatch?: boolean;
+  readonly catalog?: boolean;
 }
 
-const USAGE =
-  "Usage: tsx src/cli.ts --input <file-or-dir> [--input ...] [--format markdown|html] [--out <path>]";
+const USAGE = [
+  "Usage:",
+  "  node src/cli.ts --input <file-or-dir> [--input ...] [--format markdown|html] [--out <path>]",
+  "  node src/cli.ts --catalog --input <dir> [--format markdown|html] [--out <path>]",
+  "  node src/cli.ts --baseline <a.json> --candidate <b.json> [--format markdown|html] [--fail-on-regression <pct>] [--ignore-host-mismatch] [--out <path>]",
+].join("\n");
 
 export function parseCli(argv: readonly string[]): CliOptions {
   const { values } = parseArgs({
@@ -30,6 +43,11 @@ export function parseCli(argv: readonly string[]): CliOptions {
       input: { type: "string", multiple: true },
       format: { type: "string" },
       out: { type: "string" },
+      baseline: { type: "string" },
+      candidate: { type: "string" },
+      "fail-on-regression": { type: "string" },
+      "ignore-host-mismatch": { type: "boolean", default: false },
+      catalog: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -51,7 +69,19 @@ export function parseCli(argv: readonly string[]): CliOptions {
     }
   }
 
-  if (inputs.length === 0) {
+  const baseline =
+    typeof values["baseline"] === "string" && values["baseline"].trim().length > 0
+      ? values["baseline"]
+      : undefined;
+  const candidate =
+    typeof values["candidate"] === "string" && values["candidate"].trim().length > 0
+      ? values["candidate"]
+      : undefined;
+
+  if ((baseline !== undefined) !== (candidate !== undefined)) {
+    throw new Error("Options '--baseline' and '--candidate' must be provided together");
+  }
+  if (baseline === undefined && inputs.length === 0) {
     throw new Error("Provide at least one --input <json-file-or-dir>");
   }
 
@@ -69,9 +99,40 @@ export function parseCli(argv: readonly string[]): CliOptions {
     throw new Error("Option '--out' requires a non-empty output file path");
   }
 
-  return typeof rawOut === "string"
-    ? { inputs, format, out: rawOut, help: false }
-    : { inputs, format, help: false };
+  let failOnRegression: number | undefined;
+  const rawFailPct = values["fail-on-regression"];
+  if (rawFailPct !== undefined) {
+    const parsed = Number(rawFailPct);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      throw new Error("Option '--fail-on-regression' requires a non-negative finite percentage");
+    }
+    failOnRegression = parsed;
+  }
+
+  const ignoreHostMismatch = values["ignore-host-mismatch"] === true;
+  const catalog = values["catalog"] === true;
+
+  return {
+    inputs,
+    format,
+    ...(typeof rawOut === "string" ? { out: rawOut } : {}),
+    help: false,
+    ...(baseline !== undefined ? { baseline } : {}),
+    ...(candidate !== undefined ? { candidate } : {}),
+    ...(failOnRegression !== undefined ? { failOnRegression } : {}),
+    ...(ignoreHostMismatch ? { ignoreHostMismatch: true } : {}),
+    ...(catalog ? { catalog: true } : {}),
+  };
+}
+
+function writeOrPrint(output: string, opts: CliOptions, label: string): void {
+  if (opts.out !== undefined) {
+    mkdirSync(dirname(opts.out), { recursive: true });
+    writeFileSync(opts.out, output, "utf8");
+    console.log(`Wrote ${opts.format} ${label} to ${opts.out}`);
+  } else {
+    process.stdout.write(output);
+  }
 }
 
 function main(): void {
@@ -81,16 +142,36 @@ function main(): void {
     return;
   }
 
-  const reports = loadReports(opts.inputs);
-  const output = opts.format === "html" ? renderHtml(reports) : renderMarkdown(reports);
-
-  if (opts.out !== undefined) {
-    mkdirSync(dirname(opts.out), { recursive: true });
-    writeFileSync(opts.out, output, "utf8");
-    console.log(`Wrote ${opts.format} report (${reports.length} sources) to ${opts.out}`);
-  } else {
-    process.stdout.write(output);
+  if (opts.baseline !== undefined && opts.candidate !== undefined) {
+    const baseList = loadReports([opts.baseline]);
+    const candList = loadReports([opts.candidate]);
+    const baseReport = baseList[0];
+    const candReport = candList[0];
+    if (baseReport === undefined || candReport === undefined) {
+      throw new Error("Failed to load baseline or candidate JSON report");
+    }
+    const diff = diffNormalizedReports(baseReport, candReport, {
+      ...(opts.failOnRegression !== undefined ? { failPct: opts.failOnRegression } : {}),
+      ...(opts.ignoreHostMismatch ? { ignoreHostMismatch: true } : {}),
+    });
+    const output = opts.format === "html" ? renderDiffHtml(diff) : renderDiffMarkdown(diff);
+    writeOrPrint(output, opts, `diff (${diff.status})`);
+    if (opts.failOnRegression !== undefined && diff.status === "REGRESS") {
+      process.exitCode = 1;
+    }
+    return;
   }
+
+  const reports = loadReports(opts.inputs, { recursive: opts.catalog === true });
+  const output =
+    opts.catalog === true
+      ? opts.format === "html"
+        ? renderCatalogHtml(reports)
+        : renderCatalogMarkdown(reports)
+      : opts.format === "html"
+        ? renderHtml(reports)
+        : renderMarkdown(reports);
+  writeOrPrint(output, opts, `report (${reports.length} sources)`);
 }
 
 const entryArg = process.argv[1];

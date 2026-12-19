@@ -8,7 +8,8 @@ import os
 import platform
 import random
 import subprocess
-from collections.abc import Sequence
+import tempfile
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,20 @@ from typing import Any
 LIBS_ROOT: Path = Path(__file__).resolve().parent.parent
 REPORT_UI_JS_PATH: Path = LIBS_ROOT / "report_ui" / "report.js"
 CST_TZ: timezone = timezone(timedelta(hours=8))
+
+_TRACKED_SIMD_FLAGS: tuple[str, ...] = (
+    "sse4_2",
+    "avx",
+    "avx2",
+    "fma",
+    "avx512f",
+    "avx512dq",
+    "avx512bw",
+    "avx512vl",
+    "asimd",
+    "neon",
+    "sve",
+)
 
 
 def sha256_file(path: Path) -> str:
@@ -77,6 +92,7 @@ def run_logged_command(
     timeout: float,
 ) -> None:
     """Run a command with explicit check=True and timeout, writing stdout+stderr to log_path."""
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("w", encoding="utf-8") as handle:
         subprocess.run(
             list(command),
@@ -97,12 +113,25 @@ def write_json_atomic(
 ) -> Path:
     """Serialize value to UTF-8 JSON with trailing newline and atomically replace path."""
     serialized = json.dumps(value, ensure_ascii=False, indent=indent, allow_nan=allow_nan) + "\n"
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
     try:
-        temporary.write_text(serialized, encoding="utf-8")
-        temporary.replace(path)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(serialized)
+            handle.flush()
+            os.fsync(handle.fileno())
+        tmp_path.replace(path)
     except BaseException:
-        temporary.unlink(missing_ok=True)
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
         raise
     return path
 
@@ -138,13 +167,92 @@ def detect_cpu_model() -> str:
     return f"{processor} ({cores} cores)" if cores else processor
 
 
+def detect_simd_flags() -> str:
+    """Detect key SIMD instruction sets from /proc/cpuinfo when on Linux."""
+    proc_cpuinfo = Path("/proc/cpuinfo")
+    if not proc_cpuinfo.is_file():
+        return ""
+    for line in proc_cpuinfo.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("flags") or line.startswith("Features"):
+            _, _, value = line.partition(":")
+            present = set(value.strip().split())
+            matched = [flag for flag in _TRACKED_SIMD_FLAGS if flag in present]
+            return ",".join(matched)
+    return ""
+
+
+def detect_ram_gib() -> float | None:
+    """Return approximate total physical RAM in GiB using stdlib/OS probes only."""
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        for line in meminfo.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("MemTotal:"):
+                parts = line.split()
+                if len(parts) >= 2 and parts[1].isdigit():
+                    return round(int(parts[1]) / (1024 * 1024), 1)
+    if platform.system() == "Darwin":
+        try:
+            raw = run_text_command(["sysctl", "-n", "hw.memsize"], timeout=5.0)
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            raw = None
+        if raw and raw.isdigit():
+            return round(int(raw) / (1024**3), 1)
+    return None
+
+
+def detect_git_branch(cwd: Path | None = None) -> str | None:
+    """Return the active Git branch name (or None outside Git / detached HEAD)."""
+    try:
+        branch = run_text_command(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=cwd, timeout=5.0
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    return branch or None
+
+
+def detect_git_dirty(cwd: Path | None = None) -> bool | None:
+    """Return True if the Git worktree has uncommitted tracked modifications."""
+    try:
+        proc = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5.0,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    return bool(proc.stdout.strip())
+
+
+def compute_host_fingerprint(env: Mapping[str, Any]) -> str:
+    """Compute a deterministic 12-hex-char hardware profile fingerprint."""
+    parts = [
+        str(env.get("arch") or platform.machine() or ""),
+        str(env.get("cpu") or ""),
+        str(env.get("cpu_cores_logical") or ""),
+        str(env.get("simd_flags") or ""),
+        str(env.get("gpu") or ""),
+        str(env.get("os") or "").split(" ", 1)[0],
+    ]
+    digest = hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+    return digest[:12]
+
+
 def collect_env_info(
     cwd: Path | None = None,
     *,
     cpu_model: str | None = None,
     git_sha: str | None = None,
-) -> dict[str, str]:
-    """Collect the required bench-report-v1 env object (os, cpu, git_sha)."""
+    include_hardware_profile: bool = True,
+    gpu: str | None = None,
+    compiler: str | None = None,
+) -> dict[str, Any]:
+    """Collect the bench-report-v1 env object (required os/cpu/git_sha + optional fingerprint)."""
     os_parts = [part for part in (platform.system(), platform.release()) if part]
     machine = platform.machine().strip()
     os_label = " ".join(os_parts) if os_parts else "unknown"
@@ -164,11 +272,33 @@ def collect_env_info(
     if not resolved_sha:
         resolved_sha = "unknown"
 
-    return {
+    env: dict[str, Any] = {
         "os": os_label,
         "cpu": resolved_cpu,
         "git_sha": resolved_sha,
     }
+    if include_hardware_profile:
+        if machine:
+            env["arch"] = machine
+        cores = os.cpu_count()
+        if cores:
+            env["cpu_cores_logical"] = cores
+        ram_gib = detect_ram_gib()
+        if ram_gib is not None:
+            env["ram_gib"] = ram_gib
+        simd = detect_simd_flags()
+        if simd:
+            env["simd_flags"] = simd
+        libc_name, libc_ver = platform.libc_ver()
+        if libc_name and libc_ver:
+            env["glibc"] = f"{libc_name}-{libc_ver}"
+        env["runtime"] = f"python-{platform.python_version()}"
+        if gpu is not None:
+            env["gpu"] = gpu
+        if compiler is not None:
+            env["compiler"] = compiler
+        env["host_fingerprint"] = compute_host_fingerprint(env)
+    return env
 
 
 def load_report_ui_js() -> str:
