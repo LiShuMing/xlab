@@ -13,6 +13,10 @@ from llm_benchmark.scenarios.loader import (
 )
 from llm_benchmark.scenarios.observability import (
     render_suite_observability_html,
+    render_svg_waterfall_bar,
+    render_trace_autopsy_html,
+    render_trace_autopsy_markdown,
+    save_trace_autopsy_report,
     write_observability_bundle,
 )
 from llm_benchmark.scenarios.profiles import (
@@ -45,6 +49,7 @@ from llm_benchmark.scenarios.suites import (
     hard_suites,
     list_suites,
 )
+from llm_benchmark.scenarios.trace_probe import run_trace_probe
 
 __all__ = [
     "DEFAULT_BENCHMARKS_DIR",
@@ -66,6 +71,9 @@ __all__ = [
     "load_profile",
     "parse_model_profile_specs",
     "render_suite_observability_html",
+    "render_svg_waterfall_bar",
+    "render_trace_autopsy_html",
+    "render_trace_autopsy_markdown",
     "run_agent_guardrail_suite",
     "run_api_boundary_ladders",
     "run_chat_suite",
@@ -73,8 +81,10 @@ __all__ = [
     "run_repo_patch_benchmark",
     "run_systemone_suite",
     "run_t2i_vlm_loop_suite",
+    "run_trace_probe",
     "save_ladder_report",
     "save_repo_patch_report",
+    "save_trace_autopsy_report",
     "validate_benchmarks_dir",
     "write_observability_bundle",
     "write_suite_report",

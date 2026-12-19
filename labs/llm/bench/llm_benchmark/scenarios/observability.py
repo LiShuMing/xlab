@@ -914,3 +914,415 @@ def render_suite_observability_html(
         ],
         body_html=body,
     )
+
+
+# ---------------------------------------------------------------------------
+# LLM API Request Waterfall SVG & Trace Autopsy Observability Report
+# ---------------------------------------------------------------------------
+
+WATERFALL_PHASES: tuple[tuple[str, str, str], ...] = (
+    ("retry_and_backoff_ms", "Retry / Backoff", "#ab3a2e"),
+    ("connect_ms", "Connect / TLS", "#5c6f82"),
+    ("prefill_ttft_ms", "Prefill / TTFT", "#1e4f8a"),
+    ("reasoning_ms", "Reasoning", "#c2621d"),
+    ("answer_decode_ms", "Answer / Decode", "#11666b"),
+)
+
+
+def render_svg_waterfall_bar(
+    segments: Mapping[str, float],
+    *,
+    width: int = 230,
+    height: int = 16,
+) -> str:
+    """Render a compact inline SVG stacked waterfall bar for one LLM API request."""
+    total = sum(max(0.0, float(segments.get(k, 0.0) or 0.0)) for k, _, _ in WATERFALL_PHASES)
+    if total <= 0.0:
+        return (
+            f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
+            f'role="img" aria-label="empty waterfall">'
+            f'<rect x="0" y="2" width="{width}" height="{height - 4}" rx="3" fill="#e6eef3"/>'
+            "</svg>"
+        )
+
+    rects: list[str] = [
+        f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
+        f'role="img" aria-label="request phase waterfall">',
+        f'<rect x="0" y="2" width="{width}" height="{height - 4}" rx="3" fill="#e6eef3"/>',
+    ]
+    x = 0.0
+    for key, label, color in WATERFALL_PHASES:
+        val = max(0.0, float(segments.get(key, 0.0) or 0.0))
+        if val <= 0.0:
+            continue
+        seg_w = max(2.0, (val / total) * width)
+        if x + seg_w > width:
+            seg_w = max(0.0, width - x)
+        pct = 100.0 * val / total
+        rects.append(
+            f'<rect x="{x:.1f}" y="2" width="{seg_w:.1f}" height="{height - 4}" fill="{color}">'
+            f"<title>{esc(label)}: {val:.1f} ms ({pct:.1f}%)</title></rect>"
+        )
+        x += seg_w
+    rects.append("</svg>")
+    return "".join(rects)
+
+
+def _verdict_tone(verdict: str) -> str:
+    if verdict == "HEALTHY":
+        return "ok"
+    if verdict == "HEALTHY_WITH_WARN":
+        return "warn"
+    return "bad"
+
+
+def _check_tone(status: str) -> str:
+    if status == "pass":
+        return "ok"
+    if status == "warn":
+        return "warn"
+    if status == "fail":
+        return "bad"
+    return "neutral"
+
+
+def render_trace_autopsy_markdown(
+    traces: Sequence[Mapping[str, Any]],
+    *,
+    title: str = "LLM API Request Trace & 6-Layer Verification Report",
+    endpoint: str = "",
+) -> str:
+    """Render concise Markdown summary of fine-grained LLM API request traces."""
+    total = len(traces)
+    healthy = sum(1 for t in traces if t.get("verdict") == "HEALTHY")
+    warned = sum(1 for t in traces if t.get("verdict") == "HEALTHY_WITH_WARN")
+    failed = total - healthy - warned
+
+    lines: list[str] = [
+        f"# {title}",
+        "",
+        f"- **Endpoint**: `{endpoint or 'mixed'}`",
+        f"- **Requests traced**: `{total}` (HEALTHY=`{healthy}`, WARN=`{warned}`, FAIL=`{failed}`)",
+        "",
+        "## 1. Per-Request Trace & Waterfall Matrix",
+        "",
+        "| Label | Model | Mode | Verdict | Attempts | Total (ms) | Connect / Prefill / Reason / Decode (ms) | Decode TPS | Cache Hit | Tokens (R%) | Finish |",
+        "| --- | --- | --- | --- | ---: | ---: | --- | ---: | ---: | ---: | --- |",
+    ]
+    for t in traces:
+        wf = t.get("waterfall_ms") or {}
+        usage = t.get("usage") or {}
+        attempts = t.get("attempts") or []
+        final_a = attempts[-1] if attempts else {}
+        tps = final_a.get("decode_tps")
+        tps_s = f"{float(tps):.1f}" if tps is not None else "n/a"
+        c_pct = f"{float(usage.get('cache_hit_ratio', 0.0) or 0.0) * 100:.1f}%"
+        r_pct = int(round(float(usage.get("reasoning_ratio", 0.0) or 0.0) * 100))
+        in_tok = int(usage.get("prompt_tokens", 0) or 0)
+        out_tok = int(usage.get("completion_tokens", 0) or 0)
+        wf_str = (
+            f"{float(wf.get('connect_ms', 0)):.0f} / "
+            f"{float(wf.get('prefill_ttft_ms', 0)):.0f} / "
+            f"{float(wf.get('reasoning_ms', 0)):.0f} / "
+            f"{float(wf.get('answer_decode_ms', 0)):.0f}"
+        )
+        mode = "stream" if t.get("stream") else "sync"
+        lbl = str(t.get("label") or t.get("span_id") or "")
+        lines.append(
+            f"| `{lbl}` | `{t.get('requested_model')}` | `{mode}` | `{t.get('verdict')}` | "
+            f"{len(attempts)} | {float(t.get('total_elapsed_ms', 0)):.0f} | {wf_str} | "
+            f"{tps_s} | {c_pct} | {in_tok:,}->{out_tok:,} ({r_pct}%) | `{t.get('finish_reason')}` |"
+        )
+
+    non_healthy = [t for t in traces if t.get("verdict") != "HEALTHY"]
+    if non_healthy:
+        lines.extend(["", "## 2. Non-Healthy / Warning Findings", ""])
+        for t in non_healthy:
+            lbl = str(t.get("label") or t.get("span_id") or "")
+            findings = [
+                f"{c['layer']}.{c['name']}={c['status'].upper()} ({c['detail']})"
+                for c in (t.get("checks") or [])
+                if c.get("status") in {"warn", "fail"}
+            ]
+            lines.append(
+                f"- `{lbl}` (`{t.get('requested_model')}`, verdict=`{t.get('verdict')}`): "
+                + "; ".join(findings)
+            )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_trace_autopsy_html(
+    traces: Sequence[Mapping[str, Any]],
+    *,
+    title: str = "LLM API Request Trace & 6-Layer Autopsy Report",
+    subtitle: str = "",
+    eyebrow: str = "LLM API TRACE · 6-LAYER VERIFIER",
+) -> str:
+    """Render standalone offline HTML observability dashboard with SVG waterfalls & autopsies."""
+    total = len(traces)
+    healthy = sum(1 for t in traces if t.get("verdict") == "HEALTHY")
+    warned = sum(1 for t in traces if t.get("verdict") == "HEALTHY_WITH_WARN")
+    failed = total - healthy - warned
+    total_retries = sum(int(t.get("retry_count", 0) or 0) for t in traces)
+    lats = [float(t.get("total_elapsed_ms", 0.0) or 0.0) for t in traces]
+    ttfts: list[float] = []
+    tps_vals: list[float] = []
+    for t in traces:
+        atts = t.get("attempts") or []
+        if atts:
+            fa = atts[-1]
+            v_ttft = fa.get("ttft_reasoning_ms") or fa.get("ttft_answer_ms") or fa.get("ttfb_ms")
+            if v_ttft:
+                ttfts.append(float(v_ttft))
+            if fa.get("decode_tps"):
+                tps_vals.append(float(fa["decode_tps"]))
+
+    kpis = [
+        KPICard(
+            f"{healthy} / {warned} / {failed}",
+            "HEALTHY / WARN / FAIL",
+            f"共采集 {total} 次 API 交互 Trace",
+            "ok" if failed == 0 and warned == 0 else ("warn" if failed == 0 else "bad"),
+        ),
+        KPICard(
+            f"{percentile(lats, 0.5):.0f} / {percentile(lats, 0.95):.0f} ms",
+            "端到端 P50 / P95 耗时",
+            f"TTFT/TTFB P50: {percentile(ttfts, 0.5):.0f} ms" if ttfts else "TTFT: n/a",
+        ),
+        KPICard(
+            f"{percentile(tps_vals, 0.5):.1f} tok/s" if tps_vals else "n/a",
+            "中位 Decode 吞吐",
+            f"流式请求数: {sum(1 for t in traces if t.get('stream'))}/{total}",
+        ),
+        KPICard(
+            f"{total_retries}",
+            "累计重试次数",
+            "含隐藏 429 / 5xx / Grammar 400",
+            "ok" if total_retries == 0 else "warn",
+        ),
+    ]
+
+    wf_legend = "".join(
+        f'<span><i class="legend-dot" style="background:{color}"></i>{esc(label)}</span>'
+        for _, label, color in WATERFALL_PHASES
+    )
+
+    models_seen: list[str] = []
+    verdicts_seen: list[str] = []
+    rows_html: list[str] = []
+    autopsy_blocks: list[str] = []
+
+    for idx, t in enumerate(traces, 1):
+        anchor = f"autopsy-{idx}"
+        model = str(t.get("requested_model") or "?")
+        if model not in models_seen:
+            models_seen.append(model)
+        verdict = str(t.get("verdict") or "UNKNOWN")
+        if verdict not in verdicts_seen:
+            verdicts_seen.append(verdict)
+        mode = "stream" if t.get("stream") else "sync"
+        lbl = str(t.get("label") or t.get("span_id") or f"req-{idx}")
+        wf = t.get("waterfall_ms") or {}
+        usage = t.get("usage") or {}
+        attempts = t.get("attempts") or []
+        final_a = attempts[-1] if attempts else {}
+        tot_ms = float(t.get("total_elapsed_ms", 0.0) or 0.0)
+        retries = int(t.get("retry_count", 0) or 0)
+        in_tok = int(usage.get("prompt_tokens", 0) or 0)
+        out_tok = int(usage.get("completion_tokens", 0) or 0)
+        r_pct = int(round(float(usage.get("reasoning_ratio", 0.0) or 0.0) * 100))
+        c_pct = float(usage.get("cache_hit_ratio", 0.0) or 0.0) * 100.0
+        tps = final_a.get("decode_tps")
+        tps_lbl = f"{float(tps):.1f}" if tps is not None else "n/a"
+        req_id = str(final_a.get("server_request_id") or "")
+        search_txt = f"{lbl} {model} {mode} {verdict} {req_id} {t.get('prefix_sha256', '')}"
+
+        rows_html.append(
+            f'<tr data-model="{esc(model)}" data-mode="{esc(mode)}" data-verdict="{esc(verdict)}" '
+            f'data-latency="{tot_ms:.1f}" data-retries="{retries}" data-tokens="{in_tok + out_tok}" '
+            f'data-search="{esc(search_txt)}">'
+            f'<td><a href="#{anchor}"><code>{esc(lbl)}</code></a></td>'
+            f"<td><strong>{esc(model)}</strong></td>"
+            f"<td><code>{esc(mode)}</code></td>"
+            f"<td>{render_pill(verdict, _verdict_tone(verdict))}</td>"
+            f'<td class="numeric">{len(attempts)}</td>'
+            f'<td class="numeric">{tot_ms:.0f}</td>'
+            f"<td>{render_svg_waterfall_bar(wf)}</td>"
+            f'<td class="numeric">{esc(tps_lbl)}</td>'
+            f'<td class="numeric">{c_pct:.1f}%</td>'
+            f'<td class="numeric">{in_tok:,} → {out_tok:,} ({r_pct}%)</td>'
+            f"<td><code>{esc(t.get('finish_reason', ''))}</code></td>"
+            "</tr>"
+        )
+
+        # Attempt table inside autopsy detail
+        att_rows: list[str] = []
+        for a in attempts:
+            a_ok = bool(a.get("ok"))
+            a_pill = render_pill(
+                f"HTTP {a.get('http_status') or 200}" if a_ok else str(a.get("error_class") or "ERR"),
+                "ok" if a_ok else "bad",
+            )
+            reused_val = a.get("reused_connection")
+            reused_s = "reused" if reused_val is True else ("new" if reused_val is False else "n/a")
+            att_rows.append(
+                "<tr>"
+                f'<td class="numeric">{a.get("attempt_idx")}</td>'
+                f"<td>{a_pill}</td>"
+                f"<td><code>{esc(a.get('server_request_id') or 'n/a')}</code></td>"
+                f'<td class="numeric">{int(a.get("payload_bytes", 0) or 0):,} B</td>'
+                f'<td class="numeric">{float(a.get("connect_ms", 0) or 0):.1f} ({reused_s})</td>'
+                f'<td class="numeric">{float(a.get("ttfb_ms", 0) or 0):.1f}</td>'
+                f'<td class="numeric">{a.get("ttft_reasoning_ms") if a.get("ttft_reasoning_ms") is not None else "-"}</td>'
+                f'<td class="numeric">{a.get("ttft_answer_ms") if a.get("ttft_answer_ms") is not None else "-"}</td>'
+                f'<td class="numeric">{a.get("reasoning_phase_ms") if a.get("reasoning_phase_ms") is not None else "-"}</td>'
+                f'<td class="numeric">{a.get("answer_decode_ms") if a.get("answer_decode_ms") is not None else "-"}</td>'
+                f'<td class="numeric">{a.get("tpot_ms") if a.get("tpot_ms") is not None else "-"}</td>'
+                f'<td class="numeric">{float(a.get("backoff_ms", 0) or 0):.0f}</td>'
+                f"<td>{esc(a.get('error_message') or '')}</td>"
+                "</tr>"
+            )
+
+        # 6-layer check table inside autopsy detail
+        chk_rows: list[str] = []
+        for c in t.get("checks") or []:
+            st = str(c.get("status") or "skip")
+            chk_rows.append(
+                "<tr>"
+                f"<td><code>{esc(c.get('layer'))}</code></td>"
+                f"<td><code>{esc(c.get('name'))}</code></td>"
+                f"<td>{render_pill(st.upper(), _check_tone(st))}</td>"
+                f"<td>{esc(c.get('detail'))}</td>"
+                "</tr>"
+            )
+
+        eff_json = json.dumps(t.get("effective_params") or {}, indent=2, ensure_ascii=False)
+        autopsy_blocks.append(
+            f'<div class="report-item" id="{anchor}"><details>'
+            f"<summary><strong>{esc(lbl)}</strong> · {esc(model)} · <code>{esc(mode)}</code> "
+            f"{render_pill(verdict, _verdict_tone(verdict))} "
+            f"<small>({tot_ms:.0f} ms, prefix=<code>{esc(t.get('prefix_sha256', ''))}</code>, "
+            f"req_id=<code>{esc(req_id or 'n/a')}</code>)</small></summary>"
+            '<div class="detail-body">'
+            f"<p><strong>Waterfall：</strong>{render_svg_waterfall_bar(wf, width=420, height=20)} "
+            f"<small>retry={wf.get('retry_and_backoff_ms', 0)}ms · connect={wf.get('connect_ms', 0)}ms · "
+            f"prefill/TTFT={wf.get('prefill_ttft_ms', 0)}ms · reasoning={wf.get('reasoning_ms', 0)}ms · "
+            f"decode={wf.get('answer_decode_ms', 0)}ms</small></p>"
+            "<h4>6-Layer Health Verification (L1–L6)</h4>"
+            '<div class="table-scroll"><table><thead><tr>'
+            "<th>Layer</th><th>Check</th><th>Status</th><th>Detail</th>"
+            f"</tr></thead><tbody>{''.join(chk_rows)}</tbody></table></div>"
+            "<h4>Attempt-by-Attempt Wire & Stream Telemetry</h4>"
+            '<div class="table-scroll"><table><thead><tr>'
+            '<th>#</th><th>Outcome</th><th>Server Req ID</th><th class="numeric">Req Bytes</th>'
+            '<th class="numeric">Connect (ms)</th><th class="numeric">TTFB</th>'
+            '<th class="numeric">TTFT Reas</th><th class="numeric">TTFT Ans</th>'
+            '<th class="numeric">Reas Phase</th><th class="numeric">Ans Decode</th>'
+            '<th class="numeric">TPOT</th><th class="numeric">Backoff</th><th>Error</th>'
+            f"</tr></thead><tbody>{''.join(att_rows)}</tbody></table></div>"
+            '<div class="sides">'
+            f"<div><h4>Effective Params & Routing</h4><pre>{esc(eff_json)}</pre></div>"
+            f"<div><h4>Redacted Output / Reasoning Preview</h4>"
+            f"<p><small>Tool calls: <code>{esc(', '.join(t.get('tool_call_names') or []) or 'none')}</code></small></p>"
+            f"<pre>{esc(t.get('response_preview') or '(empty text)')}</pre>"
+            + (
+                f"<p><small>Reasoning preview:</small></p><pre>{esc(t.get('reasoning_preview'))}</pre>"
+                if t.get("reasoning_preview")
+                else ""
+            )
+            + "</div></div>"
+            "</div></details></div>"
+        )
+
+    model_opts = "".join(f'<option value="{esc(m)}">{esc(m)}</option>' for m in models_seen)
+    verdict_opts = "".join(f'<option value="{esc(v)}">{esc(v)}</option>' for v in verdicts_seen)
+
+    body = f"""
+    <section id="overview">
+      <h2>全链路 Trace 与 6 层健康度总览<small>区分传输重试、路由缓存、思考预算、协议契约、护栏与语义结果</small></h2>
+      {render_kpi_cards(kpis)}
+      <div class="chart-legend"><strong>Waterfall 阶段图例：</strong>{wf_legend}</div>
+    </section>
+
+    <section id="explorer" data-report-explorer>
+      <h2>逐请求瀑布图与健康度索引<small>点击左侧 Label 展开完整 6 层验尸清单与 Attempt-by-Attempt 原始时间线</small></h2>
+      <div class="controls">
+        <label>搜索<input type="search" data-report-search placeholder="label / model / req_id / prefix..."></label>
+        <label>Model<select data-report-filter="model"><option value="all">全部模型</option>{model_opts}</select></label>
+        <label>模式<select data-report-filter="mode">
+          <option value="all">全部模式</option>
+          <option value="stream">stream (SSE)</option>
+          <option value="sync">sync</option>
+        </select></label>
+        <label>Verdict<select data-report-filter="verdict"><option value="all">全部判定</option>{verdict_opts}</select></label>
+        <label>排序<select data-report-sort>
+          <option value="">原始顺序</option>
+          <option value="latency:desc">耗时从高到低</option>
+          <option value="retries:desc">重试次数从高到低</option>
+          <option value="tokens:desc">Token 从高到低</option>
+        </select></label>
+        <button type="button" data-report-reset>重置</button>
+      </div>
+      <div data-report-count></div>
+      <div class="table-scroll index">
+        <table data-report-table>
+          <thead><tr>
+            <th>Label</th><th>Model</th><th>Mode</th><th>Verdict</th>
+            <th class="numeric">Att</th><th class="numeric">Total (ms)</th>
+            <th>Phase Waterfall</th><th class="numeric">Decode TPS</th>
+            <th class="numeric">Cache</th><th class="numeric">In → Out (R%)</th>
+            <th>Finish</th>
+          </tr></thead>
+          <tbody>{"".join(rows_html)}</tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="autopsies">
+      <h2>逐请求深度验尸证据（折叠）</h2>
+      {"".join(autopsy_blocks)}
+    </section>
+    """
+    return build_observability_html(
+        title=title,
+        subtitle=subtitle or f"Traced {total} LLM API calls with L1-L6 RequestVerifier",
+        eyebrow=eyebrow,
+        nav_links=[
+            ("overview", "总览"),
+            ("explorer", "瀑布图索引"),
+            ("autopsies", "逐请求验尸"),
+        ],
+        body_html=body,
+    )
+
+
+def save_trace_autopsy_report(
+    traces: Sequence[Mapping[str, Any]],
+    output_dir: Path,
+    *,
+    stem: str = "trace_autopsy_report",
+    endpoint: str = "",
+    title: str = "LLM API Request Trace & 6-Layer Autopsy Report",
+) -> tuple[Path, Path, Path]:
+    """Write ``<stem>.json``, ``<stem>.md``, and ``<stem>.html`` for a sequence of RequestTraces."""
+    payload = {
+        "schema_version": "llm-api-trace-autopsy/v1",
+        "generated_at": datetime.now(UTC).isoformat(),
+        "endpoint": endpoint,
+        "trace_count": len(traces),
+        "traces": list(traces),
+    }
+    md_text = render_trace_autopsy_markdown(traces, title=title, endpoint=endpoint)
+    html_text = render_trace_autopsy_html(
+        traces,
+        title=title,
+        subtitle=f"Endpoint: {endpoint or 'from trace.jsonl'} | Calls: {len(traces)} | Generated: {payload['generated_at']}",
+    )
+    return write_observability_bundle(
+        output_dir,
+        stem,
+        payload=payload,
+        markdown_text=md_text,
+        html_text=html_text,
+    )

@@ -23,6 +23,7 @@ import click
 
 from llm_benchmark import __version__
 from llm_benchmark.api.client import LLMClient
+from llm_benchmark.api.trace import TraceWriter
 from llm_benchmark.config import ModelConfig, get_model_config, load_config
 from llm_benchmark.datasets import build_dataset, list_datasets
 from llm_benchmark.isolated_python import candidate_code
@@ -49,8 +50,10 @@ from llm_benchmark.scenarios import (
     run_repo_patch_benchmark,
     run_systemone_suite,
     run_t2i_vlm_loop_suite,
+    run_trace_probe,
     save_ladder_report,
     save_repo_patch_report,
+    save_trace_autopsy_report,
     validate_benchmarks_dir,
     write_suite_report,
 )
@@ -1317,6 +1320,191 @@ def repo_patch_cmd(
             f"p50={s['p50_wall_ms']:.0f}ms | tok={s['total_tokens']:,} (cache={s['cache_hit_pct']:.0f}%)"
         )
     click.echo(f"\nJSON report: {json_path}")
+    click.echo(f"Markdown report: {md_path}")
+    click.echo(f"HTML report: {html_path}")
+
+
+@main.command("trace-probe")
+@click.option(
+    "--from-jsonl",
+    default=None,
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Render an offline autopsy report directly from an existing trace.jsonl file (no API calls).",
+)
+@click.option(
+    "--models",
+    default=None,
+    help="Comma-separated models to probe (defaults to LLM_MODEL from ~/.env).",
+)
+@click.option(
+    "--model-profiles",
+    default=None,
+    help="Explicit model:profile pairs (e.g. 'qwen4-max:fair-default,glm-5.4:thinking-low').",
+)
+@click.option(
+    "--profile",
+    default="fair-default",
+    show_default=True,
+    help="Fallback execution profile when --model-profiles omits a profile.",
+)
+@click.option(
+    "--profiles-dir",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Optional directory containing Markdown execution profiles.",
+)
+@click.option(
+    "--modes",
+    default="all",
+    show_default=True,
+    help=(
+        "Comma-separated probe modes: sync-json,stream-think,cache-pair,tool-stream,budget-cliff "
+        "or 'all'."
+    ),
+)
+@click.option(
+    "--prompt",
+    "custom_prompt",
+    default=None,
+    help="Optional single custom prompt to autopsy instead of the built-in diagnostic battery.",
+)
+@click.option(
+    "--stream/--no-stream",
+    default=True,
+    show_default=True,
+    help="Use SSE streaming when running a custom --prompt.",
+)
+@click.option(
+    "--trust-env/--no-trust-env",
+    default=False,
+    show_default=True,
+    help="Inherit HTTP(S)_PROXY env vars (disabled by default).",
+)
+@click.option(
+    "--trace-jsonl",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Path to write per-call RequestTrace JSONL (defaults to <output-dir>/trace.jsonl).",
+)
+@click.option(
+    "--ledger-db",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="Optional SQLite DB path for Norma SQLiteUsageLedger accounting.",
+)
+@click.option(
+    "--output-dir",
+    "-o",
+    default="results/trace-probe",
+    type=click.Path(path_type=Path),
+    show_default=True,
+    help="Directory to write trace.jsonl and JSON/Markdown/HTML autopsy reports.",
+)
+@click.option(
+    "--stem",
+    default="trace_autopsy_report",
+    show_default=True,
+    help="Filename stem for generated autopsy report bundle.",
+)
+def trace_probe_cmd(
+    from_jsonl: Path | None,
+    models: str | None,
+    model_profiles: str | None,
+    profile: str,
+    profiles_dir: Path | None,
+    modes: str,
+    custom_prompt: str | None,
+    stream: bool,
+    trust_env: bool,
+    trace_jsonl: Path | None,
+    ledger_db: Path | None,
+    output_dir: Path,
+    stem: str,
+) -> None:
+    """Trace & verify LLM API calls with httpcore hooks, SSE phase split, 6-layer verifier & waterfalls."""
+    if from_jsonl is not None:
+        traces = TraceWriter.load_all(from_jsonl)
+        if not traces:
+            raise click.ClickException(f"No trace records found in {from_jsonl}")
+        json_path, md_path, html_path = save_trace_autopsy_report(
+            traces,
+            output_dir,
+            stem=stem,
+            endpoint=str(traces[0].get("endpoint_host") or ""),
+        )
+        click.echo(f"Rendered autopsy for {len(traces)} trace(s) from {from_jsonl}")
+        click.echo(f"JSON report: {json_path}")
+        click.echo(f"Markdown report: {md_path}")
+        click.echo(f"HTML report: {html_path}")
+        return
+
+    all_modes = ("sync-json", "stream-think", "cache-pair", "tool-stream", "budget-cliff")
+    selected_modes = list(all_modes) if modes.strip() == "all" else _parse_csv(modes)
+    unknown_m = [x for x in selected_modes if x not in all_modes]
+    if unknown_m:
+        raise click.ClickException(
+            f"Unknown trace-probe mode(s): {', '.join(unknown_m)}. Valid: {', '.join(all_modes)}"
+        )
+
+    available_profiles = discover_profiles(profiles_dir=profiles_dir)
+    if profile not in available_profiles and available_profiles:
+        raise click.ClickException(
+            f"Unknown fallback profile {profile!r}. Valid: {', '.join(available_profiles)}"
+        )
+    fallback_prof = available_profiles.get(profile) or default_profile(profiles_dir=profiles_dir)
+
+    config = load_config()
+    endpoint_cfg = get_model_config(config, None)
+    endpoint_cfg.trust_env = trust_env
+
+    if model_profiles:
+        try:
+            pairs = parse_model_profile_specs(
+                model_profiles, available_profiles, fallback_profile=fallback_prof
+            )
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+    else:
+        mnames = _parse_csv(models) if models else [endpoint_cfg.name]
+        pairs = [(m, fallback_prof) for m in mnames]
+
+    eff_jsonl = trace_jsonl or (output_dir / "trace.jsonl")
+    traces = asyncio.run(
+        run_trace_probe(
+            endpoint_cfg,
+            pairs,
+            modes=selected_modes,
+            custom_prompt=custom_prompt,
+            custom_stream=stream,
+            trace_jsonl=eff_jsonl,
+            ledger_db=ledger_db,
+        )
+    )
+    json_path, md_path, html_path = save_trace_autopsy_report(
+        traces,
+        output_dir,
+        stem=stem,
+        endpoint=endpoint_cfg.base_url,
+    )
+
+    for t in traces:
+        wf = t.get("waterfall_ms") or {}
+        u = t.get("usage") or {}
+        atts = t.get("attempts") or []
+        fa = atts[-1] if atts else {}
+        tps = fa.get("decode_tps")
+        tps_s = f"{float(tps):.1f}tok/s" if tps is not None else "n/a"
+        mode_s = "SSE" if t.get("stream") else "SYNC"
+        click.echo(
+            f"[{str(t.get('label', ''))[:28]:28s}] {mode_s:4s} | {str(t.get('verdict')):17s} | "
+            f"att={len(atts)} | tot={float(t.get('total_elapsed_ms', 0)):5.0f}ms "
+            f"(conn={float(wf.get('connect_ms', 0)):.0f} pre={float(wf.get('prefill_ttft_ms', 0)):.0f} "
+            f"reas={float(wf.get('reasoning_ms', 0)):.0f} dec={float(wf.get('answer_decode_ms', 0)):.0f}) | "
+            f"{tps_s:10s} | cache={float(u.get('cache_hit_ratio', 0))*100:4.0f}% | "
+            f"finish={t.get('finish_reason')}"
+        )
+    click.echo(f"\nTrace JSONL: {eff_jsonl}")
+    click.echo(f"JSON report: {json_path}")
     click.echo(f"Markdown report: {md_path}")
     click.echo(f"HTML report: {html_path}")
 

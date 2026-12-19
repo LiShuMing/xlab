@@ -238,6 +238,15 @@ llm-bench repo-patch \
   --model-profiles qwen4-max:fair-default,glm-5.4:thinking-low,deepseek-v4.1-flash-1214:thinking-low \
   --no-trust-env \
   -o results/step3-repo-patch
+
+# 单次/组合 LLM API 全链路 Trace 验尸（httpcore 建连/TTFB + SSE 思考/正文拆分 + 6 层 RequestVerifier + SVG 瀑布图）
+llm-bench trace-probe \
+  --model-profiles qwen4-max:fair-default,glm-5.4:thinking-low,deepseek-v4.1-flash-1214:thinking-low \
+  --no-trust-env \
+  -o results/trace-probe
+
+# 离线直接从任意 trace.jsonl 生成完整 HTML 瀑布图验尸报告
+llm-bench trace-probe --from-jsonl results/trace-probe/trace.jsonl -o results/trace-probe
 ```
 
 ## 项目结构
@@ -255,8 +264,9 @@ llm_benchmark/
 ├── cli.py                  # CLI 入口 (click: run/compare-models/suite/ladder/repo-patch/strata)
 ├── config.py               # ~/.env 白名单配置加载（优先复用 norma.llm.env）
 ├── api/
-│   ├── client.py           # OpenAI/Anthropic/SystemOne 客户端（优先复用 norma.llm）
-│   └── retry.py            # 指数退避重试（含瞬时 grammar compile timeout 400 重试）
+│   ├── client.py           # OpenAI/Anthropic/SystemOne 客户端（norma.llm + httpcore 钩子 + SSE 阶段拆分）
+│   ├── retry.py            # 指数退避重试 + per-attempt 回调（含瞬时 grammar compile timeout 400）
+│   └── trace.py            # AttemptTrace / RequestTrace / 6 层 RequestVerifier / trace.jsonl 落盘
 ├── scenarios/
 │   ├── loader.py           # 零外部依赖 Markdown 题库加载器与校验器（含多图 ## Images）
 │   ├── profiles.py         # 可扩展 Markdown 参数配置加载器（Model x Profile 矩阵）
