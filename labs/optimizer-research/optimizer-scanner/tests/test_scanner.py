@@ -313,22 +313,22 @@ def test_filtered_mock_analysis_preserves_other_engine_and_unknown_fields(tmp_pa
 
 
 def test_injected_client_prompt_and_response_without_network(tmp_path):
+    from norma.core.types import ChatResponse
+
     path = queue(tmp_path, [basic_task()])
     calls = []
 
-    def create(**kwargs):
-        calls.append(kwargs)
+    def complete(messages, **kwargs):
+        calls.append({"messages": messages, **kwargs})
         result = {"summary": "Synthetic hypothesis", "confidence": 0.95, "needs_review": True}
-        return SimpleNamespace(
-            choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(result)))]
-        )
+        return ChatResponse(content=json.dumps(result), model="synthetic-model", provider="mock")
 
-    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    client = SimpleNamespace(complete=complete)
     harness = AnalysisHarness(path, tmp_path, model="synthetic-model", client=client)
     result = harness.run_analysis()
     assert result["needs_review"] == 1
-    assert "Cascades-specific" in calls[0]["messages"][0]["content"]
-    assert "Language.JAVA" not in calls[0]["messages"][0]["content"]
+    assert "Cascades-specific" in calls[0]["messages"][0].content
+    assert "Language.JAVA" not in calls[0]["messages"][0].content
     output = json.loads((tmp_path / "one/rbo_rules.jsonl").read_text())
     assert output["provenance"]["mode"] == "injected_test_client"
 

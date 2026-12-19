@@ -6,6 +6,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from norma.core.types import ChatMessage as NormaChatMessage
+from norma.llm import AnthropicProvider, ChatClient, OpenAICompatibleProvider, RetryPolicy
+
 from vela_optimizer_scanner.models import (
     RuleAnalysis,
     RuleCategory,
@@ -43,10 +46,7 @@ class AnalysisHarness:
         # Load prompts
         self.prompts = self._load_prompts()
 
-        self.client = None
-        self.openai_client = None
-        self._norma_client = None
-        self._norma_provider = None
+        self._chat: Any = None
         self.mock = mock
         self.provenance_mode = "mock" if mock else "llm_unverified"
         self._original_tasks = []
@@ -66,69 +66,31 @@ class AnalysisHarness:
             raise ValueError("Analysis requires --model or LLM_MODEL (or explicit --mock)")
         if client is not None:
             self.provenance_mode = "injected_test_client"
-            if provider == "openai":
-                self.openai_client = client
-            else:
-                self.client = client
+            self._chat = client
             return
         if not api_key:
             raise ValueError("Analysis requires LLM_API_KEY (or explicit --mock)")
-        try:
-            from norma.llm.client import (
-                AnthropicProvider as NormaAnthropicProvider,
-            )
-            from norma.llm.client import (
-                ChatClient as NormaChatClient,
-            )
-            from norma.llm.client import (
-                OpenAICompatibleProvider as NormaOpenAIProvider,
-            )
-            from norma.llm.client import (
-                RetryPolicy as NormaRetryPolicy,
-            )
 
-            if provider == "openai":
-                self._norma_provider = NormaOpenAIProvider(
-                    base_url=base_url,
-                    api_key=api_key,
-                    timeout_s=float(settings.llm_timeout),
-                )
-            else:
-                anth_url = (
-                    "https://api.anthropic.com"
-                    if base_url == "https://api.openai.com/v1"
-                    else base_url
-                )
-                self._norma_provider = NormaAnthropicProvider(
-                    api_key=api_key,
-                    base_url=anth_url,
-                    timeout_s=float(settings.llm_timeout),
-                )
-            self._norma_client = NormaChatClient(
-                self._norma_provider,
-                retry=NormaRetryPolicy(max_attempts=3, base_delay_s=1.0),
+        norma_provider: OpenAICompatibleProvider | AnthropicProvider
+        if provider == "openai":
+            norma_provider = OpenAICompatibleProvider(
+                base_url=base_url,
+                api_key=api_key,
+                timeout_s=float(settings.llm_timeout),
             )
-            return
-        except ImportError:
-            pass
-        try:
-            if provider == "openai":
-                from openai import OpenAI
-
-                self.openai_client = OpenAI(
-                    api_key=api_key, base_url=base_url, timeout=settings.llm_timeout
-                )
-            else:
-                from anthropic import Anthropic
-
-                kwargs = {"api_key": api_key, "timeout": settings.llm_timeout}
-                if base_url != "https://api.openai.com/v1":
-                    kwargs["base_url"] = base_url
-                self.client = Anthropic(**kwargs)
-        except ImportError as exc:
-            raise ValueError(
-                "Install norma or vela-optimizer-scanner[llm] for live analysis"
-            ) from exc
+        else:
+            anth_url = (
+                "https://api.anthropic.com" if base_url == "https://api.openai.com/v1" else base_url
+            )
+            norma_provider = AnthropicProvider(
+                api_key=api_key,
+                base_url=anth_url,
+                timeout_s=float(settings.llm_timeout),
+            )
+        self._chat = ChatClient(
+            norma_provider,
+            retry=RetryPolicy(max_attempts=3, base_delay_s=1.0),
+        )
 
     def _load_prompts(self) -> dict[str, str]:
         """Load prompt templates."""
@@ -229,33 +191,17 @@ class AnalysisHarness:
         return stats
 
     def _analyze_task(self, task: Task) -> dict[str, Any] | None:
-        """Analyze a single task using LLM."""
+        """Analyze a single task using ``norma.llm.ChatClient``."""
         if self.mock:
             return self._mock_result(task)
-        if not self._norma_client and not self.client and not self.openai_client:
+        if self._chat is None:
             raise RuntimeError("No configured analysis client")
 
-        # Build prompt
         prompt = self._build_prompt(task)
-
-        if self._norma_client is not None:
-            return self._analyze_with_norma(prompt)
-
-        # Use OpenAI-compatible client (qwen, glm, etc.)
-        if self.openai_client:
-            return self._analyze_with_openai(prompt)
-
-        # Use Anthropic client (Claude)
-        return self._analyze_with_anthropic(prompt)
-
-    def _analyze_with_norma(self, prompt: str) -> dict[str, Any] | None:
-        """Analyze using Norma's unified OpenAI/Anthropic ChatClient."""
-        from norma.core.types import ChatMessage as NormaChatMessage
-
         eff_temp = None if (self.model or "").strip().lower() == "auto" else 0.0
         for attempt in range(3):
             try:
-                resp = self._norma_client.complete(
+                resp = self._chat.complete(
                     [NormaChatMessage(role="user", content=prompt)],
                     model=self.model,
                     max_tokens=2000,
@@ -269,66 +215,6 @@ class AnalysisHarness:
             except Exception as e:
                 print(f"API error (attempt {attempt + 1}): {e}")
                 time.sleep(2**attempt)
-        return None
-
-    def _analyze_with_openai(self, prompt: str) -> dict[str, Any] | None:
-        """Analyze using OpenAI-compatible API."""
-        for attempt in range(3):
-            try:
-                response = self.openai_client.chat.completions.create(
-                    model=self.model,
-                    max_tokens=2000,
-                    temperature=0,
-                    messages=[
-                        {
-                            "role": "user",
-                            "content": prompt,
-                        }
-                    ],
-                )
-
-                content = response.choices[0].message.content if response.choices else ""
-
-                # Parse JSON response
-                result = self._parse_json_response(content)
-                if result:
-                    return result
-                else:
-                    print("  Failed to parse JSON, retrying...")
-
-            except Exception as e:
-                print(f"API error (attempt {attempt + 1}): {e}")
-                time.sleep(2**attempt)
-
-        return None
-
-    def _analyze_with_anthropic(self, prompt: str) -> dict[str, Any] | None:
-        """Analyze using Anthropic API."""
-        for attempt in range(3):
-            try:
-                response = self.client.messages.create(
-                    model=self.model,
-                    max_tokens=2000,
-                    temperature=0,
-                    messages=[
-                        {
-                            "role": "user",
-                            "content": prompt,
-                        }
-                    ],
-                )
-
-                content = response.content[0].text if response.content else ""
-
-                # Parse JSON response
-                result = self._parse_json_response(content)
-                if result:
-                    return result
-
-            except Exception as e:
-                print(f"API error (attempt {attempt + 1}): {e}")
-                time.sleep(2**attempt)
-
         return None
 
     def _build_prompt(self, task: Task) -> str:
