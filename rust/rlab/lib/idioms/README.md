@@ -13,6 +13,8 @@ unit tests and runnable doctests:
   (matching `ocaml/`, `lean4/`, `go/golab/`, `typescript/`, and `python/idioms/`).
 - `lru` — Cross-language Rosetta #2: O(1) TTL-aware LRU cache using a 100%-safe index-based
   intrusive doubly-linked list arena (zero `unsafe`, injectable monotonic clock).
+- `wal_kv` — Unified 8-lang assignment: Mini-WAL MVCC Key-Value Store (`BTreeMap::range`,
+  `partition_point`, zero-copy `&str` parsing, structured `WalError` + `?`).
 
 ## Commands
 

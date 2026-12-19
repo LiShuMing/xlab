@@ -45,7 +45,7 @@ SRC_OI_DIR := $(BASE_DIR)src/oi
 
 SMOKE_TARGETS := oi_prefix_sum algo_dsu algo_fenwick leetcode_1102 lcr_161
 OI_TEST_TARGETS := oi_prefix_sum oi_ternary_search oi_tree_difference oi_segment_tree_rollback_dsu_test
-ALGO_TEST_TARGETS := algo_dsu algo_fenwick algo_sparse_table algo_monotonic_queue algo_segment_tree
+ALGO_TEST_TARGETS := algo_dsu algo_fenwick algo_sparse_table algo_monotonic_queue algo_segment_tree algo_rosetta_walkv
 
 .PHONY: help doctor test smoke test-oi test-algo algo_all new clean
 

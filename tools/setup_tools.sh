@@ -12,6 +12,7 @@ WITH_LEARNING=0
 SHELLCHECK_VERSION="0.10.0"
 GOLANGCI_LINT_VERSION="2.15.0"
 CLANG_FORMAT_VERSION="18.1.8"
+JDK_HOME_TARGET="${XLAB_JDK_HOME:-$HOME/.local/opt/jdk-21}"
 
 usage() {
   cat <<'EOF'
@@ -28,6 +29,7 @@ Targets:
   ruff            Install pinned ruff version from tools/modules.toml
   ocaml           Install isolated OCaml + Dune via tools/setup-learning.sh ocaml
   lean4           Install isolated Lean 4 + Lake via tools/setup-learning.sh lean4
+  jdk             Install user-local Temurin JDK 21 LTS into $XLAB_JDK_HOME (~/.local/opt/jdk-21)
 
 Options:
   --prefix <dir>    Target bin directory (default: $XLAB_TOOLS_BIN or ~/.local/bin)
@@ -231,6 +233,35 @@ install_learning() {
   run_cmd bash "$REPO_ROOT/tools/setup-learning.sh" "$target"
 }
 
+install_jdk() {
+  if [[ "$FORCE" == "0" && -x "$JDK_HOME_TARGET/bin/javac" ]]; then
+    log "JDK already present at $JDK_HOME_TARGET (use --force to reinstall)"
+    return 0
+  fi
+  local adopt_os="$HOST_OS" adopt_arch="$HOST_ARCH"
+  if [[ "$adopt_os" == "darwin" ]]; then
+    adopt_os="mac"
+  fi
+  if [[ "$adopt_arch" == "x86_64" ]]; then
+    adopt_arch="x64"
+  fi
+  local url="${XLAB_ADOPTIUM_URL:-https://api.adoptium.net/v3/binary/latest/21/ga/${adopt_os}/${adopt_arch}/jdk/hotspot/normal/eclipse}"
+  log "Installing Temurin JDK 21 LTS -> ${JDK_HOME_TARGET}"
+  if [[ "$DRY_RUN" == "1" ]]; then
+    printf '+ mkdir -p %s && curl -fsSL %s | tar -xz --strip-components=1 -C %s\n' \
+      "$JDK_HOME_TARGET" "$url" "$JDK_HOME_TARGET"
+    return 0
+  fi
+  local tmpdir
+  tmpdir="$(mktemp -d)"
+  trap 'rm -rf -- "$tmpdir"' RETURN
+  curl --fail --location --retry 2 --connect-timeout 15 --max-time 600 \
+    --output "$tmpdir/jdk21.tar.gz" "$url"
+  mkdir -p "$JDK_HOME_TARGET"
+  tar -xzf "$tmpdir/jdk21.tar.gz" --strip-components=1 -C "$JDK_HOME_TARGET"
+  "$JDK_HOME_TARGET/bin/javac" -version
+}
+
 TARGETS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -290,6 +321,9 @@ for target in "${TARGETS[@]}"; do
       ;;
     ocaml|lean4)
       install_learning "$target"
+      ;;
+    jdk)
+      install_jdk
       ;;
     shellcheck)
       install_shellcheck

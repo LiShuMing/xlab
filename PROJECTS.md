@@ -37,6 +37,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | SlateDB、OpenDAL、阿里云 OSS、存算分离 LSM、Writer Fencing、Foyer 缓存 | [labs/slatedb-oss/](labs/slatedb-oss/)、[内核剖析](docs/systems/slatedb/slatedb-deep-dive.md) |
 | TypeScript 实验报告可视化、JSON 基准聚合对比面板 | [labs/lab-viewer/](labs/lab-viewer/)、[labs/libs/](labs/libs/) |
 | TypeScript / Go / Python / Rust 现代语言惯用法与跨语言 `expr` 常量折叠对照 | [typescript/](typescript/)、[go/golab/idioms/](go/golab/README.md)、[python/idioms/](python/idioms/)、[rust/rlab/lib/idioms/](rust/rlab/lib/idioms/) |
+| 8 语言统一零依赖小作业：Mini-WAL MVCC KV 引擎（Go/Rust/Python/TS/Java 21/C++20/OCaml/Lean 4） | [对照学习笔记](docs/notes/rosetta-wal-kv.md)、[java/idioms/](java/idioms/) |
 | C++ 硬件微基准、Cache/指针追踪/内存带宽 | [cc/ccbench/](cc/ccbench/) |
 | Qwen3 本机持续实验、LoRA、SFT、GRPO、凑数/迷宫/SQL 程序奖励 | [labs/llm-system/training/](labs/llm-system/training/) |
 | C++ 数据结构、并发、协程、COW、一致性哈希 | [cc/cclab/](cc/cclab/) |
@@ -211,6 +212,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 
 | 项目目录 | 用途 | 入口 |
 | --- | --- | --- |
+| [java/idioms/](java/idioms/) | 活跃：零依赖现代 Java 21 LTS 惯用法（`sealed`/`record` 模式匹配、虚拟线程、Rosetta `Expr`/`LruCache`/`WalKv`） | [README](java/idioms/README.md)、[AGENTS](java/idioms/AGENTS.md)、[Makefile](java/idioms/Makefile) |
 | [java/xlab-iceberg/](java/xlab-iceberg/) | Apache Iceberg 实验 | [README](java/xlab-iceberg/README.md)、[build.gradle.kts](java/xlab-iceberg/build.gradle.kts) |
 | [java/xlab-itest/](java/xlab-itest/) | JVM 学习、数据库集成测试和 benchmark 集合 | [README](java/xlab-itest/README.md)、[settings.gradle.kts](java/xlab-itest/settings.gradle.kts) |
 | [java/xlab-itest/xlab-framework/](java/xlab-itest/xlab-framework/) | 集成测试框架 | [build.gradle.kts](java/xlab-itest/xlab-framework/build.gradle.kts) |

@@ -30,6 +30,7 @@ from py_idioms.typing_protocols import (
     format_expr,
     get_or_compute,
 )
+from py_idioms.wal_kv import CompactReport, WalError, WalKvStore
 
 
 class DataModelTests(unittest.TestCase):
@@ -206,6 +207,56 @@ class RosettaLruCacheTests(unittest.TestCase):
         cache: LruCache[str, int] = LruCache(1, clock=lambda: 0.0)
         with self.assertRaises(ValueError):
             cache.put("k", 1, ttl=-1.0)
+
+
+class RosettaWalKvTests(unittest.TestCase):
+    def test_golden_wire_format_and_mvcc_replay(self) -> None:
+        store = WalKvStore()
+        self.assertEqual(store.put("user:1", "alice"), 1)
+        self.assertEqual(store.put("user:2", "bob"), 2)
+        self.assertEqual(store.put("user:1", "alice-v2"), 3)
+        self.assertEqual(store.delete("user:2"), 4)
+
+        expected = (
+            "PUT 1 user:1 alice #73e7c4c1\n"
+            "PUT 2 user:2 bob #768d7ee8\n"
+            "PUT 3 user:1 alice-v2 #1bf9e24e\n"
+            "DEL 4 user:2 #c38a8355\n"
+        )
+        self.assertEqual(store.encode_wal(), expected)
+
+        replayed = WalKvStore.replay(expected)
+        self.assertEqual(replayed.get_at("user:1", 1), "alice")
+        self.assertEqual(replayed.get_at("user:2", 2), "bob")
+        self.assertIsNone(replayed.get("user:2"))
+        self.assertEqual(replayed.get("user:1"), "alice-v2")
+
+    def test_prefix_scan_and_compaction_preserve_live_state(self) -> None:
+        store = WalKvStore()
+        store.put("cfg:timeout", "30s")
+        store.put("user:2", "bob")
+        store.put("user:1", "alice")
+        store.put("user:1", "alice-v2")
+        store.delete("user:2")
+        store.put("user:3", "carol")
+
+        self.assertEqual(store.scan_prefix("user:"), [("user:1", "alice-v2"), ("user:3", "carol")])
+        self.assertEqual(store.compact(), CompactReport(before_records=6, after_records=3))
+
+        replayed = WalKvStore.replay(store.encode_wal())
+        self.assertEqual(replayed.get("user:1"), "alice-v2")
+        self.assertIsNone(replayed.get("user:2"))
+        self.assertEqual(replayed.get("cfg:timeout"), "30s")
+
+    def test_replay_rejects_corrupted_checksum_and_bad_seq(self) -> None:
+        with self.assertRaises(WalError) as ctx:
+            WalKvStore.replay("PUT 1 user:1 mallory #73e7c4c1\n")
+        self.assertEqual((ctx.exception.line, ctx.exception.kind), (1, "checksum_mismatch"))
+
+        reordered = "PUT 2 user:2 bob #768d7ee8\nPUT 1 user:1 alice #73e7c4c1\n"
+        with self.assertRaises(WalError) as ctx2:
+            WalKvStore.replay(reordered)
+        self.assertEqual((ctx2.exception.line, ctx2.exception.kind), (2, "non_monotonic_seq"))
 
 
 if __name__ == "__main__":

@@ -21,6 +21,7 @@ make -C typescript check      # Run both typecheck and tests
 | [idioms/02_async_resources.ts](idioms/02_async_resources.ts) | Async streams & deterministic cleanup | `AsyncIterable`, `AbortSignal` cancellation, LIFO `ResourceScope` |
 | [idioms/03_boundary_validation.ts](idioms/03_boundary_validation.ts) | Explicit boundary parsing | `unknown` narrowing, `Result<T, E>`, fail-loud `resolveSpec` (no `any`) |
 | [idioms/04_rosetta_lru.ts](idioms/04_rosetta_lru.ts) | Rosetta #2: TTL-aware LRU cache | `Map` insertion-order O(1) promotion, injectable clock, strict counters |
+| [idioms/05_rosetta_walkv.ts](idioms/05_rosetta_walkv.ts) | Unified 8-lang assignment: Mini-WAL MVCC KV | Discriminated unions, `Result<T, WalError>`, `Math.imul` FNV-1a, MVCC & replay |
 
 ## Boundaries
 

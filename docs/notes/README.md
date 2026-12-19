@@ -10,6 +10,7 @@
 | [compute-system-intro.md](compute-system-intro.md) | 计算系统入门笔记（虚拟内存与页表） |
 | [learn-llm.md](learn-llm.md) | LLM 基础与工程笔记 |
 | [rag-systems.md](rag-systems.md) | RAG 系统架构笔记（AI 学习计划 Phase 2 准备材料） |
+| [rosetta-wal-kv.md](rosetta-wal-kv.md) | 8 语言统一零依赖小作业：Mini-WAL MVCC Key-Value 引擎对照学习指南 |
 
 ## 约定
 

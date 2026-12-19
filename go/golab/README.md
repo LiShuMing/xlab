@@ -24,6 +24,7 @@ make -C go/golab leetcode_433       # Build & run standalone LeetCode solution
 | [idioms/concurrency/](idioms/concurrency/) | Structured concurrency & fake-clock tests | Channel ownership, `context.WithCancelCause`, `WithoutCancel`, `testing/synctest` |
 | [idioms/expr/](idioms/expr/) | Rosetta #1: AST constant folding | Sealed interface, `errors.As`, semantic preservation (matches `ocaml/` & `lean4/`) |
 | [idioms/lru/](idioms/lru/) | Rosetta #2: TTL-aware LRU cache | `container/list` + generic map, injectable clock, zero-sleep TTL tests |
+| [idioms/walkv/](idioms/walkv/) | Unified 8-lang assignment: Mini-WAL MVCC KV | `hash/fnv`, `iter.Seq2`, `errors.As`, `sort.Search`, compaction & replay |
 | [src/leetcode/](src/leetcode/) | Standalone algorithm katas | Single-file `package main` built via `make leetcode_<id>` |
 
 ## Boundaries

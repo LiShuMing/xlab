@@ -7,4 +7,5 @@ __all__ = [
     "lru_cache",
     "runtime_perf",
     "typing_protocols",
+    "wal_kv",
 ]

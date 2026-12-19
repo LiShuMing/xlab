@@ -307,7 +307,15 @@ def build_tool_specs(versions: dict[str, str]) -> list[ToolSpec]:
             "bash tools/setup_tools.sh lean4 && source tools/learning-env.sh",
         ),
         # Optional / Tier 3-4 extras
-        ToolSpec("javac", "optional", "optional", ("javac", "-version"), "17", "java/ (Tier 4)"),
+        ToolSpec(
+            "javac",
+            "optional",
+            "optional",
+            ("javac", "-version"),
+            "17",
+            "java/idioms/ (JDK 21), java/ (Tier 4)",
+            "bash tools/setup_tools.sh jdk",
+        ),
         ToolSpec(
             "duckdb", "optional", "optional", ("duckdb", "--version"), None, "labs/ivm, pylab"
         ),
@@ -329,6 +337,8 @@ def _extra_search_dirs(root: Path, env: dict[str, str], versions: dict[str, str]
         learning_home / "ocaml" / ocaml_ver / "bin",
         learning_home / "bin",
         learning_home / "elan/bin",
+        home / ".local/opt/jdk-21/bin",
+        home / ".local/opt/jdk-17/bin",
         home / "go-sdk/bin",
         Path("/opt/rust/bin"),
         Path("/usr/local/bin"),

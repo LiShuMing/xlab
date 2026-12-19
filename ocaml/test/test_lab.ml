@@ -46,4 +46,50 @@ let () =
             (eval environment (fold_constants expression)))
         expressions)
     [ []; [ ("x", 7) ] ];
+  (* Unified Rosetta WAL-KV checks *)
+  let unwrap_ok name = function
+    | Ok v -> v
+    | Error (e : Wal_kv.wal_error) -> failwith (name ^ ": " ^ e.detail)
+  in
+  let s1, st = unwrap_ok "put1" (Wal_kv.put Wal_kv.empty "user:1" "alice") in
+  let s2, st = unwrap_ok "put2" (Wal_kv.put st "user:2" "bob") in
+  let s3, st = unwrap_ok "put3" (Wal_kv.put st "user:1" "alice-v2") in
+  let s4, st = unwrap_ok "del4" (Wal_kv.delete st "user:2") in
+  check "wal seqs" [ 1; 2; 3; 4 ] [ s1; s2; s3; s4 ];
+  let expected_wal =
+    "PUT 1 user:1 alice #73e7c4c1\n"
+    ^ "PUT 2 user:2 bob #768d7ee8\n"
+    ^ "PUT 3 user:1 alice-v2 #1bf9e24e\n"
+    ^ "DEL 4 user:2 #c38a8355\n"
+  in
+  check "wal golden format" expected_wal (Wal_kv.encode_wal st);
+  let replayed = unwrap_ok "replay" (Wal_kv.replay expected_wal) in
+  check "mvcc seq1" (Some "alice") (Wal_kv.get_at replayed "user:1" 1);
+  check "mvcc seq2" (Some "bob") (Wal_kv.get_at replayed "user:2" 2);
+  check "mvcc latest deleted" None (Wal_kv.get replayed "user:2");
+  check "mvcc latest live" (Some "alice-v2") (Wal_kv.get replayed "user:1");
+  let _, cst = unwrap_ok "c1" (Wal_kv.put Wal_kv.empty "cfg:timeout" "30s") in
+  let _, cst = unwrap_ok "c2" (Wal_kv.put cst "user:2" "bob") in
+  let _, cst = unwrap_ok "c3" (Wal_kv.put cst "user:1" "alice") in
+  let _, cst = unwrap_ok "c4" (Wal_kv.put cst "user:1" "alice-v2") in
+  let _, cst = unwrap_ok "c5" (Wal_kv.delete cst "user:2") in
+  let _, cst = unwrap_ok "c6" (Wal_kv.put cst "user:3" "carol") in
+  check "scan_prefix"
+    [ ("user:1", "alice-v2"); ("user:3", "carol") ]
+    (Wal_kv.scan_prefix cst "user:");
+  let report, compacted = Wal_kv.compact cst in
+  check "compact report"
+    ({ Wal_kv.before_records = 6; after_records = 3 } : Wal_kv.compact_report)
+    report;
+  check "post-compact user:1" (Some "alice-v2") (Wal_kv.get compacted "user:1");
+  check "post-compact user:2" None (Wal_kv.get compacted "user:2");
+  (match Wal_kv.replay "PUT 1 user:1 mallory #73e7c4c1\n" with
+  | Error { line = Some 1; kind = Wal_kv.Checksum_mismatch; _ } -> incr checks
+  | _ -> failwith "expected Checksum_mismatch on line 1");
+  (match
+     Wal_kv.replay
+       "PUT 2 user:2 bob #768d7ee8\nPUT 1 user:1 alice #73e7c4c1\n"
+   with
+  | Error { line = Some 2; kind = Wal_kv.Non_monotonic_seq; _ } -> incr checks
+  | _ -> failwith "expected Non_monotonic_seq on line 2");
   Printf.printf "OCaml: %d checks passed\n" !checks

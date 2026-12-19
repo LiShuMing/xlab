@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import stat
 import subprocess
 import sys
@@ -114,8 +115,10 @@ class ToolchainDoctorTests(unittest.TestCase):
             self.assertIn("Unknown target", bad.stderr)
             self.assertFalse(prefix.exists())
 
+            jdk_home = Path(tmp) / "jdk-must-not-exist"
             dry = subprocess.run(
-                ["bash", str(script), "--dry-run", "--prefix", str(prefix), "all"],
+                ["bash", str(script), "--dry-run", "--prefix", str(prefix), "all", "jdk"],
+                env={**os.environ, "XLAB_JDK_HOME": str(jdk_home)},
                 capture_output=True,
                 text=True,
                 check=False,
@@ -126,7 +129,9 @@ class ToolchainDoctorTests(unittest.TestCase):
             self.assertIn("golangci-lint", dry.stdout)
             self.assertIn("clang-format", dry.stdout)
             self.assertIn("submodule update --init", dry.stdout)
+            self.assertIn("Temurin JDK 21", dry.stdout)
             self.assertFalse(prefix.exists())
+            self.assertFalse(jdk_home.exists())
 
 
 if __name__ == "__main__":

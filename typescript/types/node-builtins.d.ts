@@ -13,6 +13,10 @@ declare class AbortController {
   abort(reason?: unknown): void;
 }
 
+declare class TextEncoder {
+  encode(input?: string): Uint8Array;
+}
+
 declare module "node:assert/strict" {
   type AssertPredicate =
     | RegExp

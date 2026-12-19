@@ -22,3 +22,4 @@ pub mod iterators;
 pub mod lru;
 pub mod ownership;
 pub mod traits;
+pub mod wal_kv;

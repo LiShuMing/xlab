@@ -40,6 +40,7 @@ GUIDES = [
     "go/golab/README.md",
     "typescript/README.md",
     "java/README.md",
+    "java/idioms/README.md",
     "rust/README.md",
     "rust/rlab/README.md",
     "rust/rlab/lib/idioms/README.md",
