@@ -9,6 +9,7 @@ import (
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/apis"
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/apiserver"
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/informer"
+	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/metrics"
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/store"
 )
 
@@ -497,4 +498,42 @@ func TestOwnerKeyOf(t *testing.T) {
 	if got := ownerKeyOf(pod); got != "default/web" {
 		t.Errorf("ownerKeyOf = %q, want default/web", got)
 	}
+}
+
+func TestControllerMetricsAndRateLimitedRequeue(t *testing.T) {
+	api := apiserver.New(store.New())
+	rsInf := informer.New(informer.NewServerListWatch(api, "replicasets"))
+	podInf := informer.New(informer.NewServerListWatch(api, "pods"))
+	ctrl := NewReplicaSetController(api, rsInf, podInf, nil)
+
+	m := metrics.NewControlPlaneMetrics()
+	ctrl.SetMetrics(m)
+	ctrl.SetMetrics(nil) // ignored
+	if ctrl.Metrics() != m {
+		t.Fatal("Metrics() did not return attached ControlPlaneMetrics")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go rsInf.Run(ctx)
+	go podInf.Run(ctx)
+	go ctrl.Run(ctx, 1)
+	rsInf.WaitForSync(ctx)
+	podInf.WaitForSync(ctx)
+
+	if _, err := api.Create("replicasets", makeRS("obs", 2, "nginx")); err != nil {
+		t.Fatalf("Create RS: %v", err)
+	}
+	waitFor(t, "2 pods created with telemetry", func() bool {
+		return m.PodsCreated.Value() == 2 && m.ReconcileTotal.Value() >= 1
+	})
+	if m.ReconcileDuration.Count() == 0 {
+		t.Error("ReconcileDuration histogram should record reconcile passes")
+	}
+
+	// Enqueue a malformed key directly to exercise worker error -> AddRateLimited path.
+	ctrl.queue.Add("bad-key-no-slash")
+	waitFor(t, "rate-limited requeue recorded", func() bool {
+		return m.ReconcileErrors.Value() >= 1 && m.WorkqueueRequeues.Value() >= 1
+	})
 }

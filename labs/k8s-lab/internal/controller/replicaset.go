@@ -23,6 +23,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -33,6 +34,7 @@ import (
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/apis"
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/apiserver"
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/informer"
+	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/metrics"
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/workqueue"
 )
 
@@ -44,9 +46,10 @@ type ReplicaSetController struct {
 	rsInformers []*informer.Informer // one per namespace we watch; lab uses one
 	podCache    *informer.Cache      // Pods informer's cache for adoption scans
 
-	queue *workqueue.Queue
+	queue *workqueue.RateLimitingQueue
 
-	logger *log.Logger
+	logger  *log.Logger
+	metrics *metrics.ControlPlaneMetrics
 
 	// exp records, per ReplicaSet, how many Pod creations/deletions we have
 	// issued but not yet seen come back through the informer. It is the
@@ -140,18 +143,27 @@ func NewReplicaSetController(api *apiserver.Server, rsInformer, podInformer *inf
 		api:         api,
 		rsInformers: []*informer.Informer{rsInformer},
 		podCache:    podInformer.Store(),
-		queue:       workqueue.New(),
-		logger:      logger,
-		exp:         newExpectations(),
-		podSeq:      make(map[string]int),
+		queue: workqueue.NewRateLimitingQueue(
+			workqueue.NewExponentialFailureRateLimiter(5*time.Millisecond, time.Second),
+		),
+		logger:  logger,
+		metrics: metrics.NewControlPlaneMetrics(),
+		exp:     newExpectations(),
+		podSeq:  make(map[string]int),
+	}
+
+	enqueue := func(key string) {
+		c.queue.Add(key)
+		c.metrics.WorkqueueAdds.Inc()
+		c.metrics.WorkqueueDepth.Set(int64(c.queue.Len()))
 	}
 
 	// The ONLY thing event handlers do is enqueue keys. Reading state here
 	// would race with the worker; reconcile re-reads everything anyway.
 	rsHandlers := informer.HandlerFuncs{
-		AddFunc:    func(key string, _ apis.Object) { c.queue.Add(key) },
-		UpdateFunc: func(key string, _, _ apis.Object) { c.queue.Add(key) },
-		DeleteFunc: func(key string, _ apis.Object) { c.queue.Add(key) },
+		AddFunc:    func(key string, _ apis.Object) { enqueue(key) },
+		UpdateFunc: func(key string, _, _ apis.Object) { enqueue(key) },
+		DeleteFunc: func(key string, _ apis.Object) { enqueue(key) },
 	}
 	rsInformer.AddHandler(rsHandlers)
 
@@ -165,25 +177,38 @@ func NewReplicaSetController(api *apiserver.Server, rsInformer, podInformer *inf
 			if owner := obj.GetObjectMeta().Labels[OwnerLabel]; owner != "" {
 				key := ownerKeyOf(obj)
 				c.exp.creationObserved(key)
-				c.queue.Add(key)
+				enqueue(key)
 			}
 		},
 		UpdateFunc: func(_ string, _, newObj apis.Object) {
 			if owner := newObj.GetObjectMeta().Labels[OwnerLabel]; owner != "" {
-				c.queue.Add(ownerKeyOf(newObj))
+				enqueue(ownerKeyOf(newObj))
 			}
 		},
 		DeleteFunc: func(_ string, obj apis.Object) {
 			if owner := obj.GetObjectMeta().Labels[OwnerLabel]; owner != "" {
 				key := ownerKeyOf(obj)
 				c.exp.deletionObserved(key)
-				c.queue.Add(key)
+				enqueue(key)
 			}
 		},
 	}
 	podInformer.AddHandler(podHandlers)
 
 	return c
+}
+
+// Metrics returns the controller's live telemetry counters and histograms.
+func (c *ReplicaSetController) Metrics() *metrics.ControlPlaneMetrics {
+	return c.metrics
+}
+
+// SetMetrics attaches an external shared ControlPlaneMetrics instance. Call
+// before starting informers and Run(). Passing nil is ignored.
+func (c *ReplicaSetController) SetMetrics(m *metrics.ControlPlaneMetrics) {
+	if m != nil {
+		c.metrics = m
+	}
 }
 
 // OwnerLabel marks the ReplicaSet a Pod belongs to. Real Kubernetes uses
@@ -217,30 +242,35 @@ func (c *ReplicaSetController) Run(ctx context.Context, workers int) {
 	wg.Wait()
 }
 
-// worker is the reconcile pump: Get a key, reconcile, Done; requeue on error.
+// worker is the reconcile pump: Get a key, reconcile, Done; rate-limited requeue on error.
 func (c *ReplicaSetController) worker(ctx context.Context) {
 	for {
 		key, shutdown := c.queue.Get()
 		if shutdown {
 			return
 		}
+		start := time.Now()
 		err := c.reconcile(ctx, key)
+		c.metrics.ReconcileDuration.ObserveDuration(time.Since(start))
 		c.queue.Done(key)
 		if err != nil {
-			// Requeue and retry: conflicts and transient failures are
-			// expected in a level-triggered system. Real controllers use a
-			// rate-limited queue here; a plain requeue suffices for the lab.
-			c.logger.Printf("reconcile %s failed: %v (requeueing)", key, err)
+			// Per-key exponential backoff via RateLimitingQueue: failing keys
+			// wait in the delaying heap without blocking this worker from
+			// serving healthy keys.
+			c.metrics.ReconcileErrors.Inc()
+			if errors.Is(err, apiserver.ErrConflict) {
+				c.metrics.ReconcileConflicts.Inc()
+			}
+			c.logger.Printf("reconcile %s failed: %v (rate-limited requeue)", key, err)
 			if ctx.Err() == nil {
-				c.queue.Add(key)
+				c.queue.AddRateLimited(key)
+				c.metrics.WorkqueueRequeues.Inc()
 			}
-			// Back off briefly so a persistently failing key cannot spin.
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(50 * time.Millisecond):
-			}
+		} else {
+			c.metrics.ReconcileTotal.Inc()
+			c.queue.Forget(key)
 		}
+		c.metrics.WorkqueueDepth.Set(int64(c.queue.Len()))
 	}
 }
 
@@ -286,6 +316,7 @@ func (c *ReplicaSetController) reconcile(ctx context.Context, key string) error 
 	// diff we compute now would double-count. Skip this pass; the Pod
 	// Add/Delete events will requeue us once the cache catches up.
 	if !c.exp.satisfied(key) {
+		c.metrics.ReconcileSkippedExpectations.Inc()
 		return nil
 	}
 
@@ -320,6 +351,7 @@ func (c *ReplicaSetController) reconcile(ctx context.Context, key string) error 
 				c.exp.deletionObserved(key)
 				return err
 			}
+			c.metrics.PodsDeleted.Inc()
 			c.logger.Printf("rs %s: deleted surplus pod %s", key, podName)
 		}
 	}
@@ -409,6 +441,7 @@ func (c *ReplicaSetController) createPod(ctx context.Context, ns, rsName string,
 	if _, err := c.api.Create("pods", pod); err != nil {
 		return fmt.Errorf("create pod %s: %w", pod.Name, err)
 	}
+	c.metrics.PodsCreated.Inc()
 	c.logger.Printf("rs %s/%s: created pod %s", ns, rsName, pod.Name)
 	return nil
 }

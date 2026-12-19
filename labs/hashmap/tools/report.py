@@ -478,7 +478,15 @@ def build_bench_report(
             if row.get("state_bytes"):
                 label = f"{row['method']} (state={row['state_bytes']}B, {row['distribution']})"
             else:
-                label = f"{row['method']} (n={row['n']}, hit={row['hit']}%, {row['distribution']})"
+                load_suffix = (
+                    f", load={row['target_load']}"
+                    if row.get("target_load") not in (None, "", "0.75", 0.75)
+                    else ""
+                )
+                label = (
+                    f"{row['method']} (n={row['n']}, hit={row['hit']}%, "
+                    f"{row['distribution']}{load_suffix})"
+                )
             section_rows.append(
                 make_row(
                     label,
@@ -496,6 +504,12 @@ def build_bench_report(
                         "map_bytes": int(row["map_bytes"]),
                         "key_bytes": int(row["key_bytes"]),
                         "actual_load": round(float(row["actual_load"]), 4),
+                        "mean_probes": round(float(row["probes"]), 3)
+                        if row.get("probes") is not None
+                        else None,
+                        "max_probes": int(row["max_probes"])
+                        if row.get("max_probes") is not None
+                        else None,
                         "sample_count": int(row["sample_count"]),
                     },
                 )

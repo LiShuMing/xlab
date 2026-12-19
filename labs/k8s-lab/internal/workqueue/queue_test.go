@@ -81,19 +81,36 @@ func TestAddWhileProcessingRequeuesOnce(t *testing.T) {
 	if q.Len() != 0 {
 		t.Fatalf("Len = %d, want 0 while a is processing", q.Len())
 	}
-	if _, _, ok := getWithTimeout(t, q, 100*time.Millisecond); ok {
-		t.Fatal("Get returned while key is processing; it must block")
+	// A concurrent Get() must block while "a" is being processed, then receive
+	// "a" exactly once as soon as Done("a") requeues it.
+	type getRes struct {
+		key      string
+		shutdown bool
 	}
-	// Done() requeues it exactly once.
+	waiter := make(chan getRes, 1)
+	go func() {
+		key, sd := q.Get()
+		waiter <- getRes{key, sd}
+	}()
+	select {
+	case r := <-waiter:
+		t.Fatalf("Get returned (%q, %v) while key is processing; it must block", r.key, r.shutdown)
+	case <-time.After(30 * time.Millisecond):
+	}
+	// Done() requeues "a" once, waking the blocked waiter.
 	q.Done("a")
-	if q.Len() != 1 {
-		t.Fatalf("Len after Done = %d, want 1 (requeued once)", q.Len())
-	}
-	k, _ = q.Get()
-	if k != "a" {
-		t.Errorf("second Get = %q, want a", k)
+	select {
+	case r := <-waiter:
+		if r.shutdown || r.key != "a" {
+			t.Errorf("second Get = (%q, %v), want (a, false)", r.key, r.shutdown)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("blocked Get did not receive requeued key after Done")
 	}
 	q.Done("a")
+	if q.Len() != 0 {
+		t.Fatalf("Len after second Done = %d, want 0 (requeued only once)", q.Len())
+	}
 }
 
 // TestDoneWithoutReaddDoesNotRequeue: Done on a key that was not re-added

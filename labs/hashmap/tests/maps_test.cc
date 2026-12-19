@@ -99,12 +99,33 @@ int main() {
     try {
         for (double load : {0.5, 0.75, 0.85, 0.9}) {
             Differential<hashmap_lab::LinearMap<std::uint64_t>>(load);
+            Differential<hashmap_lab::SwissMap<std::uint64_t>>(load);
             Differential<hashmap_lab::StdMap<std::uint64_t>>(load);
         }
         CollisionAndWraparound();
         StringAndTrace();
-        std::cout << "PASS: 800000 differential operations; collision/wraparound/tombstones; "
-                     "empty/NUL/zero; independent query storage; trace; churn\n";
+        {
+            using namespace hashmap_lab;
+            SwissMap<std::string_view> smap;
+            std::string empty, embedded("a\0b", 3), prefix("a\0c", 3);
+            smap.Insert(empty, 1);
+            smap.Insert(embedded, 2);
+            Require(smap.Find(std::string("a\0b", 3)) == std::optional<std::uint32_t>(2),
+                    "swiss embedded NUL");
+            Require(!smap.Find(prefix), "swiss embedded NUL false positive");
+            Require(smap.Find(empty) == std::optional<std::uint32_t>(1), "swiss empty key");
+            Options opts;
+            opts.hit = 50;
+            opts.distribution = "hot";
+            auto data = MakeDataset<std::string_view>(opts, {"a", "bb", "ccc", "dddd"});
+            SwissMap<std::string_view> fresh;
+            Populate(fresh, data);
+            Verify(fresh, data);
+            Require(ChurnBatch(fresh, data) == 16384, "swiss churn checksum");
+            Verify(fresh, data);
+        }
+        std::cout << "PASS: 1200000 differential operations (linear/swiss/std); "
+                     "collision/wraparound/tombstones; empty/NUL/zero; trace; churn\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

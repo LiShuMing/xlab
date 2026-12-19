@@ -27,6 +27,15 @@ import (
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/store"
 )
 
+// Sentinel errors re-exported from storage so higher layers (controllers,
+// kubelet, scheduler) can inspect error kinds via errors.Is without importing
+// internal/store directly.
+var (
+	ErrNotFound      = store.ErrNotFound
+	ErrAlreadyExists = store.ErrAlreadyExists
+	ErrConflict      = store.ErrConflict
+)
+
 // Server is the typed API facade over the backing store.
 type Server struct {
 	store *store.Store

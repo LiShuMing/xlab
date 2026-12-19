@@ -11,11 +11,19 @@ Compares:
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 
 from cascades.planner import CascadesPlanner
-from optimizer.model import Cost, RelNode
+from optimizer.model import Cost, RelNode, plan_key
 from volcano.planner import VolcanoPlanner
+
+
+def plan_hash(rel: RelNode | None) -> str:
+    """Short deterministic SHA-256 fingerprint of a physical plan tree."""
+    if rel is None:
+        return "none"
+    return hashlib.sha256(repr(plan_key(rel)).encode("utf-8")).hexdigest()[:12]
 
 
 @dataclass
@@ -42,8 +50,16 @@ class ComparisonResult:
     cascades_cost: Cost = Cost.INFINITY
 
     # Structural comparison
-    pruning_count: int = 0  # Cascades pruning events
+    pruning_count: int = 0  # Total Cascades pruning events
+    lower_bound_prunings: int = 0  # Pre-evaluation branch-and-bound prunings
+    physical_prunings: int = 0  # Post-evaluation physical candidate prunings
     tasks_executed: int = 0  # Cascades task count
+    cascades_expressions: int = 0
+    cascades_dedup_hits: int = 0
+    volcano_plan_hash: str = "none"
+    cascades_plan_hash: str = "none"
+    volcano_compile_ms: float = 0.0
+    cascades_compile_ms: float = 0.0
 
     def summarize(self) -> str:
         lines = [
@@ -223,6 +239,12 @@ def compare(volcano: VolcanoPlanner, cascades: CascadesPlanner, root: RelNode) -
 
     # Cascades-specific metrics
     result.pruning_count = len(cascades.trace.pruning_events)
+    result.lower_bound_prunings = cascades.trace.lower_bound_prunings
+    result.physical_prunings = cascades.trace.physical_prunings
     result.tasks_executed = len(cascades.trace.task_sequence)
+    result.cascades_expressions = cascades.memo.total_expressions()
+    result.cascades_dedup_hits = cascades.memo.dedup_hits
+    result.volcano_plan_hash = plan_hash(result.volcano_best)
+    result.cascades_plan_hash = plan_hash(result.cascades_best)
 
     return result

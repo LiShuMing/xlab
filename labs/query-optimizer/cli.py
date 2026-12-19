@@ -16,10 +16,13 @@ Usage:
     python cli.py sql "SELECT ..."              # Parse and optimize arbitrary SQL
     python cli.py tpch <q1..q22>                # Run a TPC-H query
     python cli.py tpch-bench                     # Benchmark all 22 TPC-H queries
+    python cli.py bench-scaling [--suite quick]  # Scaling benchmark -> bench-report-v1.1
+    python cli.py diff <base.json> <cand.json>   # Compare metrics + plan hashes
 """
 
 import argparse
 import sys
+from pathlib import Path
 
 from cascades.planner import CascadesPlanner
 from compare.engine import compare
@@ -629,6 +632,44 @@ def cmd_tpch_bench(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bench_scaling(args: argparse.Namespace) -> int:
+    """Run scaling benchmark (examples + chain/star join N=2..5) and emit bench-report-v1.1."""
+    from compare.bench import run_scaling_benchmark
+
+    out_dir = Path(args.out_dir) if args.out_dir else None
+    report_path, report = run_scaling_benchmark(
+        suite=args.suite,
+        include_associate=not args.no_associate,
+        out_dir=out_dir,
+    )
+    summary = report["summary"]
+    print(f"query-optimizer scaling benchmark ({args.suite}) -> {report_path}")
+    print(
+        f"  cases={summary['cases']} volcano={summary['volcano_total_ms']}ms "
+        f"cascades={summary['cascades_total_ms']}ms "
+        f"speedup={summary['cascades_speedup_vs_volcano']}x "
+        f"lb_prunings={summary['total_lower_bound_prunings']} "
+        f"memo_dedup={summary['total_memo_dedup_hits']} "
+        f"prune_exact={summary['pruning_preserves_optimum']}"
+    )
+    return 0
+
+
+def cmd_diff(args: argparse.Namespace) -> int:
+    """Diff two bench-report JSON files including metric deltas and plan hashes."""
+    from compare.bench import diff_plan_reports
+
+    status, _plan_changes, md = diff_plan_reports(
+        Path(args.baseline),
+        Path(args.candidate),
+        ignore_host_mismatch=args.ignore_host_mismatch,
+    )
+    print(md)
+    if args.fail_on_regression and status == "REGRESS":
+        return 2
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Optimizer Learning Tool — Compare Volcano and Cascades",
@@ -696,6 +737,27 @@ def main() -> int:
     # tpch-bench
     bench_parser = subparsers.add_parser("tpch-bench", help="Benchmark all 22 TPC-H queries")
     bench_parser.set_defaults(func=cmd_tpch_bench)
+
+    # bench-scaling
+    scaling_parser = subparsers.add_parser(
+        "bench-scaling", help="Run scaling benchmark and write bench-report-v1.1"
+    )
+    scaling_parser.add_argument(
+        "--suite", choices=["quick", "standard"], default="quick", help="Benchmark size"
+    )
+    scaling_parser.add_argument(
+        "--no-associate", action="store_true", help="Disable JoinAssociateRule"
+    )
+    scaling_parser.add_argument("--out-dir", help="Optional explicit output directory")
+    scaling_parser.set_defaults(func=cmd_bench_scaling)
+
+    # diff <base.json> <cand.json>
+    diff_parser = subparsers.add_parser("diff", help="Compare two bench-report JSON files")
+    diff_parser.add_argument("baseline", help="Baseline bench-report JSON path")
+    diff_parser.add_argument("candidate", help="Candidate bench-report JSON path")
+    diff_parser.add_argument("--ignore-host-mismatch", action="store_true")
+    diff_parser.add_argument("--fail-on-regression", action="store_true")
+    diff_parser.set_defaults(func=cmd_diff)
 
     args = parser.parse_args()
 

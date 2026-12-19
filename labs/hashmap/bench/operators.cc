@@ -83,8 +83,8 @@ Config Parse(int argc, char** argv) {
         c.case_name != "join-dense" && c.case_name != "join-sparse" && c.case_name != "join-skew" &&
         c.case_name != "semi-dense")
         throw std::invalid_argument("unknown operator case");
-    bool agg = c.case_name.starts_with("agg-");
-    bool semi = c.case_name.starts_with("semi-");
+    bool agg = c.case_name.rfind("agg-", 0) == 0;
+    bool semi = c.case_name.rfind("semi-", 0) == 0;
     if ((agg && c.mode != "aggregate") || (semi && c.mode != "semi-probe") ||
         (!agg && !semi && c.mode != "join-build" && c.mode != "join-probe"))
         throw std::invalid_argument("case/mode mismatch");
@@ -156,7 +156,7 @@ Input MakeInput(const Config& c) {
     std::vector<std::uint64_t> present_keys;
     for (std::size_t index = 0; index < c.ndv; ++index) {
         auto key = Key(c, index);
-        if (join_reference.contains(key)) present_keys.push_back(key);
+        if (join_reference.find(key) != join_reference.end()) present_keys.push_back(key);
     }
     for (std::size_t i = 0; i < 16384; ++i) {
         Row row;

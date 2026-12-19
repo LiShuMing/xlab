@@ -153,6 +153,18 @@ Diagnostics Diagnose(const LinearMap<Key>& map, const Dataset<Key>& data) {
     return {double(probes) / data.queries.size(), double(comparisons) / data.queries.size(),
             maximum};
 }
+template <typename Key>
+Diagnostics Diagnose(const SwissMap<Key>& map, const Dataset<Key>& data) {
+    std::size_t probes = 0, comparisons = 0, maximum = 0;
+    for (Key key : data.queries) {
+        auto stats = map.Diagnose(key);
+        probes += stats.probes;
+        comparisons += stats.comparisons;
+        maximum = std::max(maximum, stats.probes);
+    }
+    return {double(probes) / data.queries.size(), double(comparisons) / data.queries.size(),
+            maximum};
+}
 
 template <typename Map, typename Key>
 void Verify(const Map& map, const Dataset<Key>& data) {

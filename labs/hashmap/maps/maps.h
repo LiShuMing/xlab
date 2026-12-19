@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -13,6 +14,10 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 namespace hashmap_lab {
 
@@ -189,6 +194,237 @@ private:
         }
     }
     std::vector<Slot> slots_;
+    std::size_t size_ = 0;
+    std::size_t occupied_ = 0;
+    double max_load_;
+};
+
+// SwissTable-style open addressing with 7-bit H2 control bytes and 16-way SIMD group probing
+// (SSE2 `_mm_cmpeq_epi8` + `_mm_movemask_epi8` on x86_64, portable scalar fallback elsewhere).
+// Uses triangular group probing and empty-group tombstone elision on Erase.
+template <typename Key>
+class SwissMap {
+public:
+    static constexpr std::size_t kGroupWidth = 16;
+    static constexpr std::int8_t kEmpty = static_cast<std::int8_t>(0x80);
+    static constexpr std::int8_t kDeleted = static_cast<std::int8_t>(0xFE);
+    static constexpr std::int8_t kSentinel = static_cast<std::int8_t>(0xFF);
+
+    explicit SwissMap(std::size_t expected = 0, double load = 0.75) : max_load_(load) {
+        if (!(load > 0 && load < 1)) throw std::invalid_argument("load must be in (0, 1)");
+        std::size_t cap = kGroupWidth;
+        while (cap * load < expected) cap *= 2;
+        Reset(cap);
+    }
+
+    bool Insert(Key key, std::uint32_t value) {
+        const std::size_t hash = Hash<Key> {}(key);
+        const std::int8_t h2 = H2(hash);
+        const std::size_t mask = capacity_ - 1;
+        std::size_t offset = H1(hash) & mask;
+        std::size_t jump = kGroupWidth;
+        std::size_t first_deleted = capacity_;
+
+        while (true) {
+            const Group group(ctrl_.data() + offset);
+            std::uint32_t match = group.Match(h2);
+            while (match) {
+                const std::size_t idx = (offset + Ctz(match)) & mask;
+                if (slots_[idx].key == key) {
+                    slots_[idx].value = value;
+                    return false;
+                }
+                match &= (match - 1);
+            }
+            if (first_deleted == capacity_) {
+                const std::uint32_t del = group.MatchDeleted();
+                if (del) first_deleted = (offset + Ctz(del)) & mask;
+            }
+            const std::uint32_t empty = group.MatchEmpty();
+            if (empty) {
+                std::size_t target =
+                        (first_deleted != capacity_) ? first_deleted : ((offset + Ctz(empty)) & mask);
+                if (ctrl_[target] == kEmpty) {
+                    if (occupied_ + 1 > max_occupied_) {
+                        const std::size_t next_cap =
+                                (size_ + 1 <= max_occupied_) ? capacity_ : capacity_ * 2;
+                        Rehash(next_cap);
+                        return Insert(key, value);
+                    }
+                    ++occupied_;
+                }
+                SetCtrl(target, h2);
+                slots_[target] = {key, value};
+                ++size_;
+                return true;
+            }
+            offset = (offset + jump) & mask;
+            jump += kGroupWidth;
+        }
+    }
+
+    bool Erase(Key key) {
+        const std::size_t hash = Hash<Key> {}(key);
+        const std::int8_t h2 = H2(hash);
+        const std::size_t mask = capacity_ - 1;
+        std::size_t offset = H1(hash) & mask;
+        std::size_t jump = kGroupWidth;
+
+        while (true) {
+            const Group group(ctrl_.data() + offset);
+            std::uint32_t match = group.Match(h2);
+            while (match) {
+                const std::size_t idx = (offset + Ctz(match)) & mask;
+                if (slots_[idx].key == key) {
+                    // Empty-slot elision (Abseil SwissTable invariant): we may mark `idx` kEmpty
+                    // iff every 16-byte probe window covering `idx` already has another kEmpty.
+                    // Let B in [1..16] be distance backward to nearest kEmpty in [idx-16..idx-1],
+                    // and A in [1..15] be distance forward to nearest kEmpty in [idx+1..idx+15].
+                    // Every window of width W covering `idx` hits an empty iff A + B <= W.
+                    const std::uint32_t mask_before =
+                            Group(ctrl_.data() + ((idx - kGroupWidth) & mask)).MatchEmpty();
+                    const std::uint32_t mask_after = Group(ctrl_.data() + idx).MatchEmpty();
+                    const bool can_elide =
+                            mask_before != 0 && mask_after != 0 &&
+                            (kGroupWidth - (31U - static_cast<std::uint32_t>(
+                                                          __builtin_clz(mask_before)))) +
+                                            static_cast<std::uint32_t>(__builtin_ctz(mask_after)) <=
+                                    kGroupWidth;
+                    if (can_elide) {
+                        SetCtrl(idx, kEmpty);
+                        --occupied_;
+                    } else {
+                        SetCtrl(idx, kDeleted);
+                    }
+                    --size_;
+                    return true;
+                }
+                match &= (match - 1);
+            }
+            if (group.MatchEmpty() != 0) return false;
+            offset = (offset + jump) & mask;
+            jump += kGroupWidth;
+        }
+    }
+
+    std::optional<std::uint32_t> Find(Key key) const {
+        const std::size_t hash = Hash<Key> {}(key);
+        const std::int8_t h2 = H2(hash);
+        const std::size_t mask = capacity_ - 1;
+        std::size_t offset = H1(hash) & mask;
+        std::size_t jump = kGroupWidth;
+
+        while (true) {
+            const Group group(ctrl_.data() + offset);
+            std::uint32_t match = group.Match(h2);
+            while (match) {
+                const std::size_t idx = (offset + Ctz(match)) & mask;
+                if (slots_[idx].key == key) return slots_[idx].value;
+                match &= (match - 1);
+            }
+            if (group.MatchEmpty() != 0) return std::nullopt;
+            offset = (offset + jump) & mask;
+            jump += kGroupWidth;
+        }
+    }
+
+    ProbeStats Diagnose(Key key) const {
+        ProbeStats stats;
+        const std::size_t hash = Hash<Key> {}(key);
+        const std::int8_t h2 = H2(hash);
+        const std::size_t mask = capacity_ - 1;
+        std::size_t offset = H1(hash) & mask;
+        std::size_t jump = kGroupWidth;
+
+        while (true) {
+            ++stats.probes;
+            const Group group(ctrl_.data() + offset);
+            std::uint32_t match = group.Match(h2);
+            while (match) {
+                const std::size_t idx = (offset + Ctz(match)) & mask;
+                ++stats.comparisons;
+                if (slots_[idx].key == key) return stats;
+                match &= (match - 1);
+            }
+            if (group.MatchEmpty() != 0) return stats;
+            offset = (offset + jump) & mask;
+            jump += kGroupWidth;
+        }
+    }
+
+    std::size_t Size() const { return size_; }
+    std::size_t Capacity() const { return capacity_; }
+    std::size_t Bytes() const {
+        return sizeof(*this) + ctrl_.capacity() * sizeof(std::int8_t) +
+               slots_.capacity() * sizeof(Slot);
+    }
+
+private:
+    struct Slot {
+        Key key {};
+        std::uint32_t value = 0;
+    };
+
+    struct Group {
+#if defined(__SSE2__)
+        __m128i ctrl;
+        explicit Group(const std::int8_t* ptr)
+                : ctrl(_mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr))) {}
+        std::uint32_t Match(std::int8_t byte) const {
+            return static_cast<std::uint32_t>(
+                    _mm_movemask_epi8(_mm_cmpeq_epi8(ctrl, _mm_set1_epi8(byte))));
+        }
+        std::uint32_t MatchEmpty() const { return Match(kEmpty); }
+        std::uint32_t MatchDeleted() const { return Match(kDeleted); }
+#else
+        const std::int8_t* ptr;
+        explicit Group(const std::int8_t* p) : ptr(p) {}
+        std::uint32_t Match(std::int8_t byte) const {
+            std::uint32_t mask = 0;
+            for (std::size_t i = 0; i < kGroupWidth; ++i) {
+                if (ptr[i] == byte) mask |= (1U << i);
+            }
+            return mask;
+        }
+        std::uint32_t MatchEmpty() const { return Match(kEmpty); }
+        std::uint32_t MatchDeleted() const { return Match(kDeleted); }
+#endif
+    };
+
+    static std::size_t H1(std::size_t hash) { return hash >> 7; }
+    static std::int8_t H2(std::size_t hash) { return static_cast<std::int8_t>(hash & 0x7F); }
+    static std::size_t Ctz(std::uint32_t mask) { return static_cast<std::size_t>(__builtin_ctz(mask)); }
+
+    void SetCtrl(std::size_t idx, std::int8_t val) {
+        ctrl_[idx] = val;
+        // Mirror the first kGroupWidth control bytes at the tail so unaligned 16B loads never wrap.
+        if (idx < kGroupWidth) ctrl_[capacity_ + idx] = val;
+    }
+
+    void Reset(std::size_t cap) {
+        capacity_ = cap;
+        // Always leave at least one kEmpty slot in the table so probes always terminate.
+        max_occupied_ = std::min(cap - 1, static_cast<std::size_t>(cap * max_load_));
+        ctrl_.assign(cap + kGroupWidth, kEmpty);
+        slots_.resize(cap);
+        size_ = 0;
+        occupied_ = 0;
+    }
+
+    void Rehash(std::size_t new_cap) {
+        auto old_ctrl = std::move(ctrl_);
+        auto old_slots = std::move(slots_);
+        const std::size_t old_cap = capacity_;
+        Reset(new_cap);
+        for (std::size_t i = 0; i < old_cap; ++i) {
+            if (old_ctrl[i] >= 0) Insert(old_slots[i].key, old_slots[i].value);
+        }
+    }
+
+    std::vector<std::int8_t> ctrl_;
+    std::vector<Slot> slots_;
+    std::size_t capacity_ = 0;
+    std::size_t max_occupied_ = 0;
     std::size_t size_ = 0;
     std::size_t occupied_ = 0;
     double max_load_;

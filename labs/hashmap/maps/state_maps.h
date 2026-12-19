@@ -52,7 +52,8 @@ struct State {
         }
         return words[0] + words[1] + bin;
     }
-    bool operator==(const State&) const = default;
+    bool operator==(const State& other) const { return words == other.words; }
+    bool operator!=(const State& other) const { return words != other.words; }
 };
 
 struct Memory {

@@ -61,7 +61,7 @@ def matrix(config: dict[str, Any], perfect: bool) -> list[dict[str, Any]]:
     for case, hit, distribution, seed in itertools.product(
         config["fixed_cases"], config["hits"], config["distributions"], config["seeds"]
     ):
-        methods = ["std", "linear", "sorted"] + (["perfect"] if perfect else [])
+        methods = ["std", "linear", "swiss", "sorted"] + (["perfect"] if perfect else [])
         if perfect and case in ("short8", "short64"):
             methods.append("wide")
         for method in methods:
@@ -80,7 +80,7 @@ def matrix(config: dict[str, Any], perfect: bool) -> list[dict[str, Any]]:
     # A power-of-two table would round small fixed N to the same capacity for many
     # target loads. Hold 8192 slots fixed and vary N to exercise actual occupancy.
     for load, hit, seed, method in itertools.product(
-        config["load_sweep"], [0, 100], config["seeds"], ["std", "linear"]
+        config["load_sweep"], [0, 100], config["seeds"], ["std", "linear", "swiss"]
     ):
         jobs.append(
             dict(
@@ -98,7 +98,7 @@ def matrix(config: dict[str, Any], perfect: bool) -> list[dict[str, Any]]:
         config["dynamic"],
         ["lookup", "build-reserved", "build-growing", "churn"],
         config["seeds"],
-        ["std", "linear"],
+        ["std", "linear", "swiss"],
     ):
         jobs.append(
             dict(

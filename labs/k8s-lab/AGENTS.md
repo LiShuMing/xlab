@@ -74,12 +74,13 @@ go run ./cmd/demo              # 目测收敛：rv 应为两位数量级，obser
 labs/k8s-lab/
 ├── cmd/demo/            # 端到端演示（唯一 main）
 ├── internal/
-│   ├── apis/            # 类型：Pod/ReplicaSet，Spec/Status 分离
+│   ├── apis/            # 类型：Pod/ReplicaSet/Node，Spec/Status 分离
+│   ├── metrics/         # 零依赖 Prometheus /metrics、pprof 与 bench-report-v1.1 导出
 │   ├── store/           # etcd-like MVCC + watch
 │   ├── apiserver/       # 校验/默认值/status 子资源
 │   ├── informer/        # Reflector：LIST+WATCH+cache+relist
-│   ├── workqueue/       # 去重队列（dirty/processing）
-│   ├── controller/      # ReplicaSet reconcile 循环 + expectations
+│   ├── workqueue/       # 去重队列 + 指数退避 RateLimitingQueue
+│   ├── controller/      # ReplicaSet reconcile 循环 + expectations + telemetry
 │   ├── kubelet/         # 节点模拟器：Pending→Running
 │   ├── scheduler/       # 节点调度器
 │   └── routing/         # 请求路由

@@ -80,9 +80,12 @@ class RelSet:
 
     _next_id = 0
 
-    def __init__(self):
-        self.id = RelSet._next_id
-        RelSet._next_id += 1
+    def __init__(self, set_id: int | None = None):
+        if set_id is None:
+            self.id = RelSet._next_id
+            RelSet._next_id += 1
+        else:
+            self.id = set_id
 
         self.rels: list[RelNode] = []
         self.subsets: list[RelSubset] = []
@@ -190,11 +193,18 @@ class VolcanoPlanner:
     Mirrors Calcite's VolcanoPlanner with IterativeRuleDriver.
     """
 
-    def __init__(self, rules: list[Rule] | None = None, verbose: bool = True):
+    def __init__(
+        self,
+        rules: list[Rule] | None = None,
+        verbose: bool = True,
+        max_iterations: int = 5000,
+    ):
         self.rules = default_rules() if rules is None else rules
         self.verbose = verbose
+        self.max_iterations = max_iterations
 
-        # Equivalence classes
+        # Equivalence classes (deterministic per-planner RelSet IDs)
+        self._next_set_id = 0
         self.rel_sets: list[RelSet] = []
         self.map_rel_to_subset: dict[int, RelSubset] = {}  # rel.id → subset
 
@@ -351,8 +361,9 @@ class VolcanoPlanner:
             if s.rels and self._are_equivalent(s.rels[0], rel):
                 return s
 
-        # Create new set
-        rel_set = RelSet()
+        # Create new set with deterministic per-planner ID
+        rel_set = RelSet(set_id=self._next_set_id)
+        self._next_set_id += 1
         self.rel_sets.append(rel_set)
         self.trace.rel_sets_created.append(rel_set)
         self.trace.log(f"Created RelSet#{rel_set.id} for {rel.explain_name()}")
@@ -420,8 +431,8 @@ class VolcanoPlanner:
                 self._register(new_rel, self.map_rel_to_subset[match.root.id].rel_set)
 
             # Safety valve: prevent runaway optimization
-            if iteration > 1000:
-                self.trace.log("Safety valve: stopping after 1000 iterations")
+            if iteration > self.max_iterations:
+                self.trace.log(f"Safety valve: stopping after {self.max_iterations} iterations")
                 break
 
         # Phase 3: OPTIMIZING

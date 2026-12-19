@@ -21,13 +21,17 @@ struct State {
         sum += value;
         return *this;
     }
-    bool operator==(const State&) const = default;
+    bool operator==(const State& other) const { return count == other.count && sum == other.sum; }
+    bool operator!=(const State& other) const { return !(*this == other); }
 };
 struct Group {
     bool is_null;
     std::uint64_t key;
     State state;
-    bool operator==(const Group&) const = default;
+    bool operator==(const Group& other) const {
+        return is_null == other.is_null && key == other.key && state == other.state;
+    }
+    bool operator!=(const Group& other) const { return !(*this == other); }
     bool operator<(const Group& other) const {
         return std::tie(is_null, key) < std::tie(other.is_null, other.key);
     }
@@ -329,7 +333,7 @@ public:
     void Insert(const Row& row) {
         if (!row.is_null) set_.insert(row.key);
     }
-    bool Contains(const Row& row) const { return !row.is_null && set_.contains(row.key); }
+    bool Contains(const Row& row) const { return !row.is_null && set_.find(row.key) != set_.end(); }
     std::size_t Bytes() const { return sizeof(*this) + allocation_.live; }
     std::size_t Capacity() const { return set_.bucket_count(); }
 

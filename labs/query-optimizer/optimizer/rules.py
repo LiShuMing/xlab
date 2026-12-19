@@ -272,31 +272,123 @@ class LogicalProjectToPhysicalRule(Rule):
 
 class JoinCommuteRule(Rule):
     """
-    Join(A, B) → Join(B, A) — join commutativity.
-    Only applies to LogicalJoins with leaf children (TableScans).
-    Demonstrates how Volcano explores join reorderings.
+    Join(A, B) → Join(B, A) — inner-join commutativity.
+    Applies to any LogicalJoin so both leaf joins and multi-way joins can
+    choose the cheaper HashJoin build side.
     """
 
     def __init__(self):
-        super().__init__("JoinCommute", priority=3)
+        super().__init__("JoinCommute", priority=13)
 
     def matches(self, rel: RelNode) -> bool:
-        return isinstance(rel, LogicalJoin)
+        return isinstance(rel, LogicalJoin) and rel.join_type == "inner"
 
     def transform(self, match: RuleMatch) -> list[RelNode]:
         join: LogicalJoin = match.root  # type: ignore
+        swapped = LogicalJoin(
+            left=join.right,
+            right=join.left,
+            condition=join.condition,
+            join_type=join.join_type,
+            selectivity=join.selectivity,
+        )
+        return [swapped]
 
-        # Only commute if both sides are scans (simple case to avoid infinite loops)
-        if isinstance(join.left, TableScan) and isinstance(join.right, TableScan):
-            swapped = LogicalJoin(
-                left=join.right,
-                right=join.left,
-                condition=join.condition,
-                join_type=join.join_type,
-                selectivity=join.selectivity,
-            )
-            return [swapped]
-        return []
+
+class JoinAssociateRule(Rule):
+    """
+    Inner-join associativity with strict predicate/relation-scope guards:
+      - Left-to-right: (A ⨝_{c1} B) ⨝_{c2} C → A ⨝_{c1} (B ⨝_{c2} C)
+        valid only when c2 references only (B ∪ C) and bridges both B and C,
+        and c1 references only (A ∪ B).
+      - Right-to-left: A ⨝_{c1} (B ⨝_{c2} C) → (A ⨝_{c1} B) ⨝_{c2} C
+        valid only when c1 references only (A ∪ B) and bridges both A and B,
+        and c2 references only (B ∪ C).
+    """
+
+    def __init__(self):
+        super().__init__("JoinAssociate", priority=14)
+
+    def matches(self, rel: RelNode) -> bool:
+        if not isinstance(rel, LogicalJoin) or rel.join_type != "inner":
+            return False
+        return (isinstance(rel.left, LogicalJoin) and rel.left.join_type == "inner") or (
+            isinstance(rel.right, LogicalJoin) and rel.right.join_type == "inner"
+        )
+
+    def transform(self, match: RuleMatch) -> list[RelNode]:
+        from optimizer.predicates import referenced_tables, relation_names
+
+        outer: LogicalJoin = match.root  # type: ignore
+        results: list[RelNode] = []
+
+        # Case 1: (A ⨝_{c1} B) ⨝_{c2} C  →  A ⨝_{c1} (B ⨝_{c2} C)
+        if isinstance(outer.left, LogicalJoin) and outer.left.join_type == "inner":
+            inner = outer.left
+            a, b, c = inner.left, inner.right, outer.right
+            refs_c1 = referenced_tables(inner.condition)
+            refs_c2 = referenced_tables(outer.condition)
+            if refs_c1 is not None and refs_c2 is not None:
+                ta, tb, tc = relation_names(a), relation_names(b), relation_names(c)
+                if (
+                    refs_c1
+                    and refs_c1 <= (ta | tb)
+                    and refs_c2
+                    and refs_c2 <= (tb | tc)
+                    and (refs_c2 & tb)
+                    and (refs_c2 & tc)
+                ):
+                    new_right = LogicalJoin(
+                        left=b,
+                        right=c,
+                        condition=outer.condition,
+                        join_type="inner",
+                        selectivity=outer.selectivity,
+                    )
+                    results.append(
+                        LogicalJoin(
+                            left=a,
+                            right=new_right,
+                            condition=inner.condition,
+                            join_type="inner",
+                            selectivity=inner.selectivity,
+                        )
+                    )
+
+        # Case 2: A ⨝_{c1} (B ⨝_{c2} C)  →  (A ⨝_{c1} B) ⨝_{c2} C
+        if isinstance(outer.right, LogicalJoin) and outer.right.join_type == "inner":
+            inner = outer.right
+            a, b, c = outer.left, inner.left, inner.right
+            refs_c1 = referenced_tables(outer.condition)
+            refs_c2 = referenced_tables(inner.condition)
+            if refs_c1 is not None and refs_c2 is not None:
+                ta, tb, tc = relation_names(a), relation_names(b), relation_names(c)
+                if (
+                    refs_c1
+                    and refs_c1 <= (ta | tb)
+                    and (refs_c1 & ta)
+                    and (refs_c1 & tb)
+                    and refs_c2
+                    and refs_c2 <= (tb | tc)
+                ):
+                    new_left = LogicalJoin(
+                        left=a,
+                        right=b,
+                        condition=outer.condition,
+                        join_type="inner",
+                        selectivity=outer.selectivity,
+                    )
+                    results.append(
+                        LogicalJoin(
+                            left=new_left,
+                            right=c,
+                            condition=inner.condition,
+                            join_type="inner",
+                            selectivity=inner.selectivity,
+                        )
+                    )
+
+        return results
 
 
 class FilterPushDownRule(Rule):
@@ -369,9 +461,13 @@ class LogicalAggregateToPhysicalRule(Rule):
 # ──────────────────────────────────────────────
 
 
-def default_rules() -> list[Rule]:
-    """The default set of transformation rules."""
-    return [
+def default_rules(*, include_associate: bool = False) -> list[Rule]:
+    """The default set of transformation rules.
+
+    Set ``include_associate=True`` to enable multi-way join associativity
+    reordering alongside commutativity.
+    """
+    rules: list[Rule] = [
         LogicalScanToPhysicalRule(),
         LogicalJoinToPhysicalRule(),
         LogicalFilterToPhysicalRule(),
@@ -380,3 +476,6 @@ def default_rules() -> list[Rule]:
         FilterPushDownRule(),
         LogicalAggregateToPhysicalRule(),
     ]
+    if include_associate:
+        rules.append(JoinAssociateRule())
+    return rules

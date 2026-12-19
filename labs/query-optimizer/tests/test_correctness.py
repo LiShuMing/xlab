@@ -24,7 +24,9 @@ from optimizer.rules import (
     FilterPushDownRule,
     FilterToHashJoinRule,
     FilterToNestedLoopRule,
+    JoinAssociateRule,
     RuleMatch,
+    default_rules,
 )
 from volcano.planner import VolcanoPlanner
 
@@ -238,6 +240,91 @@ class OptimizerCorrectness(unittest.TestCase):
         self.assertEqual(JoinReorderer({"a": 10}, []).optimize().plan.row_count(), 10)
         result = JoinReorderer({"a": 10, "b": 20}, []).optimize()
         self.assertEqual(result.plan.row_count(), 200)
+
+    def test_volcano_rel_set_ids_deterministic_across_instances(self):
+        v1, _ = optimize(
+            VolcanoPlanner, LogicalJoin(TableScan("a", 10), TableScan("b", 20), "a.id = b.id")
+        )
+        v2, _ = optimize(
+            VolcanoPlanner, LogicalJoin(TableScan("a", 10), TableScan("b", 20), "a.id = b.id")
+        )
+        self.assertEqual([s.id for s in v1.rel_sets], [0, 1, 2])
+        self.assertEqual([s.id for s in v2.rel_sets], [0, 1, 2])
+
+    def test_lower_bound_admissible_and_real_pruning_fires(self):
+        for name, factory in EXAMPLES.items():
+            root = factory()
+            lb = get_lower_bound_cost(root)
+            self.assertGreater(lb.rows, 0)
+            planner, plan = optimize(CascadesPlanner, root, enable_pruning=True)
+            self.assertLessEqual(lb, compute_cost(plan), msg=f"inadmissible LB for {name}")
+            self.assertGreater(
+                planner.trace.lower_bound_prunings, 0, msg=f"no LB pruning on {name}"
+            )
+            planner_np, _ = optimize(CascadesPlanner, factory(), enable_pruning=False)
+            self.assertEqual(planner.get_best_plan_cost(), planner_np.get_best_plan_cost())
+
+    def test_join_associate_rule_semantics_and_counterexamples(self):
+        rule = JoinAssociateRule()
+        a, b, c = TableScan("a", 100), TableScan("b", 10), TableScan("c", 50)
+        # Valid left-to-right chain: (a ⨝ b) ⨝ c -> a ⨝ (b ⨝ c)
+        valid_left = LogicalJoin(
+            LogicalJoin(a, b, "a.id = b.a_id", selectivity=0.1),
+            c,
+            "b.id = c.b_id",
+            selectivity=0.2,
+        )
+        out = rule.transform(RuleMatch(rule, valid_left, []))
+        self.assertEqual(len(out), 1)
+        self.assertAlmostEqual(out[0].row_count(), valid_left.row_count())
+        self.assertIsInstance(out[0].right, LogicalJoin)
+
+        # Valid right-to-left: a ⨝ (b ⨝ c) -> (a ⨝ b) ⨝ c
+        back = rule.transform(RuleMatch(rule, out[0], []))
+        self.assertEqual(len(back), 1)
+        self.assertAlmostEqual(back[0].row_count(), valid_left.row_count())
+
+        # Counterexample 1: outer predicate references A and C (skips B) -> must NOT associate!
+        bad_bridge = LogicalJoin(
+            LogicalJoin(a, b, "a.id = b.a_id", selectivity=0.1),
+            c,
+            "a.id = c.a_id",
+            selectivity=0.2,
+        )
+        self.assertEqual(rule.transform(RuleMatch(rule, bad_bridge, [])), [])
+
+        # Counterexample 2: unqualified predicate -> must NOT associate!
+        bad_unqual = LogicalJoin(
+            LogicalJoin(a, b, "a.id = b.a_id", selectivity=0.1),
+            c,
+            "id = 1",
+            selectivity=0.2,
+        )
+        self.assertEqual(rule.transform(RuleMatch(rule, bad_unqual, [])), [])
+
+        # Structural Memo deduplication activates under multi-way join rewrites
+        planner, _ = optimize(
+            CascadesPlanner,
+            EXAMPLES["four-table-chain"](),
+            rules=default_rules(include_associate=True),
+        )
+        self.assertGreater(planner.memo.dedup_hits, 0)
+
+    def test_scaling_benchmark_and_plan_diff_smoke(self):
+        import tempfile
+        from pathlib import Path
+
+        from compare.bench import diff_plan_reports, run_scaling_benchmark
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p1, rep1 = run_scaling_benchmark(suite="quick", out_dir=Path(tmp) / "r1")
+            p2, _ = run_scaling_benchmark(suite="quick", out_dir=Path(tmp) / "r2")
+            self.assertEqual(rep1["schema_version"], "1.1")
+            self.assertTrue(rep1["summary"]["pruning_preserves_optimum"])
+            status, plan_changes, md = diff_plan_reports(p1, p2)
+            self.assertIn(status, ("OK", "WARN"))
+            self.assertEqual(plan_changes, [])
+            self.assertIn("Plan Hash Changes", md)
 
 
 try:

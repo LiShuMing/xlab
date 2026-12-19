@@ -56,15 +56,16 @@ Options Parse(int argc, char** argv) {
         options.batch_ms > 10000 || options.load <= 0 || options.load >= 1) {
         throw std::invalid_argument("invalid size, repeats, batch duration or load");
     }
-    if (options.method != "std" && options.method != "linear" && options.method != "sorted" &&
-        options.method != "perfect" && options.method != "wide")
+    if (options.method != "std" && options.method != "linear" && options.method != "swiss" &&
+        options.method != "sorted" && options.method != "perfect" && options.method != "wide")
         throw std::invalid_argument("unknown method");
     if (options.mode != "lookup" && options.mode != "build-reserved" &&
         options.mode != "build-growing" && options.mode != "churn")
         throw std::invalid_argument("unknown mode");
     if (options.distribution != "uniform" && options.distribution != "hot")
         throw std::invalid_argument("unknown distribution");
-    if (options.mode != "lookup" && options.method != "std" && options.method != "linear") {
+    if (options.mode != "lookup" && options.method != "std" && options.method != "linear" &&
+        options.method != "swiss") {
         throw std::invalid_argument("this strategy supports only fixed-key lookup");
     }
     return options;
@@ -76,6 +77,8 @@ void Run(const Options& options, const Dataset<Key>& data) {
         RunMutable<StdMap<Key>>(options, data);
     else if (options.method == "linear")
         RunMutable<LinearMap<Key>>(options, data);
+    else if (options.method == "swiss")
+        RunMutable<SwissMap<Key>>(options, data);
     else if (options.method == "sorted") {
         SortedMap<Key> map(data.keys);
         RunLookup(map, options, data, "sorted-array");

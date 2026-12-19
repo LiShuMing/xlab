@@ -203,6 +203,11 @@ func TestRelistOnWatchBreak(t *testing.T) {
 	go in.Run(ctx)
 	in.WaitForSync(ctx)
 	waitFor(t, "initial cache of 2", func() bool { return in.Store().Len() == 2 })
+	waitFor(t, "watch established before break", func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return len(f.watches) > 0
+	})
 
 	f.breakLatestWatch()
 

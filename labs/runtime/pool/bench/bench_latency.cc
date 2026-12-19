@@ -138,40 +138,45 @@ static void BM_VaryingWork_WorkStealing(benchmark::State& state) {
   }
 }
 
-// Work distribution test - are tasks evenly distributed?
+// Work distribution test - steady-state pool with atomic per-worker counters (no data race).
 static void BM_WorkDistribution_GlobalQueue(benchmark::State& state) {
   const int num_threads = static_cast<int>(state.range(0));
   const int num_tasks = static_cast<int>(state.range(1));
+  ThreadPool pool(num_threads, false);
+  std::vector<std::atomic<int>> thread_counters(num_threads);
 
   for (auto _ : state) {
-    // Use std::vector<int> instead of std::atomic<int>
-    std::vector<int> thread_counters(num_threads, 0);
-
-    ThreadPool pool(num_threads, false);
-
+    for (auto& c : thread_counters) {
+      c.store(0, std::memory_order_relaxed);
+    }
+    std::atomic<int> done{0};
     for (int i = 0; i < num_tasks; ++i) {
-      pool.Submit([&thread_counters, i, num_threads]() {
-        thread_counters[i % num_threads]++;
+      pool.Post([&thread_counters, &done, num_threads]() {
+        const size_t slot =
+            std::hash<std::thread::id>{}(std::this_thread::get_id()) % num_threads;
+        thread_counters[slot].fetch_add(1, std::memory_order_relaxed);
+        done.fetch_add(1, std::memory_order_release);
       });
     }
+    while (done.load(std::memory_order_acquire) < num_tasks) {
+      std::this_thread::yield();
+    }
 
-    pool.Stop();
-
-    // Calculate variance
     int64_t sum = 0;
-    for (auto& c : thread_counters) {
-      sum += c;
+    for (const auto& c : thread_counters) {
+      sum += c.load(std::memory_order_relaxed);
     }
     double avg = static_cast<double>(sum) / num_threads;
 
-    int64_t variance_sum = 0;
-    for (auto& c : thread_counters) {
-      double diff = c - avg;
-      variance_sum += static_cast<int64_t>(diff * diff);
+    double variance_sum = 0.0;
+    for (const auto& c : thread_counters) {
+      double diff = static_cast<double>(c.load(std::memory_order_relaxed)) - avg;
+      variance_sum += diff * diff;
     }
 
-    state.counters["variance"] = static_cast<double>(variance_sum) / num_threads;
+    state.counters["variance"] = variance_sum / num_threads;
   }
+  pool.Stop();
 }
 
 BENCHMARK(BM_OnlySubmitLatency_GlobalQueue)

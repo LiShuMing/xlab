@@ -35,7 +35,7 @@ def _lab_viewer_command() -> list[str] | None:
     if node:
         ver = subprocess.run([node, "-v"], capture_output=True, text=True, check=False, timeout=5)
         match = re.match(r"v(\d+)\.", ver.stdout.strip())
-        if match and int(match.group(1)) >= 24:
+        if match and int(match.group(1)) >= 22:
             return [node, str(cli_ts)]
     return None
 

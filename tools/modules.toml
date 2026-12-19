@@ -241,9 +241,10 @@ tier = 1
 langs = ["go"]
 network_policy = "forbidden"
 offline_test = "cd labs/k8s-lab && go test -race -count=1 ./..."
+bench_quick = "cd labs/k8s-lab && go run ./cmd/demo --bench-json auto"
 layer_root = "internal"
 layers = [
-  ["apis", "routing", "workqueue"],
+  ["apis", "metrics", "routing", "workqueue"],
   ["store"],
   ["apiserver"],
   ["informer"],
@@ -340,8 +341,10 @@ tier = 2
 langs = ["python"]
 network_policy = "forbidden"
 offline_test = "cd labs/query-optimizer && python3 -m unittest discover -s tests -p 'test_*.py' -v"
+bench_quick = "cd labs/query-optimizer && python3 cli.py bench-scaling --suite quick"
 ruff_paths = ["labs/query-optimizer"]
 ruff_format = true
+allowed_deps = ["libs", "lab-viewer"]
 layers = [
   ["optimizer"],
   ["volcano", "cascades", "examples"],
@@ -359,8 +362,10 @@ ruff_paths = ["labs/raylab"]
 tier = 2
 langs = ["cpp"]
 network_policy = "forbidden"
-offline_test = "ctest --test-dir build --output-on-failure -R pool"
+offline_test = "make -C labs/runtime/pool test-cli"
+bench_quick = "make -C labs/runtime/pool bench-cli"
 ruff_paths = ["labs/runtime"]
+allowed_deps = ["libs", "lab-viewer"]
 
 [labs.sklearn]
 tier = 2

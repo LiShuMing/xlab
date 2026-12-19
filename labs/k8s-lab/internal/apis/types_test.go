@@ -163,4 +163,63 @@ func TestTypeMetaAccessors(t *testing.T) {
 	if r.GetObjectMeta() != &r.ObjectMeta {
 		t.Error("GetObjectMeta should return a live pointer to the embedded ObjectMeta")
 	}
+	if r.GetTypeMeta() != &r.TypeMeta {
+		t.Error("ReplicaSet.GetTypeMeta should return embedded TypeMeta pointer")
+	}
+	n := &Node{}
+	if n.GetTypeMeta() != &n.TypeMeta {
+		t.Error("Node.GetTypeMeta should return embedded TypeMeta pointer")
+	}
+	if n.GetObjectMeta() != &n.ObjectMeta {
+		t.Error("Node.GetObjectMeta should return embedded ObjectMeta pointer")
+	}
+}
+
+func TestPodDeepCopyAssignedGPUs(t *testing.T) {
+	p := &Pod{
+		ObjectMeta: ObjectMeta{Name: "gpu-job"},
+		Spec:       PodSpec{GPURequest: 2, AssignedGPUs: []int{0, 1}},
+	}
+	cp := p.DeepCopyObject().(*Pod)
+	cp.Spec.AssignedGPUs[0] = 7
+	if p.Spec.AssignedGPUs[0] != 0 {
+		t.Errorf("AssignedGPUs mutated through copy: %v", p.Spec.AssignedGPUs)
+	}
+}
+
+func TestNodeDeepCopyIsolation(t *testing.T) {
+	var nilNode *Node
+	if nilNode.DeepCopyObject() != nil {
+		t.Error("nil Node DeepCopyObject should return nil")
+	}
+
+	delTime := time.Date(2026, 9, 19, 12, 0, 0, 0, time.UTC)
+	n := &Node{
+		ObjectMeta: ObjectMeta{
+			Name:              "gpu-node-0",
+			Labels:            map[string]string{"zone": "a"},
+			DeletionTimestamp: &delTime,
+		},
+		Spec: NodeSpec{
+			GPUs: []GPUDevice{
+				{ID: 0, MemoryMiB: 81920, NVLinkGroup: "nv0"},
+				{ID: 1, MemoryMiB: 81920, NVLinkGroup: "nv0"},
+			},
+		},
+		Status: NodeStatus{Ready: true},
+	}
+	cp := n.DeepCopyObject().(*Node)
+	cp.Labels["zone"] = "b"
+	cp.Spec.GPUs[0].MemoryMiB = 0
+	*cp.DeletionTimestamp = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	if n.Labels["zone"] != "a" {
+		t.Errorf("Node labels mutated: %v", n.Labels)
+	}
+	if n.Spec.GPUs[0].MemoryMiB != 81920 {
+		t.Errorf("Node GPUs slice mutated: %v", n.Spec.GPUs)
+	}
+	if !n.DeletionTimestamp.Equal(delTime) {
+		t.Errorf("Node DeletionTimestamp mutated: %v", n.DeletionTimestamp)
+	}
 }

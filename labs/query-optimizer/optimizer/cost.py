@@ -89,6 +89,38 @@ def _node_cost(rel: RelNode) -> Cost:
         return Cost(rows=rc, cpu=rc, io=rc * 0.1)
 
 
+def _leaf_scan_lower_bound(rel: RelNode) -> Cost:
+    """Sum minimum scan costs over all leaf scans in rel's subtree."""
+    if not rel.inputs:
+        if isinstance(rel, (TableScan, PhysicalTableScan)):
+            return _node_cost(rel)
+        return Cost()
+    total = Cost()
+    for child in rel.inputs:
+        total = total + _leaf_scan_lower_bound(child)
+    return total
+
+
 def get_lower_bound_cost(rel: RelNode) -> Cost:
-    """Conservative nonnegative bound. No selectivity-based pruning claims."""
-    return Cost()
+    """Admissible lower bound for any physical implementation of rel.
+
+    Under the default cost model, every valid physical plan equivalent to rel
+    must at minimum scan every leaf relation in rel's subtree (invariant under
+    join commutativity, associativity, and filter pushdown) and emit rel's
+    output cardinality at the root operator.
+    """
+    if isinstance(rel, (TableScan, PhysicalTableScan)):
+        return _node_cost(rel)
+    leaf_lb = _leaf_scan_lower_bound(rel)
+    return leaf_lb + Cost(rows=rel.row_count(), cpu=0.0, io=0.0)
+
+
+def get_local_lower_bound_cost(rel: RelNode) -> Cost:
+    """Minimum local cost contribution of a single operator."""
+    if isinstance(rel, (TableScan, PhysicalTableScan)):
+        return _node_cost(rel)
+    if isinstance(rel, PhysicalJoin):
+        return _node_cost(rel)
+    if isinstance(rel, (PhysicalFilter, PhysicalProject)):
+        return _node_cost(rel)
+    return Cost(rows=rel.row_count(), cpu=0.0, io=0.0)
