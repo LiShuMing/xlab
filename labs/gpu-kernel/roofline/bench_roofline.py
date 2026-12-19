@@ -113,7 +113,14 @@ def measure_gemm_sweep(peak_bw_gb_s: float) -> list[GemmPoint]:
     """Sweep M from decode (M=1) to prefill/large-batch (M=4096) across dtypes."""
     results: list[GemmPoint] = []
     configs = [
-        ("bf16", torch.bfloat16, False, [1, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 4096], 4096, 4096),
+        (
+            "bf16",
+            torch.bfloat16,
+            False,
+            [1, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 4096],
+            4096,
+            4096,
+        ),
         ("fp16", torch.float16, False, [1, 16, 64, 128, 512, 4096], 4096, 4096),
         ("fp32_tf32", torch.float32, True, [1, 16, 64, 256, 4096], 4096, 4096),
         ("fp32_ieee", torch.float32, False, [1, 16, 64, 256, 4096], 4096, 4096),
@@ -207,9 +214,9 @@ def render_roofline_svg(
     for xv in [1, 4, 16, 64, 256, 1024]:
         gx = sx(xv)
         grid_lines.append(
-            f'<line x1="{gx:.1f}" y1="{mt}" x2="{gx:.1f}" y2="{mt+ph}" '
+            f'<line x1="{gx:.1f}" y1="{mt}" x2="{gx:.1f}" y2="{mt + ph}" '
             'stroke="#e2e8f0" stroke-width="1"/>'
-            f'<text x="{gx:.1f}" y="{mt+ph+18}" text-anchor="middle" '
+            f'<text x="{gx:.1f}" y="{mt + ph + 18}" text-anchor="middle" '
             f'font-size="11" fill="#475569">{xv}</text>'
         )
     for yv in [0.5, 1, 5, 10, 50, 100]:
@@ -217,9 +224,9 @@ def render_roofline_svg(
             continue
         gy = sy(yv)
         grid_lines.append(
-            f'<line x1="{ml}" y1="{gy:.1f}" x2="{ml+pw}" y2="{gy:.1f}" '
+            f'<line x1="{ml}" y1="{gy:.1f}" x2="{ml + pw}" y2="{gy:.1f}" '
             'stroke="#e2e8f0" stroke-width="1"/>'
-            f'<text x="{ml-8}" y="{gy+4:.1f}" text-anchor="end" '
+            f'<text x="{ml - 8}" y="{gy + 4:.1f}" text-anchor="end" '
             f'font-size="11" fill="#475569">{yv}</text>'
         )
 
@@ -229,23 +236,23 @@ def render_roofline_svg(
         color = "#0284c7" if pt.dtype == "bf16" else "#ea580c"
         dots.append(
             f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="4.5" fill="{color}"/>'
-            f'<text x="{cx+6:.1f}" y="{cy-5:.1f}" font-size="10" fill="#1e293b">M={pt.m}</text>'
+            f'<text x="{cx + 6:.1f}" y="{cy - 5:.1f}" font-size="10" fill="#1e293b">M={pt.m}</text>'
         )
 
     rx, ry = sx(ridge), sy(peak_bf16_tflops)
     return f"""<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}"
      xmlns="http://www.w3.org/2000/svg" style="background:#ffffff;border:1px solid #cbd5e1;border-radius:8px">
   {"".join(grid_lines)}
-  <line x1="{ml}" y1="{mt}" x2="{ml}" y2="{mt+ph}" stroke="#334155" stroke-width="1.5"/>
-  <line x1="{ml}" y1="{mt+ph}" x2="{ml+pw}" y2="{mt+ph}" stroke="#334155" stroke-width="1.5"/>
+  <line x1="{ml}" y1="{mt}" x2="{ml}" y2="{mt + ph}" stroke="#334155" stroke-width="1.5"/>
+  <line x1="{ml}" y1="{mt + ph}" x2="{ml + pw}" y2="{mt + ph}" stroke="#334155" stroke-width="1.5"/>
   <path d="{roof_path}" fill="none" stroke="#0f172a" stroke-width="2.5"/>
-  <line x1="{rx:.1f}" y1="{ry:.1f}" x2="{rx:.1f}" y2="{mt+ph}" stroke="#dc2626" stroke-dasharray="4 4" stroke-width="1.5"/>
-  <text x="{rx+6:.1f}" y="{ry+16:.1f}" font-size="11" fill="#dc2626">Ridge ≈ {ridge:.1f} FLOPs/B</text>
-  <text x="{ml+pw-6}" y="{ry-8:.1f}" text-anchor="end" font-size="11" fill="#0f172a">Peak BF16 ≈ {peak_bf16_tflops:.1f} TFLOPS</text>
-  <text x="{sx(2.5):.1f}" y="{sy((peak_bw_gb_s*2.5)/1000.0)-10:.1f}" font-size="11" fill="#0f172a">VRAM BW ≈ {peak_bw_gb_s:.1f} GB/s</text>
+  <line x1="{rx:.1f}" y1="{ry:.1f}" x2="{rx:.1f}" y2="{mt + ph}" stroke="#dc2626" stroke-dasharray="4 4" stroke-width="1.5"/>
+  <text x="{rx + 6:.1f}" y="{ry + 16:.1f}" font-size="11" fill="#dc2626">Ridge ≈ {ridge:.1f} FLOPs/B</text>
+  <text x="{ml + pw - 6}" y="{ry - 8:.1f}" text-anchor="end" font-size="11" fill="#0f172a">Peak BF16 ≈ {peak_bf16_tflops:.1f} TFLOPS</text>
+  <text x="{sx(2.5):.1f}" y="{sy((peak_bw_gb_s * 2.5) / 1000.0) - 10:.1f}" font-size="11" fill="#0f172a">VRAM BW ≈ {peak_bw_gb_s:.1f} GB/s</text>
   {"".join(dots)}
-  <text x="{ml + pw/2:.1f}" y="{height - 12}" text-anchor="middle" font-size="12" fill="#0f172a">Arithmetic Intensity (FLOPs / Byte, log scale)</text>
-  <text x="18" y="{mt + ph/2:.1f}" text-anchor="middle" font-size="12" fill="#0f172a" transform="rotate(-90 18 {mt + ph/2:.1f})">Achieved TFLOPS (log scale)</text>
+  <text x="{ml + pw / 2:.1f}" y="{height - 12}" text-anchor="middle" font-size="12" fill="#0f172a">Arithmetic Intensity (FLOPs / Byte, log scale)</text>
+  <text x="18" y="{mt + ph / 2:.1f}" text-anchor="middle" font-size="12" fill="#0f172a" transform="rotate(-90 18 {mt + ph / 2:.1f})">Achieved TFLOPS (log scale)</text>
 </svg>"""
 
 
@@ -277,7 +284,7 @@ def write_html_report(
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"/>
-<title>GPU Roofline Report — {html.escape(str(env['device_name']))}</title>
+<title>GPU Roofline Report — {html.escape(str(env["device_name"]))}</title>
 <style>
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 28px auto; max-width: 960px; color: #0f172a; line-height: 1.5; }}
   h1, h2 {{ border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }}
@@ -293,12 +300,12 @@ def write_html_report(
 </head>
 <body>
 <h1>GPU Roofline 实测报告</h1>
-<p>设备：{html.escape(str(env['device_name']))} (sm_{html.escape(str(env['compute_capability']).replace('.', ''))}, {env['sm_count']} SMs, {env['total_memory_gib']} GiB) · PyTorch {html.escape(str(env['torch_version']))} · CUDA {html.escape(str(env['cuda_version']))} · UTC {html.escape(str(env['timestamp_utc']))}</p>
+<p>设备：{html.escape(str(env["device_name"]))} (sm_{html.escape(str(env["compute_capability"]).replace(".", ""))}, {env["sm_count"]} SMs, {env["total_memory_gib"]} GiB) · PyTorch {html.escape(str(env["torch_version"]))} · CUDA {html.escape(str(env["cuda_version"]))} · UTC {html.escape(str(env["timestamp_utc"]))}</p>
 <div class="cards">
   <div class="card"><div class="k">实测 VRAM 峰值带宽</div><div class="v">{peak_bw_gb_s:.1f} GB/s</div></div>
   <div class="card"><div class="k">实测 BF16 GEMM 峰值</div><div class="v">{peak_bf16_tflops:.1f} TFLOPS</div></div>
   <div class="card"><div class="k">BF16 Roofline 拐点</div><div class="v">{ridge:.1f} FLOPs/B</div></div>
-  <div class="card"><div class="k">4B-BF16 Decode 理论极限</div><div class="v">~{peak_bw_gb_s/8.0:.0f} tok/s</div></div>
+  <div class="card"><div class="k">4B-BF16 Decode 理论极限</div><div class="v">~{peak_bw_gb_s / 8.0:.0f} tok/s</div></div>
 </div>
 <h2>BF16 Roofline (M×4096×4096)</h2>
 {svg}
@@ -378,9 +385,7 @@ def main() -> None:
             },
         )
         report_path = run_dir / "report.html"
-        write_html_report(
-            report_path, env, bw_points, gemm_points, peak_bw_gb_s, peak_bf16_tflops
-        )
+        write_html_report(report_path, env, bw_points, gemm_points, peak_bw_gb_s, peak_bf16_tflops)
         print(f"REPORT={report_path}")
 
 

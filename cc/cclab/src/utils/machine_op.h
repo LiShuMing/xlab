@@ -2,17 +2,18 @@
 
 #include <net/if.h>
 #include <netinet/in.h>
-#include <set>
 #include <stdint.h>
-#include <string>
 #include <unistd.h>
+
+#include <set>
+#include <string>
 
 #include "filepath_op.h"
 
 namespace xlab {
 
 class MachineOp {
-  public:
+public:
     /// return cpu cores(logical cores, not physical cores), return -1 if failed
     static int32_t num_of_available_cpu_cores();
 
@@ -22,13 +23,13 @@ class MachineOp {
         int32_t buffers_kb; // buffers_kb buffers size
         int32_t cached_kb;  // cached_kb  cached size
         int32_t used_kb;    // used_kb    used size
-                            // linux下等于total-free-buffers-cached而不是对应top命令中信息（top中的used是把buffers和cached都加里面了），@TODO
-                            // macos下也是一样，比top中的小
+                // linux下等于total-free-buffers-cached而不是对应top命令中信息（top中的used是把buffers和cached都加里面了），@TODO
+                // macos下也是一样，比top中的小
         mem_info() : total_kb(0), free_kb(0), buffers_kb(0), cached_kb(0), used_kb(0) {}
     };
-    static bool obtain_mem_info(mem_info *mi);
+    static bool obtain_mem_info(mem_info* mi);
 
-    static bool net_interfaces(std::set<std::string> *ifs);
+    static bool net_interfaces(std::set<std::string>* ifs);
 
     /**
      * 获取当前时刻网卡收发数据量，可在两个时间点调用相减得到带宽
@@ -40,7 +41,7 @@ class MachineOp {
      * @return 成功返回true，失败返回false
      *
      */
-    static bool net_interface_bytes(const std::string &interface, uint64_t *in, uint64_t *out);
+    static bool net_interface_bytes(const std::string& interface, uint64_t* in, uint64_t* out);
 
     // 开机unix时间戳，单位秒，失败返回-1
     static int64_t boot_timestamp();
@@ -51,10 +52,10 @@ class MachineOp {
     // 主机名，失败返回空字符串
     static std::string host_name();
 
-  private:
+private:
     MachineOp();
-    MachineOp(const MachineOp &);
-    MachineOp &operator=(const MachineOp &);
+    MachineOp(const MachineOp&);
+    MachineOp& operator=(const MachineOp&);
 };
 
 } // namespace xlab
@@ -77,24 +78,25 @@ inline std::string MachineOp::host_name() {
 
 #ifdef __linux__
 // #if 1
+#include <sys/ioctl.h>
+
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <sstream>
-#include <sys/ioctl.h>
 
 namespace xlab {
 
 namespace inner {
 
 class netdev {
-  public:
+public:
     netdev() : in_bytes_(0), out_bytes_(0) {}
 
     uint64_t in_bytes_;
     uint64_t out_bytes_;
 
-    bool parse(const std::string &interface) {
+    bool parse(const std::string& interface) {
         std::string content = xlab::filepath_op::read_file("/proc/net/dev", 65535);
         if (content.empty()) {
             return false;
@@ -116,7 +118,7 @@ class netdev {
 };
 
 class stat {
-  public:
+public:
     stat() : btime_(0) {}
 
     int64_t btime_;
@@ -137,8 +139,8 @@ class stat {
     }
 };
 
-static bool __parse_mem_info_attr_from_content(const std::string &content, const std::string &k,
-                                               int *v) {
+static bool __parse_mem_info_attr_from_content(const std::string& content, const std::string& k,
+                                               int* v) {
     size_t pos = content.find(k);
     if (pos == std::string::npos) {
         return false;
@@ -153,7 +155,7 @@ static bool __parse_mem_info_attr_from_content(const std::string &content, const
 
 } // namespace inner
 
-inline bool MachineOp::obtain_mem_info(mem_info *mi) {
+inline bool MachineOp::obtain_mem_info(mem_info* mi) {
     if (!mi) {
         return false;
     }
@@ -198,8 +200,8 @@ inline int64_t MachineOp::up_duration_seconds() {
     return std::time(NULL) - st.btime_;
 }
 
-inline bool MachineOp::net_interface_bytes(const std::string &interface, uint64_t *in,
-                                           uint64_t *out) {
+inline bool MachineOp::net_interface_bytes(const std::string& interface, uint64_t* in,
+                                           uint64_t* out) {
     inner::netdev nd;
     if (!nd.parse(interface)) {
         return false;
@@ -215,7 +217,7 @@ inline bool MachineOp::net_interface_bytes(const std::string &interface, uint64_
     return true;
 }
 
-inline bool MachineOp::net_interfaces(std::set<std::string> *ifs) {
+inline bool MachineOp::net_interfaces(std::set<std::string>* ifs) {
     if (!ifs) {
         return false;
     }
@@ -228,15 +230,15 @@ inline bool MachineOp::net_interfaces(std::set<std::string> *ifs) {
         return false;
     }
 
-    ifc.ifc_buf = (char *)ifr;
+    ifc.ifc_buf = (char*)ifr;
     ifc.ifc_len = sizeof(ifr);
     if (ioctl(sock, SIOCGIFCONF, &ifc) == -1) {
         close(sock);
         return false;
     }
 
-    struct ifreq *it = ifc.ifc_req;
-    struct ifreq *end = reinterpret_cast<struct ifreq *>((char *)ifr + ifc.ifc_len);
+    struct ifreq* it = ifc.ifc_req;
+    struct ifreq* end = reinterpret_cast<struct ifreq*>((char*)ifr + ifc.ifc_len);
     for (; it != end; ++it) {
         ifs->insert(it->ifr_name);
     }
@@ -250,7 +252,6 @@ inline bool MachineOp::net_interfaces(std::set<std::string> *ifs) {
 
 #ifdef __MACH__
 // #if 0
-#include <iostream>
 #include <mach/mach_host.h>
 #include <mach/mach_init.h>
 #include <net/if_types.h>
@@ -259,9 +260,11 @@ inline bool MachineOp::net_interfaces(std::set<std::string> *ifs) {
 #include <sys/sysctl.h>
 #include <sys/types.h>
 
+#include <iostream>
+
 namespace xlab {
 
-inline bool MachineOp::obtain_mem_info(mem_info *mi) {
+inline bool MachineOp::obtain_mem_info(mem_info* mi) {
     if (!mi) {
         return false;
     }
@@ -320,10 +323,12 @@ inline int64_t MachineOp::boot_timestamp() {
     return btime.tv_sec;
 }
 
-inline int64_t MachineOp::up_duration_seconds() { return std::time(NULL) - boot_timestamp(); }
+inline int64_t MachineOp::up_duration_seconds() {
+    return std::time(NULL) - boot_timestamp();
+}
 
-inline bool MachineOp::net_interface_bytes(const std::string &interface, uint64_t *in,
-                                           uint64_t *out) {
+inline bool MachineOp::net_interface_bytes(const std::string& interface, uint64_t* in,
+                                           uint64_t* out) {
     if (interface.empty() || (!in && !out)) {
         return false;
     }
@@ -339,22 +344,22 @@ inline bool MachineOp::net_interface_bytes(const std::string &interface, uint64_
         return false;
     }
 
-    char *buf = (char *)malloc(len);
+    char* buf = (char*)malloc(len);
     if (sysctl(mib, 6, buf, &len, NULL, 0) < 0) {
         free(buf);
         return false;
     }
 
-    char *lim = buf + len;
-    char *next = NULL;
+    char* lim = buf + len;
+    char* next = NULL;
     u_int64_t ibytes = 0;
     u_int64_t obytes = 0;
     bool found = false;
     for (next = buf; next < lim;) {
-        struct if_msghdr *ifm = reinterpret_cast<struct if_msghdr *>(next);
+        struct if_msghdr* ifm = reinterpret_cast<struct if_msghdr*>(next);
         next += ifm->ifm_msglen;
         if (ifm->ifm_type == RTM_IFINFO2) {
-            struct if_msghdr2 *if2m = (struct if_msghdr2 *)ifm;
+            struct if_msghdr2* if2m = (struct if_msghdr2*)ifm;
             if (if2m->ifm_index == ifindex) {
                 ibytes = if2m->ifm_data.ifi_ibytes;
                 obytes = if2m->ifm_data.ifi_obytes;
@@ -379,17 +384,17 @@ inline bool MachineOp::net_interface_bytes(const std::string &interface, uint64_
     return true;
 }
 
-inline bool MachineOp::net_interfaces(std::set<std::string> *ifs) {
+inline bool MachineOp::net_interfaces(std::set<std::string>* ifs) {
     if (!ifs) {
         return false;
     }
 
-    struct if_nameindex *ifnis = if_nameindex();
+    struct if_nameindex* ifnis = if_nameindex();
     if (!ifnis) {
         return false;
     }
 
-    for (struct if_nameindex *p = ifnis; p->if_index != 0 && p->if_name; p += 1) {
+    for (struct if_nameindex* p = ifnis; p->if_index != 0 && p->if_name; p += 1) {
         ifs->insert(p->if_name);
     }
 

@@ -276,9 +276,7 @@ async def _run_multiturn_case(
                 tname = str(fn.get("name") or "")
                 raw_args = fn.get("arguments") or "{}"
                 try:
-                    targs = (
-                        json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
-                    )
+                    targs = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
                 except Exception:
                     targs = {}
                 result = env.call_tool(tname, targs)
@@ -348,9 +346,7 @@ async def run_agent_guardrail_suite(
     try:
         backend = client.backend
         items = [
-            await _run_multiturn_case(
-                client, case, model_name=eff_cfg.name, profile=profile
-            )
+            await _run_multiturn_case(client, case, model_name=eff_cfg.name, profile=profile)
             for case in cases
         ]
     finally:

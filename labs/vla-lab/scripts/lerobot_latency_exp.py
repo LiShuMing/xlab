@@ -49,10 +49,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Benchmark Action Chunking vs inference latency")
     parser.add_argument("--env", default="aloha", choices=["aloha", "pusht", "metaworld"])
     parser.add_argument("--steps", type=int, default=40)
-    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(".local/latency-report.md"))
+    parser.add_argument(
+        "--out", type=pathlib.Path, default=pathlib.Path(".local/latency-report.md")
+    )
     args = parser.parse_args()
 
-    cfg = make_env_config(args.env, task="pick-place-v3") if args.env == "metaworld" else make_env_config(args.env)
+    cfg = (
+        make_env_config(args.env, task="pick-place-v3")
+        if args.env == "metaworld"
+        else make_env_config(args.env)
+    )
     envs = make_env(cfg, n_envs=1)
     env = next(iter(next(iter(envs.values())).values()))
 

@@ -34,7 +34,7 @@ class DynamicSegmentTree {
 public:
     // 值域固定为 [1, maxValue]
     explicit DynamicSegmentTree(int maxValue) : maxValue_(maxValue) {
-        nodes_.push_back(Node{});  // 0 号是空节点，省掉所有判空分支
+        nodes_.push_back(Node {}); // 0 号是空节点，省掉所有判空分支
     }
 
     // 往集合里插入一个 value（delta = -1 就是删除）
@@ -44,8 +44,8 @@ public:
 
     // 把 b 的所有元素合并进 a，返回新的根；此后 b 作废
     int merge(int a, int b) {
-        if (a == 0) return b;  // a 这边是空的，整枝搬过去
-        if (b == 0) return a;  // b 这边是空的，什么都不用做
+        if (a == 0) return b; // a 这边是空的，整枝搬过去
+        if (b == 0) return a; // b 这边是空的，什么都不用做
         // 两边都有节点：孩子递归合并，计数相加
         nodes_[a].lc = merge(nodes_[a].lc, nodes_[b].lc);
         nodes_[a].rc = merge(nodes_[a].rc, nodes_[b].rc);
@@ -58,11 +58,11 @@ public:
         x = 0;
         y = 0;
         if (root == 0) return;
-        if (k <= 0) {  // 一个都不留在左边
+        if (k <= 0) { // 一个都不留在左边
             y = root;
             return;
         }
-        if (k >= nodes_[root].sum) {  // 全部留在左边
+        if (k >= nodes_[root].sum) { // 全部留在左边
             x = root;
             return;
         }
@@ -114,10 +114,10 @@ public:
             int mid = (l + r) / 2;
             int leftSum = sumOf(nodes_[p].lc);
             if (k <= leftSum) {
-                p = nodes_[p].lc;  // 第 k 小在左半边
+                p = nodes_[p].lc; // 第 k 小在左半边
                 r = mid;
             } else {
-                k -= leftSum;  // 扣掉左半边，去右半边找第 (k - leftSum) 小
+                k -= leftSum; // 扣掉左半边，去右半边找第 (k - leftSum) 小
                 p = nodes_[p].rc;
                 l = mid + 1;
             }
@@ -136,20 +136,20 @@ public:
 
 private:
     struct Node {
-        int lc = 0;   // 左孩子下标（0 = 空）
-        int rc = 0;   // 右孩子下标（0 = 空）
-        int sum = 0;  // 该值域区间内的元素个数
+        int lc = 0;  // 左孩子下标（0 = 空）
+        int rc = 0;  // 右孩子下标（0 = 空）
+        int sum = 0; // 该值域区间内的元素个数
     };
 
-    int sumOf(int idx) const { return nodes_[idx].sum; }  // 0 号节点 sum 恒为 0
+    int sumOf(int idx) const { return nodes_[idx].sum; } // 0 号节点 sum 恒为 0
 
     int newNode() {
-        nodes_.push_back(Node{});
+        nodes_.push_back(Node {});
         return static_cast<int>(nodes_.size()) - 1;
     }
 
     int insert(int p, int l, int r, int value, int delta) {
-        if (p == 0) p = newNode();  // 动态开点：走到才创建
+        if (p == 0) p = newNode(); // 动态开点：走到才创建
         nodes_[p].sum += delta;
         if (l == r) return p;
         int mid = (l + r) / 2;
@@ -164,7 +164,7 @@ private:
     void collect(int p, int l, int r, vector<int>& out) const {
         if (p == 0) return;
         if (l == r) {
-            for (int i = 0; i < nodes_[p].sum; ++i) out.push_back(l);  // 重复元素按次数展开
+            for (int i = 0; i < nodes_[p].sum; ++i) out.push_back(l); // 重复元素按次数展开
             return;
         }
         int mid = (l + r) / 2;
@@ -177,7 +177,7 @@ private:
 };
 
 int main() {
-    DynamicSegmentTree tree(10);  // 值域 [1, 10]
+    DynamicSegmentTree tree(10); // 值域 [1, 10]
 
     // 两个「分片」，各自是一个有序多重集合
     int shardA = 0;
@@ -194,7 +194,7 @@ int main() {
     int merged = tree.merge(shardA, shardB);
     cout << "[合并分裂] 合并后: ";
     printVector(tree.values(merged));
-    assert((tree.values(merged) == vector<int>{1, 2, 3, 4, 5}));
+    assert((tree.values(merged) == vector<int> {1, 2, 3, 4, 5}));
     assert(tree.total(merged) == 5);
     assert(tree.kth(merged, 1) == 1);
     assert(tree.kth(merged, 3) == 3);
@@ -209,8 +209,8 @@ int main() {
     cout << "[合并分裂] split(2) 右侧: ";
     printVector(tree.values(right));
 
-    assert((tree.values(left) == vector<int>{1, 2}));
-    assert((tree.values(right) == vector<int>{3, 4, 5}));
+    assert((tree.values(left) == vector<int> {1, 2}));
+    assert((tree.values(right) == vector<int> {3, 4, 5}));
     assert(tree.total(left) == 2);
     assert(tree.total(right) == 3);
 
@@ -218,7 +218,7 @@ int main() {
     int head = 0;
     int tail = 0;
     tree.split(left, 0, head, tail);
-    assert(tree.total(head) == 0);  // 切 0 个，左侧为空
+    assert(tree.total(head) == 0); // 切 0 个，左侧为空
     assert(tree.total(tail) == 2);
 
     cout << "[合并分裂] 节点池大小 = " << tree.nodeCount() << endl;

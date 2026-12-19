@@ -93,9 +93,7 @@ async def run_chat_suite(
                     )
                     if profile is not None
                     else (
-                        max_tokens_override
-                        if max_tokens_override is not None
-                        else case.max_tokens
+                        max_tokens_override if max_tokens_override is not None else case.max_tokens
                     )
                 )
                 eff_rf = (
@@ -163,9 +161,7 @@ async def run_chat_suite(
         await client.close()
 
     label = (
-        f"{suite_name}@tok={max_tokens_override}"
-        if max_tokens_override is not None
-        else suite_name
+        f"{suite_name}@tok={max_tokens_override}" if max_tokens_override is not None else suite_name
     )
     summary = _summarize_suite(
         label,
@@ -383,8 +379,10 @@ async def run_systemone_suite(
 
     summary = _summarize_suite(suite_name, "decision", decision_model, backend, items)
     ordered = [score for _, score in sorted(severities)]
-    monotonic = len(ordered) >= 2 and ordered[0] < ordered[-1] and all(
-        ordered[i] <= ordered[i + 1] + 0.15 for i in range(len(ordered) - 1)
+    monotonic = (
+        len(ordered) >= 2
+        and ordered[0] < ordered[-1]
+        and all(ordered[i] <= ordered[i + 1] + 0.15 for i in range(len(ordered) - 1))
     )
     summary["monotonic_severity"] = monotonic
     summary["severity_progression"] = ordered

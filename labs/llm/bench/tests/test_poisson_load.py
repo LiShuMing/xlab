@@ -28,10 +28,18 @@ class PoissonLoadTests(unittest.TestCase):
 
     def test_goodput_separates_raw_throughput_from_slo_violations(self) -> None:
         obs = [
-            RequestObservation(0, 64, 32, ttft_ms=120.0, tpot_ms=20.0, e2e_ms=760.0, itl_ms=[20.0] * 31),
-            RequestObservation(1, 512, 32, ttft_ms=820.0, tpot_ms=25.0, e2e_ms=1620.0, itl_ms=[25.0] * 31),
-            RequestObservation(2, 64, 32, ttft_ms=150.0, tpot_ms=70.0, e2e_ms=2390.0, itl_ms=[70.0] * 31),
-            RequestObservation(3, 64, 32, ttft_ms=180.0, tpot_ms=30.0, e2e_ms=1140.0, itl_ms=[30.0] * 31),
+            RequestObservation(
+                0, 64, 32, ttft_ms=120.0, tpot_ms=20.0, e2e_ms=760.0, itl_ms=[20.0] * 31
+            ),
+            RequestObservation(
+                1, 512, 32, ttft_ms=820.0, tpot_ms=25.0, e2e_ms=1620.0, itl_ms=[25.0] * 31
+            ),
+            RequestObservation(
+                2, 64, 32, ttft_ms=150.0, tpot_ms=70.0, e2e_ms=2390.0, itl_ms=[70.0] * 31
+            ),
+            RequestObservation(
+                3, 64, 32, ttft_ms=180.0, tpot_ms=30.0, e2e_ms=1140.0, itl_ms=[30.0] * 31
+            ),
         ]
         summary = summarize_observations(
             obs, qps_target=2.0, wall_s=2.0, ttft_slo_ms=500.0, tpot_slo_ms=50.0

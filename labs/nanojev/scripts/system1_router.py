@@ -151,7 +151,9 @@ def evaluate_cases(base_url: str, cases: list[dict], escalate_threshold: float) 
             p_true = answers["escalate_gate"]["p_true"]
             entry["gate"] = {
                 "p_escalate": round(p_true, 4),
-                "action": "escalate_system2" if p_true >= escalate_threshold else "fast_path_system1",
+                "action": "escalate_system2"
+                if p_true >= escalate_threshold
+                else "fast_path_system1",
             }
         if "route" in answers:
             probs = answers["route"]["probabilities"]
@@ -192,8 +194,12 @@ def evaluate_cases(base_url: str, cases: list[dict], escalate_threshold: float) 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8765")
-    parser.add_argument("--threshold", type=float, default=0.5, help="Escalation probability threshold")
-    parser.add_argument("--state", help="Custom input state text (omit to run built-in 3-case demo batch)")
+    parser.add_argument(
+        "--threshold", type=float, default=0.5, help="Escalation probability threshold"
+    )
+    parser.add_argument(
+        "--state", help="Custom input state text (omit to run built-in 3-case demo batch)"
+    )
     parser.add_argument(
         "--route",
         action="append",

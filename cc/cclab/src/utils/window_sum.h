@@ -79,8 +79,8 @@ std::optional<int64_t> MaxSumFixedWindowAtMostMTypes(const std::vector<int64_t>&
 // O(n) time, O(min(n, distinct_types)) space. Throws if any element is negative.
 template <typename TypeTag>
 std::optional<int64_t> MaxSumVarWindowNonNegative(const std::vector<int64_t>& nums,
-                                                 const std::vector<TypeTag>& types, int m,
-                                                 bool allow_empty = false) {
+                                                  const std::vector<TypeTag>& types, int m,
+                                                  bool allow_empty = false) {
     if (nums.size() != types.size()) {
         throw std::invalid_argument("nums and types must have the same length");
     }
@@ -97,7 +97,7 @@ std::optional<int64_t> MaxSumVarWindowNonNegative(const std::vector<int64_t>& nu
     for (size_t right = 0; right < nums.size(); ++right) {
         if (nums[right] < 0) {
             throw std::invalid_argument(
-                "MaxSumVarWindowNonNegative requires non-negative elements");
+                    "MaxSumVarWindowNonNegative requires non-negative elements");
         }
         window_sum += nums[right];
         if (++counts[types[right]] == 1) {

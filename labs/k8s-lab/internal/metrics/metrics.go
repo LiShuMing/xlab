@@ -340,7 +340,7 @@ func HostEnvInfo(gitSHA string) map[string]any {
 func detectCPUModel() string {
 	f, err := os.Open("/proc/cpuinfo")
 	if err == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {
 			line := sc.Text()
@@ -383,7 +383,7 @@ func WriteBenchReportV1(path string, report BenchReport) error {
 	payload = append(payload, '\n')
 
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("metrics: mkdir %s: %w", dir, err)
 	}
 	tmp, err := os.CreateTemp(dir, ".bench-report-*.tmp")

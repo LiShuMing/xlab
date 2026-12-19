@@ -111,9 +111,9 @@ def run(
     click.echo()
 
     for ds_name in datasets:
-        click.echo(f"\n{'='*60}")
+        click.echo(f"\n{'=' * 60}")
         click.echo(f"Running: {ds_name}")
-        click.echo(f"{'='*60}")
+        click.echo(f"{'=' * 60}")
 
         ds = build_dataset(ds_name, max_samples=max_samples)
         ds.load()
@@ -260,9 +260,9 @@ def compare_models(
     click.echo(f"Max samples: {'full' if full else sample_limit}")
 
     for ds_name in dataset_names:
-        click.echo(f"\n{'='*60}")
+        click.echo(f"\n{'=' * 60}")
         click.echo(f"Benchmark: {ds_name}")
-        click.echo(f"{'='*60}")
+        click.echo(f"{'=' * 60}")
 
         try:
             ds = build_dataset(ds_name, max_samples=sample_limit)
@@ -356,9 +356,7 @@ def compare_models(
             for name, score in scores_by_model.items()
             if name != baseline and score is not None and baseline_score is not None
         }
-        valid_scores = {
-            name: score for name, score in scores_by_model.items() if score is not None
-        }
+        valid_scores = {name: score for name, score in scores_by_model.items() if score is not None}
         winner = max(valid_scores, key=valid_scores.get) if valid_scores else ""
         rows.append(
             {
@@ -418,6 +416,7 @@ async def _run_single(
         category = ds.get_category()
 
         if category == "math":
+
             async def evaluate_math_problem(i: int) -> bool:
                 prompt = ds.get_prompt(i)
                 reference = ds.get_reference(i)
@@ -435,6 +434,7 @@ async def _run_single(
             score = sum(1 for passed in problem_results if passed) / len(problem_results)
 
         elif category == "code":
+
             async def evaluate_code_problem(i: int) -> list[bool]:
                 prompt = ds.get_prompt(i)
                 test_cases = ds.get_test_cases(i)
@@ -455,9 +455,7 @@ async def _run_single(
                         )
                     return result.success
 
-                return list(
-                    await asyncio.gather(*(evaluate_sample() for _ in range(num_samples)))
-                )
+                return list(await asyncio.gather(*(evaluate_sample() for _ in range(num_samples))))
 
             results_per_problem = await asyncio.gather(
                 *(evaluate_code_problem(i) for i in range(len(ds)))
@@ -468,10 +466,7 @@ async def _run_single(
         else:
             raise ValueError(f"Unknown dataset category: {category}")
 
-        click.echo(
-            f"  Run {run_num}/{total_runs}: score={score:.4f} "
-            f"(concurrency={concurrency})"
-        )
+        click.echo(f"  Run {run_num}/{total_runs}: score={score:.4f} (concurrency={concurrency})")
         return score
 
     finally:
@@ -580,11 +575,7 @@ def _write_comparison_summary(summary: dict, output_dir: Path) -> tuple[Path, Pa
     for row in summary["results"]:
         cells = [row["dataset"], str(row["num_samples"])]
         cells.extend(_fmt_score(row["scores"].get(m)) for m in models)
-        cells.extend(
-            _fmt_delta(row["delta_vs_baseline"].get(m))
-            for m in models
-            if m != baseline
-        )
+        cells.extend(_fmt_delta(row["delta_vs_baseline"].get(m)) for m in models if m != baseline)
         cells.append(row["winner"])
         md_lines.append("| " + " | ".join(cells) + " |")
     md_path.write_text("\n".join(md_lines) + "\n")
@@ -601,11 +592,7 @@ def _echo_comparison_table(rows: list[dict], models: list[str], baseline: str) -
     for row in rows:
         cells = [row["dataset"], str(row["num_samples"])]
         cells.extend(_fmt_score(row["scores"].get(m)) for m in models)
-        cells.extend(
-            _fmt_delta(row["delta_vs_baseline"].get(m))
-            for m in models
-            if m != baseline
-        )
+        cells.extend(_fmt_delta(row["delta_vs_baseline"].get(m)) for m in models if m != baseline)
         cells.append(row["winner"])
         table.append(cells)
 
@@ -665,7 +652,9 @@ def report(result_path: str, output: str | None):
 
 
 @main.command("suite")
-@click.option("--list", "list_only", is_flag=True, help="List all discovered Markdown scenario suites.")
+@click.option(
+    "--list", "list_only", is_flag=True, help="List all discovered Markdown scenario suites."
+)
 @click.option(
     "--list-profiles",
     "list_profiles_only",
@@ -834,9 +823,7 @@ def suite_cmd(
             click.echo(f"Profiles: {', '.join(summary['profiles'])}")
         return
 
-    available_profiles = discover_profiles(
-        benchmarks_dir=benchmarks_dir, profiles_dir=profiles_dir
-    )
+    available_profiles = discover_profiles(benchmarks_dir=benchmarks_dir, profiles_dir=profiles_dir)
     if list_profiles_only:
         click.echo("Available execution parameter profiles:")
         for pname, prof in available_profiles.items():
@@ -857,9 +844,7 @@ def suite_cmd(
         click.echo("Available scenario suites:")
         for name, manifest in manifests.items():
             tag = f" [{manifest.tier}]" if manifest.tier else ""
-            click.echo(
-                f"  - {name:26s} ({manifest.modality:17s}){tag}: {manifest.description}"
-            )
+            click.echo(f"  - {name:26s} ({manifest.modality:17s}){tag}: {manifest.description}")
         if available_profiles:
             click.echo(f"\nProfiles (--list-profiles for details): {', '.join(available_profiles)}")
         return
@@ -1500,7 +1485,7 @@ def trace_probe_cmd(
             f"att={len(atts)} | tot={float(t.get('total_elapsed_ms', 0)):5.0f}ms "
             f"(conn={float(wf.get('connect_ms', 0)):.0f} pre={float(wf.get('prefill_ttft_ms', 0)):.0f} "
             f"reas={float(wf.get('reasoning_ms', 0)):.0f} dec={float(wf.get('answer_decode_ms', 0)):.0f}) | "
-            f"{tps_s:10s} | cache={float(u.get('cache_hit_ratio', 0))*100:4.0f}% | "
+            f"{tps_s:10s} | cache={float(u.get('cache_hit_ratio', 0)) * 100:4.0f}% | "
             f"finish={t.get('finish_reason')}"
         )
     click.echo(f"\nTrace JSONL: {eff_jsonl}")

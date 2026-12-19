@@ -248,9 +248,7 @@ public:
         _file_reader.close();
     }
 
-    int size() {
-        return _element_count;
-    }
+    int size() { return _element_count; }
 
 private:
     void get_key_value_from_string(const std::string& str, std::string* key, std::string* value) {

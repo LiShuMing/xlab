@@ -85,8 +85,7 @@ void incrFunc(SharedPtrMap& a) {
             continue;
         }
 
-        cout << "thread_id::" << this_thread::get_id()
-             << ", size:" << ret->size() << ", ";
+        cout << "thread_id::" << this_thread::get_id() << ", size:" << ret->size() << ", ";
         for (auto a : *ret) {
             cout << "a:" << *a << ",";
             *a = *a + 1;

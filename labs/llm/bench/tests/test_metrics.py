@@ -92,7 +92,7 @@ class TestComputePassAtK:
     def test_basic(self):
         results = [
             [True, False, False, False, False],  # 1/5 correct
-            [True, True, True, False, False],     # 3/5 correct
+            [True, True, True, False, False],  # 3/5 correct
         ]
         scores = compute_pass_at_k_scores(results, k_values=[1, 5])
         # Problem 1: pass@1 = 0.2, pass@5 = 1.0

@@ -135,7 +135,7 @@ private:
     }
 };
 
-template<typename K, typename V>
+template <typename K, typename V>
 class LRUCache {
 public:
     explicit LRUCache(size_t capacity) : capacity_(capacity) {}
@@ -165,17 +165,11 @@ public:
         return std::nullopt;
     }
 
-    bool contains(const K& key) const {
-        return cache_map_.find(key) != cache_map_.end();
-    }
+    bool contains(const K& key) const { return cache_map_.find(key) != cache_map_.end(); }
 
-    size_t size() const {
-        return cache_map_.size();
-    }
+    size_t size() const { return cache_map_.size(); }
 
-    size_t capacity() const {
-        return capacity_;
-    }
+    size_t capacity() const { return capacity_; }
 
 private:
     size_t capacity_;
@@ -183,7 +177,7 @@ private:
     std::list<std::pair<K, V>> cache_list_;
 };
 
-template<typename K, typename V>
+template <typename K, typename V>
 class LRUKCache {
 public:
     LRUKCache(size_t capacity, size_t k) : capacity_(capacity), k_(k) {}
@@ -219,24 +213,18 @@ public:
         return node.value;
     }
 
-    bool contains(const K& key) const {
-        return cache_map_.find(key) != cache_map_.end();
-    }
+    bool contains(const K& key) const { return cache_map_.find(key) != cache_map_.end(); }
 
-    size_t size() const {
-        return total_size();
-    }
+    size_t size() const { return total_size(); }
 
-    size_t capacity() const {
-        return capacity_;
-    }
+    size_t capacity() const { return capacity_; }
 
 private:
     struct Node {
         K key;
         V value;
-        size_t count;      // Access count
-        size_t timestamp;  // Monotonic access timestamp
+        size_t count;     // Access count
+        size_t timestamp; // Monotonic access timestamp
     };
 
     enum class NodeType { HISTORY, CACHE };
@@ -248,20 +236,19 @@ private:
 
     size_t capacity_;
     size_t k_;
-    size_t access_count_ = 0;  // Monotonic counter for tie-breaking
+    size_t access_count_ = 0; // Monotonic counter for tie-breaking
 
-    std::list<Node> history_list_;  // count < k, LRU order (front = most recent)
-    std::list<Node> cache_list_;    // count >= k, ordered by k-th access time (front = most recent k-th access)
+    std::list<Node> history_list_; // count < k, LRU order (front = most recent)
+    std::list<Node>
+            cache_list_; // count >= k, ordered by k-th access time (front = most recent k-th access)
     std::unordered_map<K, MapValue> cache_map_;
 
-    size_t total_size() const {
-        return history_list_.size() + cache_list_.size();
-    }
+    size_t total_size() const { return history_list_.size() + cache_list_.size(); }
 
     void handle_access(MapValue& mv, const K& key, const V& value) {
         auto& node = *mv.list_it;
-        node.value = value;      // Update value
-        node.count++;            // Increment access count
+        node.value = value; // Update value
+        node.count++;       // Increment access count
         node.timestamp = access_count_++;
 
         if (mv.type == NodeType::HISTORY && node.count >= k_) {
@@ -292,7 +279,7 @@ private:
     }
 };
 
-template<typename K, typename V>
+template <typename K, typename V>
 class LFUCache {
 public:
     explicit LFUCache(size_t capacity) : capacity_(capacity), min_freq_(0) {}
@@ -307,11 +294,8 @@ public:
             node.value = value;
             node.freq++;
             // Move to higher frequency list
-            freq_list_map_[node.freq].splice(
-                freq_list_map_[node.freq].begin(),
-                freq_list_map_[node.freq - 1],
-                node.list_it
-            );
+            freq_list_map_[node.freq].splice(freq_list_map_[node.freq].begin(),
+                                             freq_list_map_[node.freq - 1], node.list_it);
             // Clean up empty old frequency list
             if (freq_list_map_[node.freq - 1].empty()) {
                 freq_list_map_.erase(node.freq - 1);
@@ -353,11 +337,8 @@ public:
         node.freq++;
 
         // Move to higher frequency list
-        freq_list_map_[node.freq].splice(
-            freq_list_map_[node.freq].begin(),
-            freq_list_map_[old_freq],
-            node.list_it
-        );
+        freq_list_map_[node.freq].splice(freq_list_map_[node.freq].begin(),
+                                         freq_list_map_[old_freq], node.list_it);
 
         // Update iterator in map
         node.list_it = std::prev(freq_list_map_[node.freq].begin());
@@ -373,17 +354,11 @@ public:
         return node.value;
     }
 
-    bool contains(const K& key) const {
-        return key_node_map_.find(key) != key_node_map_.end();
-    }
+    bool contains(const K& key) const { return key_node_map_.find(key) != key_node_map_.end(); }
 
-    size_t size() const {
-        return key_node_map_.size();
-    }
+    size_t size() const { return key_node_map_.size(); }
 
-    size_t capacity() const {
-        return capacity_;
-    }
+    size_t capacity() const { return capacity_; }
 
 private:
     struct Node {

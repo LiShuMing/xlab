@@ -110,13 +110,15 @@ def main() -> None:
     for i in range(args.maze_episodes):
         spec = maze_specs[i % len(maze_specs)]
         env = UnifiedMazeEnv(spec)
-        ep = run_episode(args.url, env, seed=100 + i, policy_question=POLICY_QUESTION, episode_id=f"maze-{i+1}")
+        ep = run_episode(
+            args.url, env, seed=100 + i, policy_question=POLICY_QUESTION, episode_id=f"maze-{i + 1}"
+        )
         ep["spec"] = spec
         results.append(ep)
         env.close()
         print(
-            f"[Maze {i+1}/{args.maze_episodes}] size={spec['size']} ({spec['topology']}) "
-            f"seed={100+i} -> success={ep['success']} outcome={ep['outcome']} "
+            f"[Maze {i + 1}/{args.maze_episodes}] size={spec['size']} ({spec['topology']}) "
+            f"seed={100 + i} -> success={ep['success']} outcome={ep['outcome']} "
             f"steps={ep['metrics']['physical_steps']} collisions={ep['metrics']['collisions']} "
             f"calls={ep['model_calls']} avg={ep['avg_decision_ms']}ms",
             flush=True,
@@ -132,13 +134,19 @@ def main() -> None:
     for i in range(args.snake_episodes):
         spec = snake_specs[i % len(snake_specs)]
         env = UnifiedSnakeEnv(spec)
-        ep = run_episode(args.url, env, seed=200 + i, policy_question=POLICY_QUESTION, episode_id=f"snake-{i+1}")
+        ep = run_episode(
+            args.url,
+            env,
+            seed=200 + i,
+            policy_question=POLICY_QUESTION,
+            episode_id=f"snake-{i + 1}",
+        )
         ep["spec"] = spec
         results.append(ep)
         env.close()
         print(
-            f"[Snake {i+1}/{args.snake_episodes}] size={spec['size']} target_food={spec['target_food']} "
-            f"seed={200+i} -> success={ep['success']} outcome={ep['outcome']} "
+            f"[Snake {i + 1}/{args.snake_episodes}] size={spec['size']} target_food={spec['target_food']} "
+            f"seed={200 + i} -> success={ep['success']} outcome={ep['outcome']} "
             f"food={ep['metrics']['food_collected']}/{spec['target_food']} "
             f"steps={ep['metrics']['physical_steps']} calls={ep['model_calls']} avg={ep['avg_decision_ms']}ms",
             flush=True,
@@ -162,7 +170,9 @@ def main() -> None:
     if args.output:
         out = Path(args.output)
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(payload_out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        out.write_text(
+            json.dumps(payload_out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
     print("\nSummary:", json.dumps(summary, ensure_ascii=False, indent=2))
 
 

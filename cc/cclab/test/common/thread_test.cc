@@ -41,8 +41,7 @@ public:
 
     void thread2() { std::cout << "a=" << a << " b=" << b << " c=" << c << std::endl; }
 
-
-    const CpuIds &get_cpuids_of_workgroup(WorkGroup *wg) const {
+    const CpuIds& get_cpuids_of_workgroup(WorkGroup* wg) const {
         static const CpuIds empty_cpuids;
         const auto it = _wg_to_cpuids.find(wg);
         if (it == _wg_to_cpuids.end()) {
@@ -52,11 +51,13 @@ public:
     }
 
 protected:
-    std::unordered_map<WorkGroup *, CpuIds> _wg_to_cpuids;
+    std::unordered_map<WorkGroup*, CpuIds> _wg_to_cpuids;
     std::atomic<int> cnt = {0};
-    std::atomic<bool> ready{false};
+    std::atomic<bool> ready {false};
     int data = 0;
-    int a; int b; int c;
+    int a;
+    int b;
+    int c;
 };
 
 TEST_F(ThreadTest, TestBasic) {
@@ -85,7 +86,7 @@ TEST_F(ThreadTest, TestThreadFunc1) {
     t2.join();
 }
 
-std::atomic<int> flag{0};
+std::atomic<int> flag {0};
 int data = 0;
 
 static void producer() {
@@ -96,7 +97,7 @@ static void producer() {
 
 static void consumer() {
     while (flag.load(std::memory_order_relaxed) == 0);
-    __asm__ __volatile__("" ::: "memory"); // 编译屏障
+    __asm__ __volatile__("" ::: "memory");      // 编译屏障
     std::cout << "Data: " << data << std::endl; // 确保data读取的正确性
 }
 
@@ -119,10 +120,8 @@ TEST_F(ThreadTest, TestThreadLocal) {
 }
 
 TEST_F(ThreadTest, TestAsanBug) {
-    {
-        _wg_to_cpuids[COMMON_WORKGROUP] = {1, 2, 3, 4, 5};
-    }
-    WorkGroup* wg = new WorkGroup{1};
+    { _wg_to_cpuids[COMMON_WORKGROUP] = {1, 2, 3, 4, 5}; }
+    WorkGroup* wg = new WorkGroup {1};
     _wg_to_cpuids[wg] = {1, 2, 3, 4, 5};
 
     const auto& cpuids = get_cpuids_of_workgroup(wg);

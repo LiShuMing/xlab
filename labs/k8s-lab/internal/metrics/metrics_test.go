@@ -160,7 +160,7 @@ func TestWriteBenchReportV1(t *testing.T) {
 		t.Fatalf("WriteBenchReportV1: %v", err)
 	}
 
-	raw, err := os.ReadFile(outPath)
+	raw, err := os.ReadFile(filepath.Clean(outPath)) //nolint:gosec // test reads temp file under t.TempDir()
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}

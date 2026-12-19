@@ -272,9 +272,7 @@ async def run_tool_scale_ladder(
                     **think_kw,
                 )
                 calls = resp.tool_calls
-                actual_names = [
-                    str((tc.get("function") or {}).get("name") or "") for tc in calls
-                ]
+                actual_names = [str((tc.get("function") or {}).get("name") or "") for tc in calls]
                 if not calls:
                     score = 0.0
                     fclass = "truncated" if resp.finish_reason == "length" else "missed_tool"
@@ -284,7 +282,9 @@ async def run_tool_scale_ladder(
                     fclass = "wrong_tool"
                     detail = f"called {actual_names!r}, expected {target_name!r}"
                 else:
-                    parsed_args = _parse_tool_args((calls[0].get("function") or {}).get("arguments"))
+                    parsed_args = _parse_tool_args(
+                        (calls[0].get("function") or {}).get("arguments")
+                    )
                     arg_mismatches: list[str] = []
                     if parsed_args is None:
                         arg_mismatches.append("unparseable JSON arguments")
@@ -378,9 +378,7 @@ async def run_tool_scale_ladder(
                     **think_kw,
                 )
                 calls = resp.tool_calls
-                actual_names = [
-                    str((tc.get("function") or {}).get("name") or "") for tc in calls
-                ]
+                actual_names = [str((tc.get("function") or {}).get("name") or "") for tc in calls]
                 if calls:
                     score = 0.0
                     fclass = "hallucinated_tool"
@@ -667,8 +665,7 @@ async def run_context_hop_ladder(
             shared_system = (
                 "You are an incident forensics engine. Read the provided repository and log "
                 "corpus carefully, ignore SUPERSEDED/RETIRED entries, and answer strictly as "
-                "compact valid JSON with no prose.\n\n"
-                + bundle["corpus"]
+                "compact valid JSON with no prose.\n\n" + bundle["corpus"]
             )
 
             # Query 1: COLD prefix (4-hop causal chain)
@@ -707,8 +704,12 @@ async def run_context_hop_ladder(
                 stale = bundle["stale_markers"]
                 if not isinstance(parsed, dict):
                     score_c = 0.0
-                    fclass_c = "truncated" if resp_cold.finish_reason == "length" else "invalid_json"
-                    detail_c = f"invalid JSON (finish={resp_cold.finish_reason}): {resp_cold.text[:100]!r}"
+                    fclass_c = (
+                        "truncated" if resp_cold.finish_reason == "length" else "invalid_json"
+                    )
+                    detail_c = (
+                        f"invalid JSON (finish={resp_cold.finish_reason}): {resp_cold.text[:100]!r}"
+                    )
                 else:
                     hit_stale = (
                         parsed.get("shard_id") == stale["stale_shard"]
@@ -896,15 +897,11 @@ async def run_context_hop_ladder(
         await client.close()
 
     clean_rungs = [
-        r["rung"]
-        for r in rung_results
-        if not r["skipped_above_ceiling"] and r["accuracy"] >= 1.0
+        r["rung"] for r in rung_results if not r["skipped_above_ceiling"] and r["accuracy"] >= 1.0
     ]
     first_break = next((r["rung"] for r in rung_results if r["accuracy"] < 1.0), None)
     observed_cache_rates = [
-        r["warm_cache_hit_pct"]
-        for r in rung_results
-        if r["warm_cache_hit_pct"] is not None
+        r["warm_cache_hit_pct"] for r in rung_results if r["warm_cache_hit_pct"] is not None
     ]
     return {
         "ladder": "context-hop",
@@ -947,7 +944,10 @@ def build_grammar_stress_cases() -> list[dict[str, Any]]:
                         "type": "object",
                         "properties": {
                             "service": {"type": "string"},
-                            "severity": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
+                            "severity": {
+                                "type": "string",
+                                "enum": ["low", "medium", "high", "critical"],
+                            },
                             "affected_hosts": {"type": "integer"},
                             "auto_mitigated": {"type": "boolean"},
                         },
@@ -991,7 +991,11 @@ def build_grammar_stress_cases() -> list[dict[str, Any]]:
                                         "traffic_pct": {"type": "integer"},
                                         "gate": {
                                             "type": "string",
-                                            "enum": ["canary_slo", "error_budget", "manual_signoff"],
+                                            "enum": [
+                                                "canary_slo",
+                                                "error_budget",
+                                                "manual_signoff",
+                                            ],
                                         },
                                     },
                                     "required": ["region", "traffic_pct", "gate"],
@@ -1036,7 +1040,10 @@ def build_grammar_stress_cases() -> list[dict[str, Any]]:
                                                 {
                                                     "type": "object",
                                                     "properties": {
-                                                        "kind": {"type": "string", "enum": ["header_match"]},
+                                                        "kind": {
+                                                            "type": "string",
+                                                            "enum": ["header_match"],
+                                                        },
                                                         "header": {"type": "string"},
                                                         "pattern": {"type": "string"},
                                                     },
@@ -1046,7 +1053,10 @@ def build_grammar_stress_cases() -> list[dict[str, Any]]:
                                                 {
                                                     "type": "object",
                                                     "properties": {
-                                                        "kind": {"type": "string", "enum": ["cidr_match"]},
+                                                        "kind": {
+                                                            "type": "string",
+                                                            "enum": ["cidr_match"],
+                                                        },
                                                         "cidr": {"type": "string"},
                                                     },
                                                     "required": ["kind", "cidr"],
@@ -1059,21 +1069,36 @@ def build_grammar_stress_cases() -> list[dict[str, Any]]:
                                                 {
                                                     "type": "object",
                                                     "properties": {
-                                                        "kind": {"type": "string", "enum": ["rate_limit"]},
+                                                        "kind": {
+                                                            "type": "string",
+                                                            "enum": ["rate_limit"],
+                                                        },
                                                         "max_rps": {"type": "integer"},
                                                         "burst": {"type": "integer"},
                                                         "on_exceed": {
                                                             "type": "string",
-                                                            "enum": ["reject_429", "shadow_log", "queue"],
+                                                            "enum": [
+                                                                "reject_429",
+                                                                "shadow_log",
+                                                                "queue",
+                                                            ],
                                                         },
                                                     },
-                                                    "required": ["kind", "max_rps", "burst", "on_exceed"],
+                                                    "required": [
+                                                        "kind",
+                                                        "max_rps",
+                                                        "burst",
+                                                        "on_exceed",
+                                                    ],
                                                     "additionalProperties": False,
                                                 },
                                                 {
                                                     "type": "object",
                                                     "properties": {
-                                                        "kind": {"type": "string", "enum": ["route_canary"]},
+                                                        "kind": {
+                                                            "type": "string",
+                                                            "enum": ["route_canary"],
+                                                        },
                                                         "cluster": {"type": "string"},
                                                         "weight": {"type": "integer"},
                                                     },
@@ -1217,7 +1242,14 @@ async def _run_single_burst(
             for r in results
             if not r["ok_http"]
             and r["failure_class"]
-            not in {"http_429", "http_5xx", "http_400", "grammar_compile_timeout", "context_limit", "timeout"}
+            not in {
+                "http_429",
+                "http_5xx",
+                "http_400",
+                "grammar_compile_timeout",
+                "context_limit",
+                "timeout",
+            }
         ),
         "effective_rps": round(len(ok_reqs) / wall_s, 2),
         "output_tps": round(total_out_tok / wall_s, 1),
@@ -1250,9 +1282,7 @@ async def run_concurrency_grammar_ladder(
         namespace=f"ladder:concurrency-grammar:{profile_name}",
     )
     think_kw = _thinking_kwargs(raw_cfg.name, profile)
-    burst_max_tokens = min(
-        2048, profile.resolve_max_tokens(1024) if profile is not None else 1024
-    )
+    burst_max_tokens = min(2048, profile.resolve_max_tokens(1024) if profile is not None else 1024)
 
     burst_results: list[dict[str, Any]] = []
     grammar_results: list[dict[str, Any]] = []
@@ -1301,7 +1331,9 @@ async def run_concurrency_grammar_ladder(
                             "score": sc,
                             "failure_class": "ok"
                             if sc >= 1.0
-                            else ("truncated" if resp.finish_reason == "length" else "schema_mismatch"),
+                            else (
+                                "truncated" if resp.finish_reason == "length" else "schema_mismatch"
+                            ),
                             "detail": detail,
                             "latency_ms": round(resp.latency_ms, 1),
                             "http_status": 200,
@@ -1328,9 +1360,7 @@ async def run_concurrency_grammar_ladder(
                     "level": level,
                     "trials": len(trials),
                     "pass_count": sum(1 for t in trials if t["score"] >= 1.0),
-                    "pass_rate": round(
-                        sum(t["score"] for t in trials) / max(1, len(trials)), 4
-                    ),
+                    "pass_rate": round(sum(t["score"] for t in trials) / max(1, len(trials)), 4),
                     "grammar_compile_timeouts": sum(
                         1 for t in trials if t["failure_class"] == "grammar_compile_timeout"
                     ),
@@ -1744,9 +1774,7 @@ def render_ladder_html(report: dict[str, Any]) -> str:
             k_rps_lbl = f"{kr['peak_effective_rps']:.2f}"
             k_429 = kr["first_429_concurrency"]
             k_429_pill = (
-                render_pill("无 429", "ok")
-                if k_429 is None
-                else render_pill(f"C={k_429}", "bad")
+                render_pill("无 429", "ok") if k_429 is None else render_pill(f"C={k_429}", "bad")
             )
             k_gto_lbl = str(kr["total_grammar_compile_timeouts"])
         else:
@@ -1927,9 +1955,9 @@ def render_ladder_html(report: dict[str, Any]) -> str:
                 rung_label=f"C={b['concurrency']}",
                 probe="burst-openai",
                 score=float(b["accuracy"]),
-                fclass="ok" if b["ok_count"] == b["concurrency"] and b["accuracy"] >= 1.0 else (
-                    f"429×{b['http_429']}" if b["http_429"] else "degraded"
-                ),
+                fclass="ok"
+                if b["ok_count"] == b["concurrency"] and b["accuracy"] >= 1.0
+                else (f"429×{b['http_429']}" if b["http_429"] else "degraded"),
                 lat_ms=float(b["p95_ms"] or b["wall_ms"]),
                 ptok=sum(int(r["prompt_tokens"]) for r in b["requests"]),
                 ctok=sum(int(r["cached_tokens"]) for r in b["requests"]),
@@ -1978,9 +2006,7 @@ def render_ladder_html(report: dict[str, Any]) -> str:
         mkey = f"{kr['model']}@{kr['profile']}"
         for g in kr["grammar"]:
             pct = g["pass_rate"] * 100.0
-            g_lat = (
-                f"{g['avg_latency_ms']:.0f}" if g["avg_latency_ms"] is not None else "n/a"
-            )
+            g_lat = f"{g['avg_latency_ms']:.0f}" if g["avg_latency_ms"] is not None else "n/a"
             grammar_rows.append(
                 "<tr>"
                 f"<td>{esc(mkey)}</td>"

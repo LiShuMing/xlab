@@ -4,6 +4,7 @@
 参数：RAYLAB_KMEANS_SHARDS=2 RAYLAB_KMEANS_ROWS=16000 ./run.sh run 07
 不测网络流量；nbytes 仅表示算法传入/返回的 NumPy 数值载荷。
 """
+
 import json
 import os
 import uuid
@@ -27,9 +28,14 @@ class VectorShard:
         self.calls = 0
 
     def identity(self):
-        return {"shard_id": self.shard_id, "pid": os.getpid(),
-                "instance": self.instance, "rows": len(self.values),
-                "data_bytes": self.values.nbytes, "calls": self.calls}
+        return {
+            "shard_id": self.shard_id,
+            "pid": os.getpid(),
+            "instance": self.instance,
+            "rows": len(self.values),
+            "data_bytes": self.values.nbytes,
+            "calls": self.calls,
+        }
 
     def partial(self, centers):
         self.calls += 1
@@ -40,9 +46,13 @@ class VectorShard:
         np.add.at(sums, labels, self.values)
         counts = np.bincount(labels, minlength=len(centers)).astype(np.int64)
         inertia = np.array([distances[np.arange(len(labels)), labels].sum()])
-        return {"sums": sums, "counts": counts, "inertia": inertia,
-                "identity": self.identity(),
-                "numeric_payload_bytes": sums.nbytes + counts.nbytes + inertia.nbytes}
+        return {
+            "sums": sums,
+            "counts": counts,
+            "inertia": inertia,
+            "identity": self.identity(),
+            "numeric_payload_bytes": sums.nbytes + counts.nbytes + inertia.nbytes,
+        }
 
     def labels(self, centers):
         # 最后一轮为验收取回标签；不计入迭代中心/统计量的通信预算。
@@ -53,19 +63,24 @@ def serial_reference(values, centers):
     """独立串行路径：用点积计算距离，按类求均值。"""
     centers = centers.copy()
     for _ in range(MAX_ITERATIONS):
-        distances = ((values * values).sum(1)[:, None]
-                     + (centers * centers).sum(1)[None, :] - 2 * values @ centers.T)
+        distances = (
+            (values * values).sum(1)[:, None]
+            + (centers * centers).sum(1)[None, :]
+            - 2 * values @ centers.T
+        )
         labels = distances.argmin(1)
-        updated = np.stack([
-            values[labels == i].mean(0) if np.any(labels == i) else centers[i]
-            for i in range(K)
-        ])
+        updated = np.stack(
+            [values[labels == i].mean(0) if np.any(labels == i) else centers[i] for i in range(K)]
+        )
         shift = np.linalg.norm(updated - centers)
         centers = updated
         if shift <= TOLERANCE:
             break
-    distances = ((values * values).sum(1)[:, None]
-                 + (centers * centers).sum(1)[None, :] - 2 * values @ centers.T)
+    distances = (
+        (values * values).sum(1)[:, None]
+        + (centers * centers).sum(1)[None, :]
+        - 2 * values @ centers.T
+    )
     return centers, distances.argmin(1)
 
 
@@ -109,42 +124,60 @@ def experiment():
             if history:
                 assert inertia <= history[-1]["inertia_before_update"] + 1e-6
             record = {
-                "iteration": iteration + 1, "counts": counts.tolist(),
-                "inertia_before_update": inertia, "center_shift": shift,
+                "iteration": iteration + 1,
+                "counts": counts.tolist(),
+                "inertia_before_update": inertia,
+                "center_shift": shift,
                 "centers_to_actors_logical_bytes": centers.nbytes * shards,
-                "partials_to_driver_numeric_bytes": sum(p["numeric_payload_bytes"] for p in partials),
+                "partials_to_driver_numeric_bytes": sum(
+                    p["numeric_payload_bytes"] for p in partials
+                ),
                 "actor_pids": [p["identity"]["pid"] for p in partials],
             }
             history.append(record)
-            print(f"轮次 {iteration + 1}: SSE={inertia:.3f}, 中心移动={shift:.6f}, "
-                  f"中心载荷={record['centers_to_actors_logical_bytes']} B, "
-                  f"统计载荷={record['partials_to_driver_numeric_bytes']} B", flush=True)
+            print(
+                f"轮次 {iteration + 1}: SSE={inertia:.3f}, 中心移动={shift:.6f}, "
+                f"中心载荷={record['centers_to_actors_logical_bytes']} B, "
+                f"统计载荷={record['partials_to_driver_numeric_bytes']} B",
+                flush=True,
+            )
             centers = updated
             if shift <= TOLERANCE:
                 converged = True
                 break
         assert converged, "未在轮次上限内收敛；请检查初始化、数据和上限"
         assert len(history) >= 2, "需要至少两轮来观察 Actor 数据复用"
-        actual_labels = np.concatenate(ray.get(
-            [a.labels.remote(ray.put(centers)) for a in actors], timeout=30,
-        ))
+        actual_labels = np.concatenate(
+            ray.get(
+                [a.labels.remote(ray.put(centers)) for a in actors],
+                timeout=30,
+            )
+        )
         np.testing.assert_allclose(centers, expected_centers, rtol=1e-9, atol=1e-9)
         np.testing.assert_array_equal(actual_labels, expected_labels)
-        np.savez(RUN_DIR / "centers.npz", initial=initial, distributed=centers,
-                 serial=expected_centers)
+        np.savez(
+            RUN_DIR / "centers.npz", initial=initial, distributed=centers, serial=expected_centers
+        )
         (RUN_DIR / "iterations.json").write_text(json.dumps(history, indent=2))
         return {
             "scope": "真实单机多进程 Actor KMeans；无 Spark/GPU 性能对比",
-            "rows": rows, "dimensions": DIM, "clusters": K, "shards": shards,
-            "iterations": len(history), "converged": converged,
-            "serial_centers_match": True, "serial_labels_match": True,
-            "actor_shards": identities, "input_numeric_bytes": values.nbytes,
+            "rows": rows,
+            "dimensions": DIM,
+            "clusters": K,
+            "shards": shards,
+            "iterations": len(history),
+            "converged": converged,
+            "serial_centers_match": True,
+            "serial_labels_match": True,
+            "actor_shards": identities,
+            "input_numeric_bytes": values.nbytes,
             "per_round_logical_numeric_bytes": (
                 history[0]["centers_to_actors_logical_bytes"]
-                + history[0]["partials_to_driver_numeric_bytes"]),
+                + history[0]["partials_to_driver_numeric_bytes"]
+            ),
             "history": str(RUN_DIR / "iterations.json"),
             "note": "载荷不含协议、序列化、元数据或最终标签验收；单机可能共享内存，不能称为实测网络流量。"
-                    "Driver 保留小数据用于串行验收；Actor 丢失后的分片恢复不在本实验范围。",
+            "Driver 保留小数据用于串行验收；Actor 丢失后的分片恢复不在本实验范围。",
         }
 
 

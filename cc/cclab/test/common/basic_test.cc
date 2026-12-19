@@ -26,7 +26,7 @@ struct X {
         std::cout << "default constructor:" << x << std::endl;
     }
 
-    X(const X &) { std::cout << "copy constructor\n"; }
+    X(const X&) { std::cout << "copy constructor\n"; }
 
     ~X() { std::cout << "deconstructor:" << x_ << std::endl; }
 
@@ -46,30 +46,30 @@ struct A3 : A2 {
 
 struct B1 {
     B1() { printf("B1 ctor\n"); }
-    B1(const B1 &b) { printf("B1 copy\n"); }
+    B1(const B1& b) { printf("B1 copy\n"); }
     ~B1() { printf("B1 dtor\n"); }
 };
 struct B2 : B1 {
     B2() { printf("B2 ctro\n"); }
-    B2(const B2 &b) { printf("B2 copy\n"); }
+    B2(const B2& b) { printf("B2 copy\n"); }
     ~B2() { printf("B2 dtor\n"); }
 };
 struct B3 : B2 {
     B3() { printf("B3 ctror\n"); }
-    B3(const B3 &b) { printf("B3 copy\n"); }
+    B3(const B3& b) { printf("B3 copy\n"); }
     ~B3() { printf("B3 dtor\n"); }
 };
 
 struct StructRef {
-    const B1 &b1;
-    const B2 &b2;
-    int a{1};
+    const B1& b1;
+    const B2& b2;
+    int a {1};
 };
 
 struct StructNonRef {
     B1 b1;
     B2 b2;
-    int a{1};
+    int a {1};
 };
 
 // Basic Test
@@ -87,9 +87,9 @@ TEST_F(BasicTest, foobar) {
 }
 
 TEST_F(BasicTest, atomic) {
-    std::atomic<void *> a(nullptr);
-    void *b = a;
-    a.compare_exchange_strong(b, (void *)20);
+    std::atomic<void*> a(nullptr);
+    void* b = a;
+    a.compare_exchange_strong(b, (void*)20);
 }
 
 TEST_F(BasicTest, test2) {
@@ -101,22 +101,22 @@ TEST_F(BasicTest, test2) {
 }
 
 TEST_F(BasicTest, test3) {
-    A1 *a = new A3;
+    A1* a = new A3;
     delete a;
     printf("\n");
 
-    B1 *b = new B3;
+    B1* b = new B3;
     delete b;
     printf("\n");
 
-    B3 *b2 = new B3;
+    B3* b2 = new B3;
     delete b2;
 }
 
 TEST_F(BasicTest, test4) {
-    std::vector<int> alice{1, 2, 3};
-    std::vector<int> bob{7, 8, 9, 10};
-    std::vector<int> eve{1, 2, 3};
+    std::vector<int> alice {1, 2, 3};
+    std::vector<int> bob {7, 8, 9, 10};
+    std::vector<int> eve {1, 2, 3};
 
     std::cout << std::boolalpha;
 
@@ -162,14 +162,14 @@ TEST_F(BasicTest, TestStructRef) {
         B1 b1;
         B2 b2;
         printf("struct ref\n");
-        StructRef ref{.b1 = b1, .b2 = b2};
+        StructRef ref {.b1 = b1, .b2 = b2};
     }
     {
         cout << "start non ref" << endl;
         B1 b1;
         B2 b2;
         printf("struct non ref\n");
-        StructNonRef nonref{.b1 = b1, .b2 = b2};
+        StructNonRef nonref {.b1 = b1, .b2 = b2};
     }
 }
 
@@ -238,7 +238,7 @@ previously allocated by thread T0 here:
 
  */
 TEST_F(BasicTest, TestSharedPtr1) {
-    int *a = new int(1);
+    int* a = new int(1);
     {
         shared_ptr<int> a_ptr(a);
         std::cout << "shared ptr a:" << *a_ptr << std::endl;
@@ -263,20 +263,20 @@ TEST_F(BasicTest, TestUniquePtr) {
 }
 
 class V1 {
-  public:
+public:
     V1(std::vector<int> a) : _a(std::move(a)) {}
-    const std::vector<int> &a() const { return _a; }
+    const std::vector<int>& a() const { return _a; }
 
-  private:
+private:
     std::vector<int> _a;
 };
 
 class V2 {
-  public:
-    V2(std::vector<int> &&a) : _a(std::move(a)) {}
-    const std::vector<int> &a() const { return _a; }
+public:
+    V2(std::vector<int>&& a) : _a(std::move(a)) {}
+    const std::vector<int>& a() const { return _a; }
 
-  private:
+private:
     std::vector<int> _a;
 };
 
@@ -348,14 +348,13 @@ TEST_F(BasicTest, TestAtomic) {
     cout << "t2:" << t2 << ", a1=" << a1 << endl;
 }
 
-void print_container(const std::list<int> &c) {
-    for (int i : c)
-        std::cout << i << " ";
+void print_container(const std::list<int>& c) {
+    for (int i : c) std::cout << i << " ";
     std::cout << '\n';
 }
 
 TEST_F(BasicTest, TestList) {
-    std::list<int> c{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    std::list<int> c {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
     print_container(c);
     // for (std::list<int>::iterator it = c.begin(); it != c.end();) {
     std::list<int>::iterator it = c.begin();
@@ -369,11 +368,11 @@ TEST_F(BasicTest, TestList) {
 }
 
 TEST_F(BasicTest, TestVector_CopyBack) {
-    std::vector<std::string> a1{"a", "b", "c"};
+    std::vector<std::string> a1 {"a", "b", "c"};
     std::vector<std::string> a2;
     a2.resize(a1.size() - 1);
     std::copy_backward(a1.begin() + 1, a1.end(), a2.end());
-    for (auto &a : a2) {
+    for (auto& a : a2) {
         std::cout << "a:" << a << "\n";
     }
 
@@ -385,7 +384,7 @@ TEST_F(BasicTest, TestAllocator1) {
     {
         std::vector<int32_t> vec;
         vec.resize(10);
-        for (auto &v : vec) {
+        for (auto& v : vec) {
             std::cout << v << " ";
         }
         std::cout << std::endl;
@@ -393,7 +392,7 @@ TEST_F(BasicTest, TestAllocator1) {
     {
         raw::raw_vector<int32_t> vec;
         vec.resize(10);
-        for (auto &v : vec) {
+        for (auto& v : vec) {
             std::cout << v << " ";
         }
         std::cout << std::endl;
@@ -404,7 +403,7 @@ TEST_F(BasicTest, TestAllocator2) {
     {
         std::vector<int32_t> vec;
         vec.resize(10, 1);
-        for (auto &v : vec) {
+        for (auto& v : vec) {
             std::cout << v << " ";
         }
         std::cout << std::endl;
@@ -412,18 +411,17 @@ TEST_F(BasicTest, TestAllocator2) {
     {
         raw::raw_vector<int32_t> vec;
         vec.resize(10, 1);
-        for (auto &v : vec) {
+        for (auto& v : vec) {
             std::cout << v << " ";
         }
         std::cout << std::endl;
     }
 }
 
-
 class MyClass {
 public:
-    static int staticValue;  // 静态成员变量
-    int nonStaticValue;      // 非静态成员变量
+    static int staticValue; // 静态成员变量
+    int nonStaticValue;     // 非静态成员变量
 
     // 静态成员函数
     static void staticFunction() {

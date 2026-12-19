@@ -311,7 +311,9 @@ class LLMClient:
         usage: dict[str, Any] = {}
         timings: dict[str, Any] = {}
 
-        async with provider._client.stream("POST", "/chat/completions", json=stream_payload) as resp:
+        async with provider._client.stream(
+            "POST", "/chat/completions", json=stream_payload
+        ) as resp:
             if resp.status_code >= 400:
                 await resp.aread()
                 resp.raise_for_status()
@@ -499,7 +501,9 @@ class LLMClient:
 
         prefix_sha, messages_sha = compute_prefix_hashes(messages)
         endpoint_host = urlparse(self._config.base_url).netloc or self._config.base_url
-        rf_type = str(response_format.get("type", "")) if isinstance(response_format, Mapping) else ""
+        rf_type = (
+            str(response_format.get("type", "")) if isinstance(response_format, Mapping) else ""
+        )
         effective_params: dict[str, Any] = {
             "temperature": eff_temp,
             "seed": eff_seed,
@@ -704,7 +708,11 @@ class LLMClient:
             )
 
         # Backfill non-streaming decode_tps when completion_tokens wasn't known in _on_attempt
-        if attempt_traces and attempt_traces[-1].decode_tps is None and api_resp.completion_tokens > 0:
+        if (
+            attempt_traces
+            and attempt_traces[-1].decode_tps is None
+            and api_resp.completion_tokens > 0
+        ):
             last_a = attempt_traces[-1]
             if last_a.read_body_ms > 5.0:
                 last_a.decode_tps = round(
@@ -732,7 +740,9 @@ class LLMClient:
             "answer_tokens": ans_tok,
             "reasoning_ratio": round(reas_tok / comp_tok, 4) if comp_tok > 0 else 0.0,
             "budget_utilization": (
-                round(comp_tok / eff_max_tokens, 4) if eff_max_tokens and eff_max_tokens > 0 else 0.0
+                round(comp_tok / eff_max_tokens, 4)
+                if eff_max_tokens and eff_max_tokens > 0
+                else 0.0
             ),
         }
         req_trace.response_preview = redact_preview(api_resp.text, limit=360)

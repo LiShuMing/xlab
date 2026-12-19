@@ -112,9 +112,7 @@ class Canvas:
                 if (x - cx) * (x - cx) + dy2 <= r2:
                     self.set_pixel(x, y, color)
 
-    def draw_line(
-        self, x0: int, y0: int, x1: int, y1: int, color: RGB, thickness: int = 3
-    ) -> None:
+    def draw_line(self, x0: int, y0: int, x1: int, y1: int, color: RGB, thickness: int = 3) -> None:
         steps = max(abs(x1 - x0), abs(y1 - y0), 1)
         half = max(0, thickness // 2)
         for i in range(steps + 1):
@@ -369,7 +367,9 @@ def make_dual_series_line_chart_png(
         canvas.draw_text(x - 6, bottom + 12, str(i), COLORS["black"], scale=2)
 
     def _plot(values: Sequence[int], color: RGB) -> None:
-        pts = [(xs[i], bottom - int(plot_h * max(0, min(100, v)) / 100)) for i, v in enumerate(values)]
+        pts = [
+            (xs[i], bottom - int(plot_h * max(0, min(100, v)) / 100)) for i, v in enumerate(values)
+        ]
         for i in range(len(pts) - 1):
             canvas.draw_line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], color, thickness=3)
         for px, py in pts:
@@ -459,9 +459,13 @@ def make_visual_diff_grids_png(
     def _draw_panel(x_off: int, title: str, overrides: Mapping[tuple[int, int], str]) -> None:
         canvas.draw_text(x_off + m_left + 12, 10, title, COLORS["black"], scale=2)
         for c in range(cols):
-            canvas.draw_text(x_off + m_left + c * cell + 16, 32, str(c + 1), COLORS["black"], scale=2)
+            canvas.draw_text(
+                x_off + m_left + c * cell + 16, 32, str(c + 1), COLORS["black"], scale=2
+            )
         for r in range(rows):
-            canvas.draw_text(x_off + 12, m_top + r * cell + 14, str(r + 1), COLORS["black"], scale=2)
+            canvas.draw_text(
+                x_off + 12, m_top + r * cell + 14, str(r + 1), COLORS["black"], scale=2
+            )
             for c in range(cols):
                 cname = overrides.get((r + 1, c + 1), base_colors[r][c])
                 x0 = x_off + m_left + c * cell + 3
@@ -499,7 +503,9 @@ def make_flamegraph_png(
         bg = COLORS[cname]
         canvas.fill_rect(x0, y0, x1, y1, bg)
         canvas.stroke_rect(x0, y0, x1, y1, COLORS["black"], thickness=2)
-        text_color = COLORS["white"] if cname in {"blue", "red", "purple", "green"} else COLORS["black"]
+        text_color = (
+            COLORS["white"] if cname in {"blue", "red", "purple", "green"} else COLORS["black"]
+        )
         scale = 2
         text_w = len(label) * 6 * scale
         tx = x0 + max(4, (x1 - x0 - text_w) // 2)
@@ -602,7 +608,9 @@ def make_dense_flamegraph_png(
         canvas.fill_rect(x0, y0, x1, y1, bg)
         canvas.stroke_rect(x0, y0, x1, y1, COLORS["black"], thickness=2)
         text_color = (
-            COLORS["white"] if cname in {"blue", "red", "purple", "green", "orange"} else COLORS["black"]
+            COLORS["white"]
+            if cname in {"blue", "red", "purple", "green", "orange"}
+            else COLORS["black"]
         )
         bar_w = x1 - x0
         scale = 2 if (len(label) * 12 + 8) <= bar_w else 1
@@ -647,7 +655,11 @@ def make_dense_color_letter_matrix_png(
             y1 = y0 + cell - 6
             canvas.fill_rect(x0, y0, x1, y1, COLORS[cname])
             canvas.stroke_rect(x0, y0, x1, y1, COLORS["black"], thickness=1)
-            fg = COLORS["white"] if cname in {"blue", "red", "purple", "green", "orange"} else COLORS["black"]
+            fg = (
+                COLORS["white"]
+                if cname in {"blue", "red", "purple", "green", "orange"}
+                else COLORS["black"]
+            )
             canvas.draw_text(x0 + 17, y0 + 16, letter, fg, scale=2)
     return canvas.to_png()
 
@@ -684,7 +696,9 @@ def make_telemetry_panel_png(
 
     n = max(len(values), 2)
     xs = [left + 22 + int((plot_w - 44) * i / (n - 1)) for i in range(n)]
-    pts = [(xs[i], bot - int(plot_h * max(0, min(100, int(v))) / 100)) for i, v in enumerate(values)]
+    pts = [
+        (xs[i], bot - int(plot_h * max(0, min(100, int(v))) / 100)) for i, v in enumerate(values)
+    ]
     col = COLORS[color_name]
     for i in range(len(pts) - 1):
         canvas.draw_line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], col, thickness=3)

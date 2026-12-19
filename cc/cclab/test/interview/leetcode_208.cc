@@ -17,16 +17,13 @@ private:
     public:
         unordered_map<char, Node*> next;
         bool is_end;
-        Node() {
-            is_end = false;
-        }
+        Node() { is_end = false; }
     };
     Node* root;
+
 public:
-    Trie() {
-        root = new Node();
-    }
-    
+    Trie() { root = new Node(); }
+
     void insert(string word) {
         Node* cur = root;
         for (char ch : word) {
@@ -41,7 +38,7 @@ public:
         }
         cur->is_end = true;
     }
-    
+
     bool search(string word) {
         Node* cur = root;
         for (auto ch : word) {
@@ -54,7 +51,7 @@ public:
         }
         return cur->is_end;
     }
-    
+
     bool startsWith(string prefix) {
         Node* cur = root;
         for (char ch : prefix) {

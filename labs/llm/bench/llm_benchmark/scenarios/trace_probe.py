@@ -70,7 +70,13 @@ async def run_trace_probe(
     endpoint_cfg: ModelConfig,
     model_profiles: Sequence[tuple[str, ExecutionProfile]],
     *,
-    modes: Sequence[str] = ("sync-json", "stream-think", "cache-pair", "tool-stream", "budget-cliff"),
+    modes: Sequence[str] = (
+        "sync-json",
+        "stream-think",
+        "cache-pair",
+        "tool-stream",
+        "budget-cliff",
+    ),
     custom_prompt: str | None = None,
     custom_stream: bool = True,
     trace_jsonl: Path | None = None,
@@ -319,7 +325,9 @@ async def run_trace_probe(
                                 allowed_tools=frozenset({"lookup_service_slo"}),
                                 expect_tool_call=True,
                                 semantic_score=1.0 if ok_tc else 0.0,
-                                semantic_detail="exact streamed tool_call" if ok_tc else "tool args mismatch",
+                                semantic_detail="exact streamed tool_call"
+                                if ok_tc
+                                else "tool args mismatch",
                             ),
                         )
                         collected.append(r_tool.trace.to_dict())

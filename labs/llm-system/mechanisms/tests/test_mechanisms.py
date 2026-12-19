@@ -58,7 +58,9 @@ class MechanismsTests(unittest.TestCase):
         v = torch.randn(2, 4, 128, 32, device=self.device, dtype=torch.float32)
 
         ref_causal = F.scaled_dot_product_attention(q, k, v, is_causal=True)
-        out_ring, stats_ring = ring_attention_simulate(q, k, v, num_ranks=4, causal=True, striped=False)
+        out_ring, stats_ring = ring_attention_simulate(
+            q, k, v, num_ranks=4, causal=True, striped=False
+        )
         out_striped, stats_striped = ring_attention_simulate(
             q, k, v, num_ranks=4, causal=True, striped=True
         )
@@ -72,7 +74,9 @@ class MechanismsTests(unittest.TestCase):
 
         # Non-causal parity check as well.
         ref_full = F.scaled_dot_product_attention(q, k, v, is_causal=False)
-        out_full, stats_full = ring_attention_simulate(q, k, v, num_ranks=4, causal=False, striped=False)
+        out_full, stats_full = ring_attention_simulate(
+            q, k, v, num_ranks=4, causal=False, striped=False
+        )
         self.assertLess((out_full - ref_full).abs().max().item(), 1e-5)
         self.assertEqual(stats_full.load_imbalance_ratio, 1.0)
 

@@ -5,8 +5,7 @@
  */
 class Aggregate {
 public:
-    Aggregate() {
-    }
+    Aggregate() {}
 };
 
 int main() {

@@ -1,6 +1,8 @@
 
-#include <gtest/gtest.h>
 #include "common/queue/mpmc_queue.h"
+
+#include <gtest/gtest.h>
+#include <xmmintrin.h> // Include for _mm_pause
 
 #include <array>
 #include <chrono>
@@ -9,13 +11,11 @@
 #include <random>
 #include <thread>
 #include <vector>
-#include <xmmintrin.h> // Include for _mm_pause
 // #include <intrin.h> // For __rdtsc
 
 using namespace std;
 
-class MpmcQueueTest: public testing::Test {
-};
+class MpmcQueueTest : public testing::Test {};
 
 size_t const thread_count = 4;
 size_t const batch_size = 1;
@@ -55,27 +55,27 @@ unsigned thread_func(void* ctx) {
 }
 
 TEST_F(MpmcQueueTest, TestBasic) {
-   queue_t queue (1024);
+    queue_t queue(1024);
 
-   std::thread threads [thread_count];
-   for (int i = 0; i != thread_count; ++i) {
-       threads[i] = std::thread(&thread_func, &queue);
-   }
+    std::thread threads[thread_count];
+    for (int i = 0; i != thread_count; ++i) {
+        threads[i] = std::thread(&thread_func, &queue);
+    }
 
-   std::this_thread::sleep_for(1s);
+    std::this_thread::sleep_for(1s);
 
-   uint64_t start = __builtin_ia32_rdtsc();
-   g_start = 1;
+    uint64_t start = __builtin_ia32_rdtsc();
+    g_start = 1;
 
-   for (auto& t : threads) {
-       t.join();
-   }
-   uint64_t end = __builtin_ia32_rdtsc();
-   uint64_t time = end - start;
-   ///
-   /// [----------] 1 test from MpmcQueueTest
-   /// [ RUN      ] MpmcQueueTest.TestBasic
-   ///cycles/op=267
+    for (auto& t : threads) {
+        t.join();
+    }
+    uint64_t end = __builtin_ia32_rdtsc();
+    uint64_t time = end - start;
+    ///
+    /// [----------] 1 test from MpmcQueueTest
+    /// [ RUN      ] MpmcQueueTest.TestBasic
+    ///cycles/op=267
 
-   std::cout << "cycles/op=" << time / (batch_size * iter_count * 2 * thread_count) << std::endl;
+    std::cout << "cycles/op=" << time / (batch_size * iter_count * 2 * thread_count) << std::endl;
 }

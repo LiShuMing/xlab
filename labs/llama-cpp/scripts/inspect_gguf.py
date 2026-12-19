@@ -14,14 +14,14 @@ import sys
 from typing import Any, BinaryIO
 
 SCALAR_FORMATS: dict[int, tuple[int, str]] = {
-    0: (1, "<B"),   # UINT8
-    1: (1, "<b"),   # INT8
-    2: (2, "<H"),   # UINT16
-    3: (2, "<h"),   # INT16
-    4: (4, "<I"),   # UINT32
-    5: (4, "<i"),   # INT32
-    6: (4, "<f"),   # FLOAT32
-    7: (1, "<?"),   # BOOL
+    0: (1, "<B"),  # UINT8
+    1: (1, "<b"),  # INT8
+    2: (2, "<H"),  # UINT16
+    3: (2, "<h"),  # INT16
+    4: (4, "<I"),  # UINT32
+    5: (4, "<i"),  # INT32
+    6: (4, "<f"),  # FLOAT32
+    7: (1, "<?"),  # BOOL
     10: (8, "<Q"),  # UINT64
     11: (8, "<q"),  # INT64
     12: (8, "<d"),  # FLOAT64
@@ -71,7 +71,7 @@ def inspect_gguf(path: str, show_tokenizer: bool = False) -> None:
             raise ValueError(f"not a GGUF file (magic={magic!r})")
         version, n_tensors, n_kv = struct.unpack("<IQQ", read_exact(f, 20))
         print(f"File    : {path}")
-        print(f"Size    : {size_bytes / (1024 ** 3):.2f} GiB ({size_bytes:,} bytes)")
+        print(f"Size    : {size_bytes / (1024**3):.2f} GiB ({size_bytes:,} bytes)")
         print(f"Header  : GGUF v{version} | tensors={n_tensors} | kv={n_kv}")
         print("Metadata:")
         for _ in range(n_kv):

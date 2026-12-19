@@ -35,7 +35,7 @@ public:
     // 返回 x 所在类的代表元
     int find(int x) {
         while (parent_[x] != x) {
-            parent_[x] = parent_[parent_[x]];  // 路径减半：跳到祖父，路径长度立刻缩短一半
+            parent_[x] = parent_[parent_[x]]; // 路径减半：跳到祖父，路径长度立刻缩短一半
             x = parent_[x];
         }
         return x;
@@ -46,7 +46,7 @@ public:
         a = find(a);
         b = find(b);
         if (a == b) return false;
-        if (size_[a] < size_[b]) swap(a, b);  // 小树挂到大树下，保证树高 O(log n)
+        if (size_[a] < size_[b]) swap(a, b); // 小树挂到大树下，保证树高 O(log n)
         parent_[b] = a;
         size_[a] += size_[b];
         --groups_;
@@ -60,9 +60,9 @@ public:
     int groupCount() const { return groups_; }
 
 private:
-    vector<int> parent_;  // parent_[i]：i 的父节点，根节点指向自己
-    vector<int> size_;    // size_[i]：仅当 i 是根时有效，表示该类的元素个数
-    int groups_;          // 当前还剩多少个类
+    vector<int> parent_; // parent_[i]：i 的父节点，根节点指向自己
+    vector<int> size_;   // size_[i]：仅当 i 是根时有效，表示该类的元素个数
+    int groups_;         // 当前还剩多少个类
 };
 
 // ---------------------------------------------------------------------------
@@ -83,7 +83,7 @@ static void demoConnectivity() {
     assert(dsu.connected(0, 3));
     assert(!dsu.connected(0, 4));
     assert(dsu.groupSize(3) == 4);
-    assert(dsu.groupCount() == 3);  // {0,1,2,3}、{4}、{5}
+    assert(dsu.groupCount() == 3); // {0,1,2,3}、{4}、{5}
 
     // 重复合并同一个类不会重复计数
     assert(!dsu.unite(1, 2));
@@ -97,17 +97,17 @@ static void demoEquivalenceClass() {
     // 用 0..4 代指 5 个列，join/过滤条件如下：
     //   t1.a = t2.b, t2.b = t3.c, t4.d = t5.e
     DisjointSet classes(5);
-    classes.unite(0, 1);  // a = b
-    classes.unite(1, 2);  // b = c
-    classes.unite(3, 4);  // d = e
+    classes.unite(0, 1); // a = b
+    classes.unite(1, 2); // b = c
+    classes.unite(3, 4); // d = e
 
-    bool implied = classes.connected(0, 2);  // a = c 能否被推出？
+    bool implied = classes.connected(0, 2); // a = c 能否被推出？
     bool notImplied = classes.connected(0, 3);
     cout << "[等价类] a = c 可推出: " << (implied ? "是" : "否") << endl;
     cout << "[等价类] a = d 可推出: " << (notImplied ? "是" : "否") << endl;
 
-    assert(implied);      // a、b、c 同属一个等价类 => 谓词 a=c 恒真
-    assert(!notImplied);  // a 与 d 无关 => 谓词不能删
+    assert(implied);     // a、b、c 同属一个等价类 => 谓词 a=c 恒真
+    assert(!notImplied); // a 与 d 无关 => 谓词不能删
 }
 
 int main() {

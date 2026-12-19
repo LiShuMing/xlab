@@ -101,9 +101,7 @@ class BlockManager:
         target_blocks = (cur_len + num_new_tokens + self.block_size - 1) // self.block_size
         new_blocks = max(0, target_blocks - cur_blocks)
         needs_tail_cow = (
-            cur_len % self.block_size != 0
-            and cur_blocks > 0
-            and self.refcounts[table[-1]] > 1
+            cur_len % self.block_size != 0 and cur_blocks > 0 and self.refcounts[table[-1]] > 1
         )
         return new_blocks + (1 if needs_tail_cow else 0)
 
@@ -264,9 +262,7 @@ class PagedKVCache:
         """Fork `src_seq_id` to `dst_seq_id` with zero KV copies (deferred tail COW on write)."""
         self.manager.fork_sequence(src_seq_id, dst_seq_id)
 
-    def allocate_slots_with_cow(
-        self, seq_id: int, num_new_tokens: int
-    ) -> list[tuple[int, int]]:
+    def allocate_slots_with_cow(self, seq_id: int, num_new_tokens: int) -> list[tuple[int, int]]:
         """Allocate slots and physically copy any COW-duplicated tail blocks across all layers."""
         slots, cow_copies = self.manager.allocate_slots_with_cow(seq_id, num_new_tokens)
         for old_bid, new_bid in cow_copies:
@@ -311,9 +307,7 @@ class PagedKVCache:
         )
         return k[:, :, :seq_len, :], v[:, :, :seq_len, :]
 
-    def build_decode_block_tables(
-        self, seq_ids: list[int]
-    ) -> tuple[torch.Tensor, torch.Tensor]:
+    def build_decode_block_tables(self, seq_ids: list[int]) -> tuple[torch.Tensor, torch.Tensor]:
         """Build padded int32 `[num_seqs, max_blocks]` block table and `[num_seqs]` context lens."""
         tables = [self.manager.page_tables[sid] for sid in seq_ids]
         lens = [self.manager.seq_lens[sid] for sid in seq_ids]

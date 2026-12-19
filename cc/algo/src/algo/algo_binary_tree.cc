@@ -79,17 +79,17 @@ public:
     vector<int> postorderTraversalIterative(TreeNode* root) {
         vector<int> ans;
         if (!root) return ans;
-        
+
         stack<TreeNode*> st;
         TreeNode* lastVisited = nullptr;
-        
+
         while (root || !st.empty()) {
             // Go to the leftmost node
             while (root) {
                 st.push(root);
                 root = root->left;
             }
-            
+
             TreeNode* node = st.top();
             // If right child exists and hasn't been processed yet
             if (node->right && node->right != lastVisited) {
@@ -107,7 +107,8 @@ public:
 
 int main() {
     Solution solution;
-    TreeNode* root = new TreeNode(1, new TreeNode(2, new TreeNode(4), new TreeNode(5)), new TreeNode(3, new TreeNode(6), new TreeNode(7)));
+    TreeNode* root = new TreeNode(1, new TreeNode(2, new TreeNode(4), new TreeNode(5)),
+                                  new TreeNode(3, new TreeNode(6), new TreeNode(7)));
     vector<int> ans = solution.inorderTraversal(root);
     cout << "inorderTraversal: ";
     printVector(ans);

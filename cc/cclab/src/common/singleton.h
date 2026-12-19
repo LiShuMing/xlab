@@ -141,7 +141,7 @@ private:
 };
 
 template <typename T>
-std::atomic<T*> DclSingleton<T>::instance_{nullptr};
+std::atomic<T*> DclSingleton<T>::instance_ {nullptr};
 
 template <typename T>
 std::mutex DclSingleton<T>::mutex_;

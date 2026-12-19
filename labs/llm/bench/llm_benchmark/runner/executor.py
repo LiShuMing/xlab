@@ -192,7 +192,10 @@ class BenchmarkRunner:
 
     @staticmethod
     def _save_checkpoint(
-        path: str, repeat_idx: int, score: float, results: list[SampleResult],
+        path: str,
+        repeat_idx: int,
+        score: float,
+        results: list[SampleResult],
     ) -> None:
         """Save intermediate results as a checkpoint."""
         checkpoint = {

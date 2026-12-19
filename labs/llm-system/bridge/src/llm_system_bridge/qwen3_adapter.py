@@ -173,8 +173,8 @@ class Qwen3PagedAdapter:
                 q_seq = q[s:e].transpose(0, 1).unsqueeze(0)
                 k_seq, v_seq = paged_kv.gather_sequence_kv(layer_idx, item.seq_id)
                 out_seq = self._sdpa(q_seq, k_seq, v_seq, past_len=item.past_len)
-                attn_out_flat[s:e] = out_seq.squeeze(0).transpose(0, 1).reshape(
-                    item.num_new_tokens, self.attn_dim
+                attn_out_flat[s:e] = (
+                    out_seq.squeeze(0).transpose(0, 1).reshape(item.num_new_tokens, self.attn_dim)
                 )
 
             x = x + attn.o_proj(attn_out_flat)

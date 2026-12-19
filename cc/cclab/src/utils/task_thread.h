@@ -1,14 +1,14 @@
 
 #pragma once
 
-#include <deque>
-#include <map>
 #include <stdint.h>
-#include <string>
-
 #include <stdio.h>
 #include <sys/time.h>
 #include <time.h>
+
+#include <deque>
+#include <map>
+#include <string>
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
@@ -24,28 +24,28 @@ namespace xlab {
  * Supports adding delayed tasks.
  */
 class TaskThread {
-  public:
+public:
     typedef std::function<void()> task;
 
     // release mode when stopping the thread
     enum ReleaseMode {
-        RELEASE_MODE_ASAP,            /// disable all tasks when stopping the thread
-        RELEASE_MODE_DO_SHOULD_DONE,  /// do some tasks before timeout when stopping the thread
-        RELEASE_MODE_DO_ALL_DONE,     /// do all tasks before stopping the thread
+        RELEASE_MODE_ASAP,           /// disable all tasks when stopping the thread
+        RELEASE_MODE_DO_SHOULD_DONE, /// do some tasks before timeout when stopping the thread
+        RELEASE_MODE_DO_ALL_DONE,    /// do all tasks before stopping the thread
     };
 
-  public:
-    explicit TaskThread(const std::string &name = std::string(),
+public:
+    explicit TaskThread(const std::string& name = std::string(),
                         ReleaseMode rm = RELEASE_MODE_ASAP);
     ~TaskThread();
 
-  public:
+public:
     /// start the background thread, non-blocking function
     void start();
 
-    /// add an asynchronous task, non-blocking function, if defferred_time_ms is not 0, 
+    /// add an asynchronous task, non-blocking function, if defferred_time_ms is not 0,
     /// execute after the specified milliseconds
-    void add(const task &t, int defferred_time_ms = 0);
+    void add(const task& t, int defferred_time_ms = 0);
 
     /// stop the background thread and wait for it to finish
     void stop_and_join();
@@ -54,24 +54,24 @@ class TaskThread {
 
     std::string thread_name() const { return name_; }
 
-  private:
+private:
     void run_in_thread_();
 
     /// collect the delayed tasks that should be executed at the scheduled time
-    void append_expired_tasks_(std::deque<task> &tasks);
+    void append_expired_tasks_(std::deque<task>& tasks);
 
     uint64_t now_();
 
     /// execute all tasks in <tasks> and clear <tasks>
-    void execute_tasks_(std::deque<task> &tasks);
+    void execute_tasks_(std::deque<task>& tasks);
 
-    void execute_tasks_(std::multimap<uint64_t, task> &tasks);
+    void execute_tasks_(std::multimap<uint64_t, task>& tasks);
 
-  private:
-    TaskThread(const TaskThread &);
-    TaskThread &operator=(const TaskThread &);
+private:
+    TaskThread(const TaskThread&);
+    TaskThread& operator=(const TaskThread&);
 
-  private:
+private:
     std::string name_;
     ReleaseMode release_mode_;
     std::atomic<bool> exit_flag_;
@@ -89,10 +89,12 @@ class TaskThread {
 
 namespace xlab {
 
-inline TaskThread::TaskThread(const std::string &name, ReleaseMode rm)
-    : name_(name), release_mode_(rm), exit_flag_(false), num_of_undone_task_(0) {}
+inline TaskThread::TaskThread(const std::string& name, ReleaseMode rm)
+        : name_(name), release_mode_(rm), exit_flag_(false), num_of_undone_task_(0) {}
 
-inline TaskThread::~TaskThread() { stop_and_join(); }
+inline TaskThread::~TaskThread() {
+    stop_and_join();
+}
 
 inline void TaskThread::start() {
     thread_ = std::make_shared<std::thread>(std::bind(&TaskThread::run_in_thread_, this));
@@ -107,7 +109,7 @@ inline void TaskThread::stop_and_join() {
     }
 }
 
-inline void TaskThread::add(const task &t, int defferred_time_ms) {
+inline void TaskThread::add(const task& t, int defferred_time_ms) {
     num_of_undone_task_++;
     std::lock_guard<std::mutex> guard(mutex_);
     if (defferred_time_ms == 0) {
@@ -118,7 +120,9 @@ inline void TaskThread::add(const task &t, int defferred_time_ms) {
     cond_.notify_one();
 }
 
-inline uint64_t TaskThread::num_of_undone_task() { return num_of_undone_task_.load(); }
+inline uint64_t TaskThread::num_of_undone_task() {
+    return num_of_undone_task_.load();
+}
 
 inline void TaskThread::run_in_thread_() {
 #ifdef __linux__
@@ -168,7 +172,7 @@ inline void TaskThread::run_in_thread_() {
     }
 }
 
-inline void TaskThread::append_expired_tasks_(std::deque<task> &tasks) {
+inline void TaskThread::append_expired_tasks_(std::deque<task>& tasks) {
     if (defferred_tasks_.empty()) {
         return;
     }
@@ -185,7 +189,7 @@ inline void TaskThread::append_expired_tasks_(std::deque<task> &tasks) {
     defferred_tasks_.erase(defferred_tasks_.begin(), iter);
 }
 
-inline void TaskThread::execute_tasks_(std::deque<task> &tasks) {
+inline void TaskThread::execute_tasks_(std::deque<task>& tasks) {
     for (; !tasks.empty();) {
         tasks.front()();
         num_of_undone_task_--;
@@ -193,7 +197,7 @@ inline void TaskThread::execute_tasks_(std::deque<task> &tasks) {
     }
 }
 
-inline void TaskThread::execute_tasks_(std::multimap<uint64_t, task> &tasks) {
+inline void TaskThread::execute_tasks_(std::multimap<uint64_t, task>& tasks) {
     std::multimap<uint64_t, task>::iterator iter = tasks.begin();
     for (; iter != tasks.end(); ++iter) {
         iter->second();

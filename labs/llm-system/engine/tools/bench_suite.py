@@ -150,7 +150,9 @@ def bench_m22_fragmentation() -> dict[str, Any]:
     static_max_seqs = kv_token_budget // max_model_len
     static_used_tokens = sum(seq_lens[:static_max_seqs])
     static_reserved_tokens = static_max_seqs * max_model_len
-    static_waste_pct = (static_reserved_tokens - static_used_tokens) / static_reserved_tokens * 100.0
+    static_waste_pct = (
+        (static_reserved_tokens - static_used_tokens) / static_reserved_tokens * 100.0
+    )
 
     mgr = BlockManager(num_blocks=kv_token_budget // 16, block_size=16)
     paged_admitted = 0
@@ -180,8 +182,12 @@ def bench_m23_chunked_prefill(model: MiniLLM) -> dict[str, Any]:
     device = next(model.parameters()).device
     dtype = next(model.parameters()).dtype
     rng = random.Random(101)
-    short_prompts = [[rng.randint(1, model.cfg.vocab_size - 1) for _ in range(32)] for _ in range(6)]
-    long_prompts = [[rng.randint(1, model.cfg.vocab_size - 1) for _ in range(384)] for _ in range(2)]
+    short_prompts = [
+        [rng.randint(1, model.cfg.vocab_size - 1) for _ in range(32)] for _ in range(6)
+    ]
+    long_prompts = [
+        [rng.randint(1, model.cfg.vocab_size - 1) for _ in range(384)] for _ in range(2)
+    ]
     results: dict[str, Any] = {}
 
     for label, budget in (("unchunked_2048", 2048), ("chunked_64", 64)):
@@ -364,7 +370,9 @@ class _AlignedDraftWrapper(torch.nn.Module):
 
 
 @torch.no_grad()
-def _run_target_only(target_model: MiniLLM, prompt: list[int], max_new: int) -> tuple[list[int], float]:
+def _run_target_only(
+    target_model: MiniLLM, prompt: list[int], max_new: int
+) -> tuple[list[int], float]:
     device = next(target_model.parameters()).device
     dtype = next(target_model.parameters()).dtype
     kv = StaticKVCache(
@@ -451,7 +459,9 @@ def bench_m31_entropy_adaptive_speculative(
     ref_ids, base_ms = _run_target_only(target_4b, prompt, max_new)
 
     # 80/20 Reasoning CoT pattern: 8 low-entropy deterministic tokens followed by 2 high-entropy branches.
-    cot_draft = _AlignedDraftWrapper(shallow_draft, ref_ids, len(prompt), lambda idx: (idx % 10) < 8)
+    cot_draft = _AlignedDraftWrapper(
+        shallow_draft, ref_ids, len(prompt), lambda idx: (idx % 10) < 8
+    )
     fixed_cot = speculative_generate(
         target_4b, cot_draft, prompt, max_new, gamma=4, dynamic_gamma=False
     )
@@ -537,7 +547,10 @@ def bench_m32_confidence_pruning(model: MiniLLM) -> dict[str, Any]:
     base_conf = statistics.mean(probe_req.token_topk_logprobs)
 
     results: dict[str, Any] = {}
-    for label, enable_pruning in (("full_rollout_post_filter", False), ("early_abort_pruning", True)):
+    for label, enable_pruning in (
+        ("full_rollout_post_filter", False),
+        ("early_abort_pruning", True),
+    ):
         kv = PagedKVCache(
             model.cfg.num_layers,
             num_blocks=512,
@@ -581,7 +594,8 @@ def bench_m32_confidence_pruning(model: MiniLLM) -> dict[str, Any]:
     full_r = results["full_rollout_post_filter"]
     pruned_r = results["early_abort_pruning"]
     results["token_savings_pct"] = round(
-        (1.0 - pruned_r["total_generated_tokens"] / max(1, full_r["total_generated_tokens"])) * 100.0,
+        (1.0 - pruned_r["total_generated_tokens"] / max(1, full_r["total_generated_tokens"]))
+        * 100.0,
         1,
     )
     results["peak_kv_savings_pct"] = round(
@@ -710,7 +724,10 @@ def bench_m34_grpo_group_rollout(model: MiniLLM) -> dict[str, Any]:
     dtype = next(model.parameters()).dtype
     rng = random.Random(3404)
     num_prompts, group_n, prompt_len, gen_len = 8, 16, 256, 64
-    prompts = [[rng.randint(1, model.cfg.vocab_size - 1) for _ in range(prompt_len)] for _ in range(num_prompts)]
+    prompts = [
+        [rng.randint(1, model.cfg.vocab_size - 1) for _ in range(prompt_len)]
+        for _ in range(num_prompts)
+    ]
 
     out: dict[str, Any] = {
         "num_prompts": num_prompts,
@@ -832,7 +849,9 @@ def bench_m35_paged_attention_kernel(model: MiniLLM) -> dict[str, Any]:
         bid_t = torch.tensor([b for b, _ in step_slots], device=device, dtype=torch.long)
         off_t = torch.tensor([o for _, o in step_slots], device=device, dtype=torch.long)
         items = [
-            PagedSequenceBatchItem(seq_id=sid, start_token_idx=sid, num_new_tokens=1, past_len=ctx_len)
+            PagedSequenceBatchItem(
+                seq_id=sid, start_token_idx=sid, num_new_tokens=1, past_len=ctx_len
+            )
             for sid in range(bsz)
         ]
 
@@ -881,7 +900,9 @@ def bench_m35_mixed_cot_scheduling(model: MiniLLM) -> dict[str, Any]:
     # 2 long CoT requests arrive first (creating head-of-line risk), followed by 8 short requests.
     specs: list[tuple[str, list[int], int]] = []
     for _ in range(2):
-        specs.append(("long_cot", [rng.randint(1, model.cfg.vocab_size - 1) for _ in range(64)], 256))
+        specs.append(
+            ("long_cot", [rng.randint(1, model.cfg.vocab_size - 1) for _ in range(64)], 256)
+        )
     for _ in range(8):
         specs.append(("short", [rng.randint(1, model.cfg.vocab_size - 1) for _ in range(48)], 32))
 

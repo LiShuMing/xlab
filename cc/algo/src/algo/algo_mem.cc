@@ -1,6 +1,7 @@
-#include "../include/fwd.h"
 #include <cstddef>
 #include <cstring>
+
+#include "../include/fwd.h"
 
 namespace algo {
 
@@ -57,12 +58,12 @@ void* l_memcpy(void* dst, const void* src, size_t len) {
 void test_memmove() {
     // Test case 1: non-overlapping regions
     char buf1[] = "Hello, World!";
-    l_memmove(buf1 + 7, buf1, 5);  // "Hello, Hello!"
+    l_memmove(buf1 + 7, buf1, 5); // "Hello, Hello!"
     // Result: buf1 = "Hello, Hello!"
 
     // Test case 2: complete overlap (backward copy)
     char buf2[] = "ABCDEFG";
-    l_memmove(buf2 + 2, buf2, 4);  // "ABABCFG"
+    l_memmove(buf2 + 2, buf2, 4); // "ABABCFG"
     // Process:
     // Forward copy wrong example: dst[2]=A, dst[3]=B, dst[4]=C, dst[5]=D
     //                            Result: "AABCFG" (A copied multiple times)
@@ -71,7 +72,7 @@ void test_memmove() {
 
     // Test case 3: complete overlap (forward copy)
     char buf3[] = "ABCDEFG";
-    l_memmove(buf3, buf3 + 2, 4);  // "CDEEFG"
+    l_memmove(buf3, buf3 + 2, 4); // "CDEEFG"
     // Forward copy: correct
 
     (void)buf1;
@@ -80,7 +81,7 @@ void test_memmove() {
 }
 void test_memcpy() {
     char buf1[] = "Hello, World!";
-    l_memcpy(buf1 + 7, buf1, 5);  // "Hello, Hello!"
+    l_memcpy(buf1 + 7, buf1, 5); // "Hello, Hello!"
     // Result: buf1 = "Hello, Hello!"
     (void)buf1;
 }
@@ -90,4 +91,4 @@ int main() {
     return 0;
 }
 
-}  // namespace algo
+} // namespace algo

@@ -407,9 +407,7 @@ def build_gyroscope(frames: int) -> bpy.types.Object:
     inner_ring.parent = inner_pivot
 
     # Core assembly: faceted amber glowing crystal + refractive glass shell + wireframe cage
-    bpy.ops.mesh.primitive_ico_sphere_add(
-        subdivisions=2, radius=0.30, location=(0.0, 0.0, 0.0)
-    )
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.30, location=(0.0, 0.0, 0.0))
     core = bpy.context.active_object
     core.name = "Energy_Core"
     set_smooth(core, False)  # Faceted crystal look
@@ -425,9 +423,7 @@ def build_gyroscope(frames: int) -> bpy.types.Object:
     glass_shell.data.materials.append(glass_mat)
     glass_shell.parent = root
 
-    bpy.ops.mesh.primitive_ico_sphere_add(
-        subdivisions=1, radius=0.56, location=(0.0, 0.0, 0.0)
-    )
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.56, location=(0.0, 0.0, 0.0))
     cage = bpy.context.active_object
     cage.name = "Geodesic_Cage"
     wire = cage.modifiers.new("Wireframe", "WIREFRAME")
@@ -528,9 +524,7 @@ def add_area_light(
         light.shape = "DISK"
         light.size = size
 
-    direction = Vector(
-        (target[0] - location[0], target[1] - location[1], target[2] - location[2])
-    )
+    direction = Vector((target[0] - location[0], target[1] - location[1], target[2] - location[2]))
     light_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     return light_obj
 

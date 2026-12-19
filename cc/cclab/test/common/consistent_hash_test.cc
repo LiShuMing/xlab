@@ -1,6 +1,8 @@
 
-#include <gtest/gtest.h>
 #include "common/consistent_hash/consistent_hash.h"
+
+#include <gtest/gtest.h>
+#include <xmmintrin.h> // Include for _mm_pause
 
 #include <array>
 #include <chrono>
@@ -9,7 +11,6 @@
 #include <random>
 #include <thread>
 #include <vector>
-#include <xmmintrin.h> // Include for _mm_pause
 
 using namespace std;
 

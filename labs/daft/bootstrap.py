@@ -147,7 +147,9 @@ def verify_ready(root: Path, lock_file: Path) -> None:
         raise SystemExit("Rootfs or image lock missing; run bootstrap.py first")
     expected = json.loads(lock_file.read_text())["manifest_digest"]
     if marker.read_text().strip() != expected:
-        raise SystemExit("Rootfs image differs from image.lock.json; preserve and inspect it before rebuilding")
+        raise SystemExit(
+            "Rootfs image differs from image.lock.json; preserve and inspect it before rebuilding"
+        )
 
 
 def main() -> None:

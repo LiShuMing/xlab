@@ -157,7 +157,11 @@ async def test_repo_patch_end_to_end_holdout_pass_and_report(tmp_path: Path) -> 
                 "id": "c7",
                 "function": {
                     "name": "submit_patch",
-                    "arguments": json.dumps({"summary": "Fixed ZSet zero/distinct, bilinear join delta, and engine ordering."}),
+                    "arguments": json.dumps(
+                        {
+                            "summary": "Fixed ZSet zero/distinct, bilinear join delta, and engine ordering."
+                        }
+                    ),
                 },
             },
         ],
@@ -277,7 +281,9 @@ def test_worktree_and_ledger_fixtures_are_solvable_against_holdout(tmp_path: Pat
 
     # Task 1: worktree_guard reference fix
     ws1 = _init_isolated_workspace(tasks["patch_worktree_guard"].fixture_dir, tmp_path / "t1")
-    shutil.copytree(tasks["patch_worktree_guard"].fixture_dir / "tests_holdout", ws1 / "tests_holdout")
+    shutil.copytree(
+        tasks["patch_worktree_guard"].fixture_dir / "tests_holdout", ws1 / "tests_holdout"
+    )
     (ws1 / "src/worktree_guard/selector.py").write_text(
         """from __future__ import annotations
 from collections.abc import Iterable
@@ -520,4 +526,3 @@ def summarize_by_model(conn: sqlite3.Connection, *, namespace: str | None = None
     )
     assert _run_pytest(ws2, "tests_visible")["all_passed"]
     assert _run_pytest(ws2, "tests_holdout")["all_passed"]
-

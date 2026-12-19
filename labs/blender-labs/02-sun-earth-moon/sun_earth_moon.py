@@ -931,10 +931,7 @@ def main() -> None:
         }
         report_path = out_dir / "scene_report.json"
         write_scene_report(combined_report, report_path)
-        print(
-            f"[SEM] Scene report: {report_path} "
-            f"(warnings={len(combined_report['warnings'])})"
-        )
+        print(f"[SEM] Scene report: {report_path} (warnings={len(combined_report['warnings'])})")
         for warning in combined_report["warnings"]:
             print(f"[SEM][WARN] {warning}")
 

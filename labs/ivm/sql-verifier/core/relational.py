@@ -13,12 +13,37 @@ from decimal import Decimal
 from typing import Any
 
 _ARITY = {
-    "col": 0, "lit": 0, "add": 2, "sub": 2, "mul": 2, "div": 2,
-    "eq": 2, "ne": 2, "lt": 2, "le": 2, "gt": 2, "ge": 2,
-    "and": 2, "or": 2, "not": 1, "neg": 1, "is_null": 1, "is_not_null": 1,
-    "case": 3, "coalesce": 2, "cast": 2, "like": 2, "substring": 3,
-    "concat": 2, "lower": 1, "upper": 1, "length": 1, "abs": 1,
-    "extract": 2, "null_eq": 2, "round": 2,
+    "col": 0,
+    "lit": 0,
+    "add": 2,
+    "sub": 2,
+    "mul": 2,
+    "div": 2,
+    "eq": 2,
+    "ne": 2,
+    "lt": 2,
+    "le": 2,
+    "gt": 2,
+    "ge": 2,
+    "and": 2,
+    "or": 2,
+    "not": 1,
+    "neg": 1,
+    "is_null": 1,
+    "is_not_null": 1,
+    "case": 3,
+    "coalesce": 2,
+    "cast": 2,
+    "like": 2,
+    "substring": 3,
+    "concat": 2,
+    "lower": 1,
+    "upper": 1,
+    "length": 1,
+    "abs": 1,
+    "extract": 2,
+    "null_eq": 2,
+    "round": 2,
 }
 
 
@@ -38,7 +63,9 @@ class Expr:
             raise ValueError("invalid expression arguments: " + self.op)
         if self.op == "col" and not isinstance(self.value, str):
             raise ValueError("a column reference requires a name")
-        if self.op == "lit" and not isinstance(self.value, (type(None), bool, int, float, str, Decimal, date, datetime)):
+        if self.op == "lit" and not isinstance(
+            self.value, (type(None), bool, int, float, str, Decimal, date, datetime)
+        ):
             raise ValueError("unsupported literal type")
         if self.op not in {"col", "lit"} and self.value is not None:
             raise ValueError("only column/literal expressions carry values")
@@ -51,7 +78,11 @@ class Expr:
         return hash((self.op, self.args, self._value_identity()))
 
     def __eq__(self, other):
-        return isinstance(other, Expr) and (self.op, self.args, self._value_identity()) == (other.op, other.args, other._value_identity())
+        return isinstance(other, Expr) and (self.op, self.args, self._value_identity()) == (
+            other.op,
+            other.args,
+            other._value_identity(),
+        )
 
     @property
     def refs(self) -> frozenset[str]:
@@ -101,8 +132,21 @@ def eval_expr(expr: Expr, values: Mapping[str, Any]) -> Any:
         left = eval_expr(expr.args[0], values)
         return left if left is not None else eval_expr(expr.args[1], values)
     args = tuple(eval_expr(arg, values) for arg in expr.args)
-    if expr.op in {"cast", "like", "substring", "concat", "lower", "upper", "length", "abs", "extract", "null_eq", "round"}:
+    if expr.op in {
+        "cast",
+        "like",
+        "substring",
+        "concat",
+        "lower",
+        "upper",
+        "length",
+        "abs",
+        "extract",
+        "null_eq",
+        "round",
+    }:
         from .sql_values import scalar_value
+
         return scalar_value(expr.op, args)
     if expr.op == "is_null":
         return args[0] is None
@@ -114,7 +158,11 @@ def eval_expr(expr: Expr, values: Mapping[str, Any]) -> Any:
     if expr.op in {"and", "or"}:
         left, right = map(_truth, args)
         if expr.op == "and":
-            return False if left is False or right is False else (None if None in (left, right) else True)
+            return (
+                False
+                if left is False or right is False
+                else (None if None in (left, right) else True)
+            )
         return True if left is True or right is True else (None if None in (left, right) else False)
     if any(value is None for value in args):
         return None
@@ -129,10 +177,14 @@ def eval_expr(expr: Expr, values: Mapping[str, Any]) -> Any:
             return -quotient if (left < 0) != (right < 0) else quotient
         return left / right
     return {
-        "add": lambda: left + right, "sub": lambda: left - right,
-        "mul": lambda: left * right, "eq": lambda: left == right,
-        "ne": lambda: left != right, "lt": lambda: left < right,
-        "le": lambda: left <= right, "gt": lambda: left > right,
+        "add": lambda: left + right,
+        "sub": lambda: left - right,
+        "mul": lambda: left * right,
+        "eq": lambda: left == right,
+        "ne": lambda: left != right,
+        "lt": lambda: left < right,
+        "le": lambda: left <= right,
+        "gt": lambda: left > right,
         "ge": lambda: left >= right,
     }[expr.op]()
 
@@ -260,7 +312,11 @@ class Join(Rel):
 
     @property
     def schema(self):
-        return self.left.schema if self.kind in {"semi", "anti"} else self.left.schema + self.right.schema
+        return (
+            self.left.schema
+            if self.kind in {"semi", "anti"}
+            else self.left.schema + self.right.schema
+        )
 
 
 @dataclass(frozen=True)
@@ -349,10 +405,23 @@ class Window(Rel):
     def __post_init__(self):
         _schema(self.schema)
         for window in self.windows:
-            if window.function not in {"row_number", "rank", "dense_rank", "sum", "avg", "count", "min", "max"} or window.frame not in {"partition", "rows", "range"}:
+            if window.function not in {
+                "row_number",
+                "rank",
+                "dense_rank",
+                "sum",
+                "avg",
+                "count",
+                "min",
+                "max",
+            } or window.frame not in {"partition", "rows", "range"}:
                 raise ValueError("unsupported window function/frame")
-            for expr in (*window.partitions, *(o.expression for o in window.orders), *((window.argument,) if window.argument else ())):
-                _check(expr,self.child.schema)
+            for expr in (
+                *window.partitions,
+                *(o.expression for o in window.orders),
+                *((window.argument,) if window.argument else ()),
+            ):
+                _check(expr, self.child.schema)
 
     @property
     def schema(self):

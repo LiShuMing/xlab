@@ -52,8 +52,12 @@ def test_v1_upgrade_preserves_legacy_rows_and_idempotency() -> None:
     ins, sk = record_batch(
         conn,
         [
-            UsageEvent("legacy", "m0", 200, 20, 60.0, cached_input_tokens=150, idempotency_key="u1"),
-            UsageEvent("legacy", "m0", 200, 20, 60.0, cached_input_tokens=150, idempotency_key="u1"),
+            UsageEvent(
+                "legacy", "m0", 200, 20, 60.0, cached_input_tokens=150, idempotency_key="u1"
+            ),
+            UsageEvent(
+                "legacy", "m0", 200, 20, 60.0, cached_input_tokens=150, idempotency_key="u1"
+            ),
         ],
         on_duplicate="skip",
     )

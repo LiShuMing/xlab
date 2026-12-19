@@ -1,23 +1,21 @@
+#include "common/skiplist/skiplist_v2.h"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <functional>
+#include <iomanip>
 #include <iostream>
 #include <list>
 #include <map>
 #include <queue>
 #include <shared_mutex>
+#include <sstream>
 #include <string>
 #include <vector>
-#include <cstdlib>
-#include <ctime>
-#include <iomanip>
-#include <iostream>
-#include <sstream>
-
-
-#include "common/skiplist/skiplist_v2.h"
 
 class SkipListV2Test : public testing::Test {};
 

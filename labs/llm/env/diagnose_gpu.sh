@@ -34,7 +34,7 @@ fi
 echo -e "\n【4】用户组检查:"
 echo "当前用户: $(whoami)"
 echo "用户组: $(groups)"
-if groups | grep -qE '(video|render)'; then
+if grep -qE '(video|render)' < <(groups); then
     echo "✅ 用户在 video/render 组"
 else
     echo "❌ 用户不在 video/render 组"

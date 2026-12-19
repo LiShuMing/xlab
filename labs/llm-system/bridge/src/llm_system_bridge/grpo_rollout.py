@@ -203,9 +203,7 @@ class PagedRolloutEngine:
                 (self.prefix_cache.total_hit_blocks - hit_before) if self.prefix_cache else 0
             )
             lookup_blocks = (
-                (self.prefix_cache.total_lookup_blocks - lookup_before)
-                if self.prefix_cache
-                else 0
+                (self.prefix_cache.total_lookup_blocks - lookup_before) if self.prefix_cache else 0
             )
             hit_tokens = hit_blocks * self.paged_kv.block_size
             metrics = RolloutBatchMetrics(

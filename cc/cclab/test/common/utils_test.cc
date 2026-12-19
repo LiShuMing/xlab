@@ -1,25 +1,23 @@
 #include <gtest/gtest.h>
 
+#include <algorithm> // new fold_left, ends_with
 #include <atomic>
+#include <cctype>
 #include <cstring>
 #include <functional>
 #include <iostream>
 #include <list>
 #include <map>
-#include <queue>
-#include <string>
-#include <shared_mutex>
-#include <vector>
 #include <memory>
+#include <numeric>
+#include <queue>
 #include <ranges>
-#include <numeric> 
-#include <algorithm> // new fold_left, ends_with
+#include <shared_mutex>
 #include <string>
-#include <cctype>
-#include <functional>
+#include <vector>
 
-#include "absl/container/flat_hash_set.h"
 #include "absl/container/flat_hash_map.h"
+#include "absl/container/flat_hash_set.h"
 #include "absl/container/node_hash_map.h"
 
 using namespace std;
@@ -47,13 +45,10 @@ struct VectorCompare {
 
 struct CaseInsensitiveVectorCompare {
     static bool caseInsensitiveCompare(const std::string& a, const std::string& b) {
-        return std::lexicographical_compare(
-            a.begin(), a.end(),
-            b.begin(), b.end(),
-            [](unsigned char c1, unsigned char c2) {
-                return std::tolower(c1) < std::tolower(c2);
-            }
-        );
+        return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(),
+                                            [](unsigned char c1, unsigned char c2) {
+                                                return std::tolower(c1) < std::tolower(c2);
+                                            });
     }
 
     bool operator()(const std::vector<std::string>& a, const std::vector<std::string>& b) const {
@@ -62,9 +57,9 @@ struct CaseInsensitiveVectorCompare {
         }
         for (size_t i = 0; i < a.size(); ++i) {
             if (!caseInsensitiveCompare(a[i], b[i]) && !caseInsensitiveCompare(b[i], a[i])) {
-                continue; 
+                continue;
             }
-            return caseInsensitiveCompare(a[i], b[i]); 
+            return caseInsensitiveCompare(a[i], b[i]);
         }
         return false;
     }
@@ -89,12 +84,12 @@ struct VectorCompare2 {
 
         for (size_t i = 0; i < a.size(); ++i) {
             if (caseInsensitiveEqual(a[i], b[i])) {
-                continue; 
+                continue;
             }
             return caseInsensitiveLess(a[i], b[i]);
         }
 
-        return false; 
+        return false;
     }
 };
 
@@ -128,12 +123,12 @@ struct VectorCompare3 {
 
         for (size_t i = 0; i < a.size(); ++i) {
             if (_eq(a[i], b[i])) {
-                continue; 
+                continue;
             }
             return _less(a[i], b[i]);
         }
 
-        return false; 
+        return false;
     }
 
 private:
@@ -147,8 +142,8 @@ TEST_F(UtilsTest, TestMap1) {
     vecMap[{"banana"}] = 2;
     vecMap[{"apple", "apple"}] = 3;
 
-    for (const auto &[key, value] : vecMap) {
-        for (const auto &str : key) {
+    for (const auto& [key, value] : vecMap) {
+        for (const auto& str : key) {
             std::cout << str << " ";
         }
         std::cout << ": " << value << std::endl;
@@ -165,7 +160,7 @@ TEST_F(UtilsTest, TestSet1) {
     s.insert({"banana"});
     s.insert({"apple", "apple"});
     for (auto& key : s) {
-        for (const auto &str : key) {
+        for (const auto& str : key) {
             std::cout << str << " ";
         }
         std::cout << std::endl;
@@ -182,7 +177,7 @@ TEST_F(UtilsTest, TestSet2) {
     s.insert({"banana"});
     s.insert({"apple", "apple"});
     for (auto& key : s) {
-        for (const auto &str : key) {
+        for (const auto& str : key) {
             std::cout << str << " ";
         }
         std::cout << std::endl;
@@ -199,7 +194,7 @@ TEST_F(UtilsTest, TestSet3) {
     s.insert({"banana"});
     s.insert({"apple", "apple"});
     for (auto& key : s) {
-        for (const auto &str : key) {
+        for (const auto& str : key) {
             std::cout << str << " ";
         }
         std::cout << std::endl;
@@ -216,13 +211,12 @@ TEST_F(UtilsTest, TestSet4) {
     s.insert({"banana"});
     s.insert({"apple", "apple"});
     for (auto& key : s) {
-        for (const auto &str : key) {
+        for (const auto& str : key) {
             std::cout << str << " ";
         }
         std::cout << std::endl;
     }
 }
-
 
 template <bool is_case_sensitive>
 class ConditionalComparator {
@@ -254,7 +248,7 @@ TEST_F(UtilsTest, CmpTest1) {
 
     myMap.insert({"Apple", 1});
     myMap.insert({"apple", 2});
-    for (const auto &[key, value] : myMap) {
+    for (const auto& [key, value] : myMap) {
         std::cout << key << ": " << value << std::endl;
     }
 }
@@ -288,9 +282,7 @@ TEST_F(UtilsTest, CmpTest3) {
     std::function<bool(const std::string&, const std::string&)> comparator;
 
     if (case_sensitive) {
-        comparator = [](const std::string& lhs, const std::string& rhs) {
-            return lhs < rhs;
-        };
+        comparator = [](const std::string& lhs, const std::string& rhs) { return lhs < rhs; };
     } else {
         comparator = [](const std::string& lhs, const std::string& rhs) {
             auto toLower = [](const std::string& str) {
@@ -312,8 +304,6 @@ TEST_F(UtilsTest, CmpTest3) {
     for (const auto& [key, value] : myMap) {
         std::cout << key << ": " << value << std::endl;
     }
-
 }
-
 
 } // namespace test

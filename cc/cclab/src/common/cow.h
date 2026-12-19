@@ -185,7 +185,8 @@ protected:
         template <typename... Args>
         ImmutPtr(Args&&... args) : Base(std::forward<Args>(args)...) {}
         template <typename U>
-        ImmutPtr(std::initializer_list<U>&& arg) : Base(std::forward<std::initializer_list<U>>(arg)) {}
+        ImmutPtr(std::initializer_list<U>&& arg)
+                : Base(std::forward<std::initializer_list<U>>(arg)) {}
 
         // Copy from mutable ptr: not possible.
         template <typename U>
@@ -283,7 +284,8 @@ public:
     }
 
     typename AncestorBaseType::MutablePtr clone() const override {
-        return typename AncestorBaseType::MutablePtr(new Derived(static_cast<const Derived&>(*this)));
+        return typename AncestorBaseType::MutablePtr(
+                new Derived(static_cast<const Derived&>(*this)));
     }
 
     // cast base ptr to derived ptr statically, like std::static_pointer_cast; if failed, return nullptr.
@@ -333,7 +335,9 @@ public:
     }
 
 protected:
-    MutablePtr try_mutate() const { return MutablePtr(static_cast<Derived*>(Base::try_mutate().get())); }
+    MutablePtr try_mutate() const {
+        return MutablePtr(static_cast<Derived*>(Base::try_mutate().get()));
+    }
 
 private:
     Derived* derived() { return static_cast<Derived*>(this); }

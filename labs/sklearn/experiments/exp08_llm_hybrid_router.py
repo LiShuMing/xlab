@@ -105,12 +105,8 @@ def run() -> dict[str, Any]:
 
     # Step 3: Compare 3 policies: always-large, always-small, and conservative escalation router
     # Conservative escalation: only send to small model when confident it is simple (p_hard < 0.20)
-    always_large_acc, always_large_cost = _simulate_quality_and_cost(
-        y_test, np.ones_like(y_test)
-    )
-    always_small_acc, always_small_cost = _simulate_quality_and_cost(
-        y_test, np.zeros_like(y_test)
-    )
+    always_large_acc, always_large_cost = _simulate_quality_and_cost(y_test, np.ones_like(y_test))
+    always_small_acc, always_small_cost = _simulate_quality_and_cost(y_test, np.zeros_like(y_test))
 
     escalation_tau = 0.20
     routed_large = (p_hard >= escalation_tau).astype(int)

@@ -116,7 +116,9 @@ def run_local_smoke(repo_dir: str, checkpoint_dir: str, device: str, precision: 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", help="Running NanoJev HTTP service base URL, e.g. http://127.0.0.1:8765")
+    parser.add_argument(
+        "--url", help="Running NanoJev HTTP service base URL, e.g. http://127.0.0.1:8765"
+    )
     parser.add_argument("--repo-dir", help="Path to NanoJev checkout")
     parser.add_argument("--checkpoint-dir", help="Path to downloaded checkpoint directory")
     parser.add_argument("--device", default="auto")

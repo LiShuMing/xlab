@@ -1,3 +1,5 @@
+#include "utils/defer.h"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -11,8 +13,6 @@
 #include <string>
 #include <vector>
 
-#include "utils/defer.h"
-
 using namespace std;
 
 namespace test {
@@ -21,8 +21,8 @@ namespace test {
 class DeferTest : public testing::Test {};
 
 TEST_F(DeferTest, Test1) {
-    int *foo = NULL;
-    int *bar = new int(10);
+    int* foo = NULL;
+    int* bar = new int(10);
     xlab::Defer x([&foo, &bar]() {
         if (foo != NULL) {
             delete foo;
@@ -49,7 +49,7 @@ TEST_F(DeferTest, Test1) {
 
 } // namespace test
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

@@ -30,24 +30,24 @@ int DIM, NLAYER, NHEAD;
 int token_processed_upto;
 int num_total_tokens;
 int tmp, zz;
-char *bpe;
+char* bpe;
 
 float *memory, *memory_top;
-FILE *fp;
+FILE* fp;
 
 typedef struct {
-    float *dat;
+    float* dat;
     int rows, cols;
 } Matrix;
 
-Matrix *layer_weights;
+Matrix* layer_weights;
 
 // Standard stuff here. Let's save space with all our loops
 #define LOOP(i, j) for (int i = 0; i < j; i++)
 
 // A matrix is just a 2d vector of floats with rows and columns.
 Matrix NewMatrix(int rows, int cols, int reuse) {
-    float *a = (float *) memory;
+    float* a = (float*)memory;
     memory += (tmp = 4 * rows * cols);
     memset(a, 0, tmp * reuse);
     Matrix out = {a, rows, cols};
@@ -57,13 +57,13 @@ Matrix NewMatrix(int rows, int cols, int reuse) {
 // Unary matrix meta-function here.
 // Loop over every entry in a matrix and operate on it
 // (independent of any other entry, possibly using some constant k)
-#define UNARY(fn, opr)                                                                             \
-    Matrix fn(Matrix a, float k) {                                                                 \
-        LOOP(i, a.rows *a.cols) {                                                                  \
-            float b = a.dat[i];                                                                    \
-            a.dat[i] = opr;                                                                        \
-        }                                                                                          \
-        return a;                                                                                  \
+#define UNARY(fn, opr)             \
+    Matrix fn(Matrix a, float k) { \
+        LOOP(i, a.rows* a.cols) {  \
+            float b = a.dat[i];    \
+            a.dat[i] = opr;        \
+        }                          \
+        return a;                  \
     }
 
 UNARY(divide_const, b / k)                     // divide by a constant
@@ -84,10 +84,12 @@ UNARY(GELU, b / 2 * (1 + tanh(.7978845 * (b + .044715 * b * b * b))))
 
 // Binary matrix meta-function here.
 // Loop over pairs of entries in two matricies and operate on them
-#define BINARY(fn, opr)                                                                            \
-    Matrix fn(Matrix a, Matrix b) {                                                                \
-        LOOP(i, a.rows *a.cols) { a.dat[i] = a.dat[i] opr b.dat[i]; }                              \
-        return a;                                                                                  \
+#define BINARY(fn, opr)                       \
+    Matrix fn(Matrix a, Matrix b) {           \
+        LOOP(i, a.rows* a.cols) {             \
+            a.dat[i] = a.dat[i] opr b.dat[i]; \
+        }                                     \
+        return a;                             \
     }
 
 BINARY(add, +)      // add two matrices together
@@ -106,7 +108,9 @@ BINARY(multiply_tile, *b.dat[i % a.cols];)
 Matrix sum(Matrix a) {
     Matrix out = NewMatrix(a.rows, a.cols, 1);
 
-    LOOP(i, a.rows * a.cols) { out.dat[(i / a.cols) * a.cols] += a.dat[i]; }
+    LOOP(i, a.rows * a.cols) {
+        out.dat[(i / a.cols) * a.cols] += a.dat[i];
+    }
 
     broadcast(out, 0);
     return out;
@@ -115,7 +119,9 @@ Matrix sum(Matrix a) {
 // Transpose a matrix flipping the rows and columns
 Matrix transpose(Matrix a) {
     Matrix out = NewMatrix(a.cols, a.rows, 1);
-    LOOP(i, a.rows * a.cols) { out.dat[i % a.cols * a.rows + i / a.cols] = a.dat[i]; }
+    LOOP(i, a.rows * a.cols) {
+        out.dat[i % a.cols * a.rows + i / a.cols] = a.dat[i];
+    }
     return out;
 }
 
@@ -200,9 +206,8 @@ Matrix read_matrix(int rows, int cols) {
 // If it does, see what the cost of tokenizing the rest of the word would be.
 // Return the first token that has the lowest overall cost.
 int best_outi;
-int fix(char *out) {
-    if (!*out)
-        return 0;
+int fix(char* out) {
+    if (!*out) return 0;
     int result = 1e9;
     int best_i;
     LOOP(i, 5e4) {
@@ -220,7 +225,7 @@ int fix(char *out) {
 
 // Given the ability to byte-pair encode a single word, this encodes a sentence
 // by splitting it into individual words, and tokenizing each word separately
-int *tokenize(char *seq, /*INT*/ int *result) {
+int* tokenize(char* seq, /*INT*/ int* result) {
     char out[1000];
     int i = 0;
     while (seq[i]) {
@@ -235,7 +240,7 @@ int *tokenize(char *seq, /*INT*/ int *result) {
         int k = 0;
         while (out[k]) {
             fix(out + k);
-            char *ntok = bpe + best_outi * 999;
+            char* ntok = bpe + best_outi * 999;
             k += strlen(ntok);
             *result++ = best_outi;
         }
@@ -244,7 +249,7 @@ int *tokenize(char *seq, /*INT*/ int *result) {
 }
 
 // Now for the main function that does most of the useful work.
-int main(int tmp, char **argv) {
+int main(int tmp, char** argv) {
     // Initially let's figure out the right hyperparameters for this model
     // argv[1] stores the name of the model we're loading
     // tmp will map 124M -> 0, 355M -> 1, 775M -> 2, 1558M -> 3
@@ -257,12 +262,12 @@ int main(int tmp, char **argv) {
 
     // Allocate space
     zz = atoi(argv[4]);
-    memory = (float *) malloc(2LL * DIM * DIM * NLAYER * zz);
+    memory = (float*)malloc(2LL * DIM * DIM * NLAYER * zz);
 
     /////////////////////////////////////////////////////////////
     ////////////////LOAD BPE FUNCTION INLINED////////////////////
     /////////////////////////////////////////////////////////////
-    bpe = (char *) malloc(1e9);
+    bpe = (char*)malloc(1e9);
 
     // load the bpe file from argv[2]
     fp = fopen(argv[2], "r");
@@ -280,7 +285,7 @@ int main(int tmp, char **argv) {
         } else if (i > 254) {
             // Ones above 254 are from the BPE file. Load those
             fscanf(fp, "%s %s", a, b);
-            strcat((char *)a, (char *)b);
+            strcat((char*)a, (char*)b);
             int j = 0;
             LOOP(i, a[i]) {
                 // UTF8 encoding makes life hard so handle that here
@@ -319,12 +324,12 @@ int main(int tmp, char **argv) {
     //////////////READ MATRIX FUNCTION INLINED///////////////////
     /////////////////////////////////////////////////////////////
     Matrix weights[999];
-    Matrix *out = weights;
+    Matrix* out = weights;
 
-    LOOP(i, NLAYER){LOOP(j, 12){
+    LOOP(i, NLAYER) {LOOP(j, 12) {
                     // These two nasty expressions compute the shapes of the matricies on disk
-                    *out++ = read_matrix(DIM + DIM * (j ? j ^ 8 ? j ^ 11 ? 0 : 3 : 3 : 2),
-                                         DIM * ((j % 8 == 3) + 3 * (j % 8 == 1) + (j == 9)));
+                    * out++ = read_matrix(DIM + DIM * (j ? j ^ 8 ? j ^ 11 ? 0 : 3 : 3 : 2),
+                                          DIM * ((j % 8 == 3) + 3 * (j % 8 == 1) + (j == 9)));
 }
 }
 
@@ -377,7 +382,6 @@ while (1) {
 
         // Start the transformer neural network inference.
         LOOP(i, NLAYER) {
-
             // The layers on disk are stored by sorting alphabetically,
             // because tensorflow makes no sense. We need to convert this to
             // the correct order. For example, if there are 12 layers, we would

@@ -39,7 +39,25 @@ class BridgeTests(unittest.TestCase):
     def test_qwen3_paged_adapter_greedy_sampling_eos_and_grpo_logprob_parity(self) -> None:
         """Verify bit-level token + logprob parity with reasoning-lab Qwen3 (including non-zero LoRA)."""
         model = _tiny_qwen3(self.device, nonzero_lora=True, seed=7)
-        prompt = [3, 17, 42, 99, 5, 11, 23, 31, 7, 13, 19, 29, 37, 41, 43, 47, 53]  # 17 tokens (non-aligned!)
+        prompt = [
+            3,
+            17,
+            42,
+            99,
+            5,
+            11,
+            23,
+            31,
+            7,
+            13,
+            19,
+            29,
+            37,
+            41,
+            43,
+            47,
+            53,
+        ]  # 17 tokens (non-aligned!)
 
         # 1. Greedy parity + EOS stop
         ref_greedy = generate(model, prompt, max_new_tokens=12, temperature=0.0, eos_id=None)
@@ -74,7 +92,9 @@ class BridgeTests(unittest.TestCase):
             prompt, group_size=4, max_new_tokens=10, temperature=0.8, eos_id=None, seeds=seeds
         )
         self.assertEqual(len(got_batch), 4)
-        self.assertGreater(metrics.cow_copies, 0)  # Prompt len 17 leaves shared partial tail block -> true COW!
+        self.assertGreater(
+            metrics.cow_copies, 0
+        )  # Prompt len 17 leaves shared partial tail block -> true COW!
         for ref_s, got_s in zip(ref_batch, got_batch, strict=True):
             self.assertEqual(got_s.token_ids, ref_s.token_ids)
             self.assertLess(
@@ -149,7 +169,11 @@ class BridgeTests(unittest.TestCase):
         )
         self.assertEqual(m_pruned.aborted_low_conf, 8)
         self.assertTrue(
-            all(s.finish_reason == "low_confidence" and len(s.token_ids) == 4 for g in pruned_batches for s in g)
+            all(
+                s.finish_reason == "low_confidence" and len(s.token_ids) == 4
+                for g in pruned_batches
+                for s in g
+            )
         )
         rollout.paged_kv.manager.check_invariants()
 

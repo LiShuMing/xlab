@@ -84,7 +84,12 @@ LESSONS: tuple[Lesson, ...] = (
         make_target="run-01",
         tracks=("core", "observability"),
         summary="用 bpftrace 观测大 folio 预读放大，并将 futex 锁等待拆解为等锁与调度排队两段。",
-        key_concepts=("tracepoint", "filemap + block_rq_*", "futex + sched_wakeup + sched_switch", "直方图聚合"),
+        key_concepts=(
+            "tracepoint",
+            "filemap + block_rq_*",
+            "futex + sched_wakeup + sched_switch",
+            "直方图聚合",
+        ),
         overlap_note="比 tutorial 17-biopattern 更聚焦 Page Cache folio 与并发锁根因拆解。",
         hands_on_tip="对比 /var/tmp（真实块设备）与 /tmp（tmpfs）行为，再对照 RESULTS.md 1A/1B。",
     ),
@@ -97,7 +102,13 @@ LESSONS: tuple[Lesson, ...] = (
         make_target="run-03",
         tracks=("core",),
         summary="打通 clang -target bpf -> bpftool gen skeleton -> RingBuf 全链路，并实测 3 个 Verifier 拒绝/修复案例。",
-        key_concepts=("vmlinux.h", "CO-RE", "bpftool gen skeleton", "BPF_MAP_TYPE_RINGBUF", "Verifier 抽象解释"),
+        key_concepts=(
+            "vmlinux.h",
+            "CO-RE",
+            "bpftool gen skeleton",
+            "BPF_MAP_TYPE_RINGBUF",
+            "Verifier 抽象解释",
+        ),
         overlap_note="一次性覆盖 tutorial 1/4/6/7/8/9/11-bootstrap 核心底座，学完后这些课可速览跳过。",
         hands_on_tip="额外运行 ./03-core-ringbuf/inspect_pipeline.sh 看 ELF -> xlated -> x86-64 JIT 三连拍。",
     ),
@@ -123,7 +134,13 @@ LESSONS: tuple[Lesson, ...] = (
         make_target="run-02",
         tracks=("core", "scheduler"),
         summary="实现双 DSQ 优先级调度器，对比 EEVDF / 全局 FIFO / 关抢占 / 开抢占消融数据与 Watchdog 自救。",
-        key_concepts=("struct_ops", "SCX_DSQ_LOCAL", "BPF_MAP_TYPE_TASK_STORAGE", "SCX_KICK_PREEMPT", "watchdog"),
+        key_concepts=(
+            "struct_ops",
+            "SCX_DSQ_LOCAL",
+            "BPF_MAP_TYPE_TASK_STORAGE",
+            "SCX_KICK_PREEMPT",
+            "watchdog",
+        ),
         overlap_note="直接覆盖并深化 tutorial 44-scx-simple，自带 4 组受控消融基准。",
         hands_on_tip="跑完默认对比后，手动试一次 --no-preempt 与 --stall-test（查看 dmesg 2 秒回退 EEVDF）。",
         needs_sched_ext=True,
@@ -137,7 +154,13 @@ LESSONS: tuple[Lesson, ...] = (
         make_target="run-04",
         tracks=("core", "networking"),
         summary="在隔离 veth + netns 中注入 20ms 抖动与 1% 丢包观测 TCP，并用 XDP 实现计数、限速与 XDP_DROP。",
-        key_concepts=("tcp:tcp_probe", "tc netem", "XDP_PASS / XDP_DROP", "data_end 边界校验", "netns 安全隔离"),
+        key_concepts=(
+            "tcp:tcp_probe",
+            "tc netem",
+            "XDP_PASS / XDP_DROP",
+            "data_end 边界校验",
+            "netns 安全隔离",
+        ),
         overlap_note="整合 tutorial 14-tcpstates / 20-tc / 21-xdp 的实战验证，不干扰 SSH。",
         hands_on_tip="看懂 xdp_udp_guard.bpf.c 每层协议头解析前的 (void *)(hdr + 1) > data_end 检查。",
     ),
@@ -150,7 +173,7 @@ LESSONS: tuple[Lesson, ...] = (
         runner="eunomia",
         tracks=("foundation",),
         summary="20 行代码挂载 tp/syscalls/sys_enter_write，通过 bpf_printk 输出到 trace_pipe。",
-        key_concepts=("SEC(\"tp/...\")", "bpf_printk", "ecc / ecli"),
+        key_concepts=('SEC("tp/...")', "bpf_printk", "ecc / ecli"),
         overlap_note="已掌握 lab-03 可跳过。",
         hands_on_tip="运行后另开终端执行 sudo cat /sys/kernel/debug/tracing/trace_pipe。",
     ),
@@ -276,7 +299,7 @@ LESSONS: tuple[Lesson, ...] = (
         runner="libbpf",
         tracks=("observability",),
         summary="通过 perf_event 定时采样捕获内核态与用户态调用栈，理解持续性能剖析器原理。",
-        key_concepts=("SEC(\"perf_event\")", "bpf_get_stack", "符号解析"),
+        key_concepts=('SEC("perf_event")', "bpf_get_stack", "符号解析"),
         overlap_note="补齐持续 Profiling（如 Parca / OTel eBPF Profiler）的底层机制。",
     ),
     Lesson(
@@ -435,7 +458,7 @@ LESSONS: tuple[Lesson, ...] = (
         runner="libbpf",
         tracks=("networking",),
         summary="在内核 TC（Traffic Control）ingress/egress 挂载 BPF 过滤器操作 sk_buff。",
-        key_concepts=("SEC(\"tc\")", "__sk_buff", "tc ingress/egress"),
+        key_concepts=('SEC("tc")', "__sk_buff", "tc ingress/egress"),
     ),
     Lesson(
         id="tut-21",
@@ -517,7 +540,7 @@ LESSONS: tuple[Lesson, ...] = (
         runner="libbpf",
         tracks=("core", "security-features"),
         summary="挂载 LSM socket_connect 钩子在内核态阻断特定外联，补齐 eBPF 安全控制面。",
-        key_concepts=("SEC(\"lsm/...\")", "CONFIG_BPF_LSM", "运行时安全防御"),
+        key_concepts=('SEC("lsm/...")', "CONFIG_BPF_LSM", "运行时安全防御"),
         hands_on_tip="确认内核启动参数 lsm= 包含 bpf（检查 /sys/kernel/security/lsm）。",
     ),
     Lesson(
@@ -820,7 +843,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print("=== eBPF 学习环境体检 (labs/ebpf + bpf-developer-tutorial) ===")
     print(f"OS / Kernel : {sys_name} {release} ({arch})")
     print(f"labs/ebpf   : {EBPF_ROOT}")
-    print(f"Tutorial Dir: {tutorial_dir} ({'已就绪' if (tutorial_dir / 'src').is_dir() else '未克隆'})")
+    print(
+        f"Tutorial Dir: {tutorial_dir} ({'已就绪' if (tutorial_dir / 'src').is_dir() else '未克隆'})"
+    )
 
     if sys_name != "Linux":
         print("\n[提示] 当前为非 Linux 主机（如 macOS）：")
@@ -835,10 +860,22 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     tracefs_ok = Path("/sys/kernel/tracing").is_dir() or Path("/sys/kernel/debug/tracing").is_dir()
 
     checks = [
-        ("BTF (/sys/kernel/btf/vmlinux)", btf_path.is_file(), f"{btf_path.stat().st_size // 1024} KiB" if btf_path.is_file() else "缺失"),
-        ("sched_ext (/sys/kernel/sched_ext)", scx_path.is_dir(), "已开启（可跑 lab-02 / tut-44 / tut-45）" if scx_path.is_dir() else "未开启"),
+        (
+            "BTF (/sys/kernel/btf/vmlinux)",
+            btf_path.is_file(),
+            f"{btf_path.stat().st_size // 1024} KiB" if btf_path.is_file() else "缺失",
+        ),
+        (
+            "sched_ext (/sys/kernel/sched_ext)",
+            scx_path.is_dir(),
+            "已开启（可跑 lab-02 / tut-44 / tut-45）" if scx_path.is_dir() else "未开启",
+        ),
         ("tracefs", tracefs_ok, "可用" if tracefs_ok else "未挂载"),
-        ("BPF LSM", lsm_path.is_file() and "bpf" in lsm_path.read_text(errors="ignore"), lsm_path.read_text(errors="ignore").strip() if lsm_path.is_file() else "未知"),
+        (
+            "BPF LSM",
+            lsm_path.is_file() and "bpf" in lsm_path.read_text(errors="ignore"),
+            lsm_path.read_text(errors="ignore").strip() if lsm_path.is_file() else "未知",
+        ),
     ]
     for label, ok, detail in checks:
         mark = "OK  " if ok else "WARN"
@@ -857,7 +894,18 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     print("\n--- 工具链 ---")
     extra_bins = (DEFAULT_BIN_DIR, Path.home())
-    required_tools = ("clang", "llvm-strip", "gcc", "make", "bpftool", "bpftrace", "ip", "tc", "git", "pkg-config")
+    required_tools = (
+        "clang",
+        "llvm-strip",
+        "gcc",
+        "make",
+        "bpftool",
+        "bpftrace",
+        "ip",
+        "tc",
+        "git",
+        "pkg-config",
+    )
     missing_core: list[str] = []
     for tool in required_tools:
         found = find_tool(tool)
@@ -910,7 +958,10 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
 
     if args.install_deps:
         if not is_linux and not args.dry_run:
-            print("error: --install-deps 仅支持在 Ubuntu/Debian Linux 上执行（可用 --dry-run 预览）。", file=sys.stderr)
+            print(
+                "error: --install-deps 仅支持在 Ubuntu/Debian Linux 上执行（可用 --dry-run 预览）。",
+                file=sys.stderr,
+            )
             return 1
         apt_cmd = [
             "sudo",
@@ -938,7 +989,9 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
     if not args.skip_clone:
         if (tutorial_dir / ".git").exists():
             print(f"[INFO] 教程目录已存在，更新子模块: {tutorial_dir}")
-            rc = run_step(["git", "submodule", "update", "--init", "--recursive"], tutorial_dir, args.dry_run)
+            rc = run_step(
+                ["git", "submodule", "update", "--init", "--recursive"], tutorial_dir, args.dry_run
+            )
             if rc != 0:
                 return rc
         else:
@@ -958,7 +1011,10 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
 
     if args.with_eunomia:
         if not is_linux and not args.dry_run:
-            print("error: 预编译 ecc/ecli 为 Linux 二进制，请在 Linux 主机执行（或加 --dry-run 预览）。", file=sys.stderr)
+            print(
+                "error: 预编译 ecc/ecli 为 Linux 二进制，请在 Linux 主机执行（或加 --dry-run 预览）。",
+                file=sys.stderr,
+            )
             return 1
         if not args.dry_run:
             DEFAULT_BIN_DIR.mkdir(parents=True, exist_ok=True)
@@ -971,7 +1027,9 @@ def cmd_bootstrap(args: argparse.Namespace) -> int:
             if rc != 0:
                 return rc
 
-    print("\n[完成] 可运行 `./scripts/learn.py doctor` 检查环境，或 `./scripts/learn.py next` 开始学习。")
+    print(
+        "\n[完成] 可运行 `./scripts/learn.py doctor` 检查环境，或 `./scripts/learn.py next` 开始学习。"
+    )
     return 0
 
 
@@ -993,7 +1051,9 @@ def cmd_list(args: argparse.Namespace) -> int:
     if args.track:
         track = TRACK_BY_ID.get(args.track)
         if not track:
-            print(f"error: 未知路线 '{args.track}'，可选: {', '.join(TRACK_BY_ID)}", file=sys.stderr)
+            print(
+                f"error: 未知路线 '{args.track}'，可选: {', '.join(TRACK_BY_ID)}", file=sys.stderr
+            )
             return 1
         lesson_list = [LESSON_BY_ID[lid] for lid in track.lesson_ids]
         print(f"=== 路线 [{track.id}]: {track.name} ===\n")
@@ -1017,7 +1077,10 @@ def cmd_list(args: argparse.Namespace) -> int:
 def cmd_info(args: argparse.Namespace) -> int:
     lesson = LESSON_BY_ID.get(args.lesson_id)
     if not lesson:
-        print(f"error: 未知课程 '{args.lesson_id}'，可用 `./scripts/learn.py list` 查看全部 ID。", file=sys.stderr)
+        print(
+            f"error: 未知课程 '{args.lesson_id}'，可用 `./scripts/learn.py list` 查看全部 ID。",
+            file=sys.stderr,
+        )
         return 1
     tutorial_dir = resolve_tutorial_dir(args.tutorial_dir)
     progress = load_progress(resolve_progress_file(args.progress_file))
@@ -1055,7 +1118,10 @@ def cmd_info(args: argparse.Namespace) -> int:
 
 def ensure_linux_or_dry_run(dry_run: bool) -> bool:
     if platform.system() != "Linux" and not dry_run:
-        print("error: 编译和运行 eBPF 程序需要 Linux 环境；当前主机可加 --dry-run 预览命令。", file=sys.stderr)
+        print(
+            "error: 编译和运行 eBPF 程序需要 Linux 环境；当前主机可加 --dry-run 预览命令。",
+            file=sys.stderr,
+        )
         return False
     return True
 
@@ -1121,13 +1187,23 @@ def cmd_run(args: argparse.Namespace) -> int:
     tutorial_dir = resolve_tutorial_dir(args.tutorial_dir)
     lesson_dir = detect_lesson_dir(lesson, tutorial_dir)
 
-    if lesson.needs_sched_ext and platform.system() == "Linux" and not Path("/sys/kernel/sched_ext").is_dir() and not args.dry_run:
-        print("error: 当前内核未开启 CONFIG_SCHED_CLASS_EXT（缺少 /sys/kernel/sched_ext）。", file=sys.stderr)
+    if (
+        lesson.needs_sched_ext
+        and platform.system() == "Linux"
+        and not Path("/sys/kernel/sched_ext").is_dir()
+        and not args.dry_run
+    ):
+        print(
+            "error: 当前内核未开启 CONFIG_SCHED_CLASS_EXT（缺少 /sys/kernel/sched_ext）。",
+            file=sys.stderr,
+        )
         return 1
 
     if lesson.caution and not args.yes and not args.dry_run:
         print(f"[安全提示] {lesson.caution}")
-        print(f"请确认已在隔离测试机上运行，然后重新执行并附带 `--yes`：./scripts/learn.py run {lesson.id} --yes")
+        print(
+            f"请确认已在隔离测试机上运行，然后重新执行并附带 `--yes`：./scripts/learn.py run {lesson.id} --yes"
+        )
         return 2
 
     if lesson.runner == "local_make":
@@ -1153,7 +1229,9 @@ def cmd_run(args: argparse.Namespace) -> int:
             return 1
         if lesson.hands_on_tip:
             print(f"[提示] {lesson.hands_on_tip}")
-        return run_step(["sudo", ecli_cmd, "run", "package.json"] + args.extra, lesson_dir, args.dry_run)
+        return run_step(
+            ["sudo", ecli_cmd, "run", "package.json"] + args.extra, lesson_dir, args.dry_run
+        )
 
     if lesson.runner == "libbpf":
         rc = build_lesson(lesson, tutorial_dir, args.dry_run)
@@ -1162,11 +1240,15 @@ def cmd_run(args: argparse.Namespace) -> int:
         if args.dry_run:
             target_bin = f"./{lesson_dir.name.split('-', 1)[-1]}"
             print(f"$ (cd {lesson_dir} && sudo {target_bin} {format_cmd(args.extra)})".rstrip())
-            print("[提示] 实际二进制文件名以该课程 Makefile 编译产物为准，可先读该目录 README.zh.md。")
+            print(
+                "[提示] 实际二进制文件名以该课程 Makefile 编译产物为准，可先读该目录 README.zh.md。"
+            )
             return 0
         binary = detect_libbpf_binary(lesson_dir)
         if not binary:
-            print(f"[INFO] 编译完成，但未自动识别单一可执行文件，请检查 {lesson_dir} 目录及 README.zh.md。")
+            print(
+                f"[INFO] 编译完成，但未自动识别单一可执行文件，请检查 {lesson_dir} 目录及 README.zh.md。"
+            )
             return 0
         return run_step(["sudo", f"./{binary.name}"] + args.extra, lesson_dir, args.dry_run)
 
@@ -1266,17 +1348,28 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("doctor", help="检查内核 BTF/sched_ext/工具链与教程目录状态")
 
-    p_boot = sub.add_parser("bootstrap", help="克隆 bpf-developer-tutorial（默认 Gitee）并可选安装依赖与 ecc/ecli")
-    p_boot.add_argument("--source", choices=("gitee", "github"), default="gitee", help="克隆源（默认 gitee）")
-    p_boot.add_argument("--install-deps", action="store_true", help="在 Ubuntu/Debian 上 apt 安装所需编译依赖")
-    p_boot.add_argument("--with-eunomia", action="store_true", help="下载 ecc 与 ecli（仅 Lesson 1-10 需要）")
+    p_boot = sub.add_parser(
+        "bootstrap", help="克隆 bpf-developer-tutorial（默认 Gitee）并可选安装依赖与 ecc/ecli"
+    )
+    p_boot.add_argument(
+        "--source", choices=("gitee", "github"), default="gitee", help="克隆源（默认 gitee）"
+    )
+    p_boot.add_argument(
+        "--install-deps", action="store_true", help="在 Ubuntu/Debian 上 apt 安装所需编译依赖"
+    )
+    p_boot.add_argument(
+        "--with-eunomia", action="store_true", help="下载 ecc 与 ecli（仅 Lesson 1-10 需要）"
+    )
     p_boot.add_argument("--skip-clone", action="store_true", help="跳过克隆/更新教程仓库")
     p_boot.add_argument("--dry-run", action="store_true", help="仅打印将执行的命令，不实际修改系统")
 
     sub.add_parser("tracks", help="列出所有推荐学习路线")
 
     p_list = sub.add_parser("list", help="列出全部或指定路线的课程")
-    p_list.add_argument("--track", help="按路线过滤（如 core / foundation / observability / scheduler / networking）")
+    p_list.add_argument(
+        "--track",
+        help="按路线过滤（如 core / foundation / observability / scheduler / networking）",
+    )
     p_list.add_argument("-v", "--verbose", action="store_true", help="显示路径、简介与双仓对照说明")
 
     p_info = sub.add_parser("info", help="查看单节课程详情、文档路径与动手建议")

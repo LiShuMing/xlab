@@ -120,18 +120,18 @@ private:
         cout << "id:" << id_ << ",  wait to lock\n";
 
         switch (lock_type_) {
-            case 1:
-                lock1(l, r);
-                break;
-            case 2:
-                lock2(l, r);
-                break;
-            case 3:
-                lock3(l, r);
-                break;
-            default:
-                lock4(l, r);
-                break;
+        case 1:
+            lock1(l, r);
+            break;
+        case 2:
+            lock2(l, r);
+            break;
+        case 3:
+            lock3(l, r);
+            break;
+        default:
+            lock4(l, r);
+            break;
         }
 
         cout << "id:" << id_ << ", locked, start to eat\n";

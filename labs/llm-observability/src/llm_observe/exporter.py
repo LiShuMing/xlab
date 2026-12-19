@@ -78,9 +78,7 @@ def parse_nvidia_smi(text: str) -> dict[str, float]:
     metrics = dict(parsed_rows[0])
     if len(parsed_rows) > 1:
         metrics["gpu_count"] = float(len(parsed_rows))
-        metrics["gpu_memory_used_bytes_sum"] = sum(
-            r["gpu_memory_used_bytes"] for r in parsed_rows
-        )
+        metrics["gpu_memory_used_bytes_sum"] = sum(r["gpu_memory_used_bytes"] for r in parsed_rows)
         metrics["gpu_memory_total_bytes_sum"] = sum(
             r["gpu_memory_total_bytes"] for r in parsed_rows
         )

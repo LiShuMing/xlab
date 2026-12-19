@@ -13,13 +13,13 @@ using namespace std;
 class Leetcode1195Test : public testing::Test {};
 
 class FizzBuzz {
-  private:
+private:
     int n;
     mutex m1;
     condition_variable cv;
     atomic<int> cnt = 1;
 
-  public:
+public:
     FizzBuzz(int n) { this->n = n; }
 
     // printFizz() outputs "fizz".
@@ -92,7 +92,6 @@ class FizzBuzz {
     }
 };
 
-
 TEST_F(Leetcode1195Test, Test1) {
     FizzBuzz fb(15);
     vector<string> res;
@@ -104,7 +103,7 @@ TEST_F(Leetcode1195Test, Test1) {
     t2.join();
     t3.join();
     t4.join();
-    for (auto &s : res) {
+    for (auto& s : res) {
         cout << s << endl;
     }
     // vector<string> expected = {"1",    "2",    "fizz", "4",    "buzz", "fizz", "7",       "8",

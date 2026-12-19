@@ -185,7 +185,9 @@ def _run_early_abort_pareto(
     sft_adapter: dict[str, torch.Tensor],
 ) -> dict:
     """Phase A4: Sweep confidence early-abort threshold on 40 real Countdown dev prompts x n=8."""
-    print("\n=== Phase A4: Confidence Early-Abort Pareto Sweep (40 dev prompts x n=8) ===", flush=True)
+    print(
+        "\n=== Phase A4: Confidence Early-Abort Pareto Sweep (40 dev prompts x n=8) ===", flush=True
+    )
     dtype = torch.bfloat16 if device.type in ("mps", "cuda") else torch.float32
     model, _ = load_model(MODEL_DIR, device=str(device), dtype=dtype, rank=16, alpha=16.0)
     model.load_adapter(sft_adapter)
@@ -208,6 +210,7 @@ def _run_early_abort_pareto(
         max_running_seqs=64,
         enable_prefix_cache=True,
     )
+
     # Run in chunks of 8 prompts (64 concurrent trajectories)
     def eval_threshold(
         rollout_engine: PagedRolloutEngine,
@@ -294,7 +297,8 @@ def _run_early_abort_pareto(
     for label, pct in (("prune_p25", 0.25), ("prune_p50", 0.50), ("prune_p75", 0.75)):
         r, _ = eval_threshold(engine, quantile(pct), label)
         r["token_savings_pct"] = round(
-            (1.0 - r["total_generated_tokens"] / max(1, base_row["total_generated_tokens"])) * 100.0,
+            (1.0 - r["total_generated_tokens"] / max(1, base_row["total_generated_tokens"]))
+            * 100.0,
             1,
         )
         r["kv_savings_pct"] = round(
@@ -308,7 +312,12 @@ def _run_early_abort_pareto(
         print(json.dumps(r), flush=True)
     del model, engine
     empty_cache(device)
-    return {"num_prompts": len(tasks), "group_size": group_size, "window_size": window_size, "rows": rows}
+    return {
+        "num_prompts": len(tasks),
+        "group_size": group_size,
+        "window_size": window_size,
+        "rows": rows,
+    }
 
 
 def main() -> None:

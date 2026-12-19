@@ -1,4 +1,5 @@
 """仅终止本实验自己的 Worker／Actor；演示重新执行与显式持久化。"""
+
 import json
 import os
 import time
@@ -62,10 +63,15 @@ def experiment():
         else:
             raise AssertionError("40 秒内未观察到 Actor 在新进程中重建")
         assert restored["value"] == 5
-        return {"scope": "真实任务进程失败与 Actor 重启；单机文件持久化",
-                "failed_task_pid": first_pid, "retried_task": task,
-                "committed": committed, "uncommitted": transient, "restored": restored,
-                "note": "重新执行而非指令级续跑；未持久化的 2 丢失；跨机器恢复需共享持久存储"}
+        return {
+            "scope": "真实任务进程失败与 Actor 重启；单机文件持久化",
+            "failed_task_pid": first_pid,
+            "retried_task": task,
+            "committed": committed,
+            "uncommitted": transient,
+            "restored": restored,
+            "note": "重新执行而非指令级续跑；未持久化的 2 丢失；跨机器恢复需共享持久存储",
+        }
 
 
 if __name__ == "__main__":

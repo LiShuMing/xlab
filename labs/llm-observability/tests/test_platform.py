@@ -120,9 +120,7 @@ def test_parse_nvidia_smi_tolerates_missing_power_and_rejects_empty():
     metrics = parse_nvidia_smi("10, 5, 512, 16303, 41, [N/A]\n")
     assert metrics["gpu_device_utilization_ratio"] == pytest.approx(0.10)
     assert "gpu_power_draw_watts" not in metrics
-    multi = parse_nvidia_smi(
-        "40, 50, 4096, 16384, 55, 150.0\n60, 70, 8192, 16384, 62, 200.0\n"
-    )
+    multi = parse_nvidia_smi("40, 50, 4096, 16384, 55, 150.0\n60, 70, 8192, 16384, 62, 200.0\n")
     assert multi["gpu_count"] == pytest.approx(2.0)
     assert multi["gpu_memory_used_bytes_sum"] == pytest.approx(12288 * 1024 * 1024)
     with pytest.raises(ValueError, match="no GPU rows"):

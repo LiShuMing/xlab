@@ -27,21 +27,21 @@ class ColumnTest : public testing::Test {};
 
 using namespace std;
 
-#define DCHECK(condition)                                                                          \
-    do {                                                                                           \
-        if (!(condition)) {                                                                        \
-            std::cerr << "DCHECK failed: " #condition " in " << __FILE__ << " at " << __LINE__     \
-                      << std::endl;                                                                \
-            std::abort();                                                                          \
-        }                                                                                          \
-    } while (0) 
+#define DCHECK(condition)                                                                      \
+    do {                                                                                       \
+        if (!(condition)) {                                                                    \
+            std::cerr << "DCHECK failed: " #condition " in " << __FILE__ << " at " << __LINE__ \
+                      << std::endl;                                                            \
+            std::abort();                                                                      \
+        }                                                                                      \
+    } while (0)
 class IColumn : public Cow<IColumn> {
-  private:
+private:
     friend class Cow<IColumn>;
 
-  public:
+public:
     IColumn() { std::cerr << "IColumn constructor" << std::endl; }
-    IColumn(const IColumn &) { std::cerr << "IColumn copy constructor" << std::endl; }
+    IColumn(const IColumn&) { std::cerr << "IColumn copy constructor" << std::endl; }
     virtual ~IColumn() = default;
 
     virtual MutablePtr clone() const = 0;
@@ -49,7 +49,7 @@ class IColumn : public Cow<IColumn> {
     virtual void set(int value) {};
 
     // use reference to avoid copy
-    static MutablePtr cow(const Ptr &ptr) { return ptr->try_mutate(); }
+    static MutablePtr cow(const Ptr& ptr) { return ptr->try_mutate(); }
 
     /// If the column contains subcolumns (such as Array, Nullable, etc), do callback on them.
     /// Shallow: doesn't do recursive calls; don't do call for itself.
@@ -58,17 +58,15 @@ class IColumn : public Cow<IColumn> {
 
     MutablePtr mutate() const&& {
         MutablePtr res = try_mutate();
-        res->for_each_subcolumn(
-                [](Ptr& subcolumn) { subcolumn = std::move(*subcolumn).mutate(); });
+        res->for_each_subcolumn([](Ptr& subcolumn) { subcolumn = std::move(*subcolumn).mutate(); });
         return res;
     }
 
     [[nodiscard]] static MutablePtr mutate(Ptr ptr) {
         MutablePtr res = ptr->try_mutate(); /// Now use_count is 2.
-        ptr.reset();                           /// Reset use_count to 1.
-        res->for_each_subcolumn([](Ptr &subcolumn) {
-            subcolumn = IColumn::mutate(std::move(subcolumn));
-        });
+        ptr.reset();                        /// Reset use_count to 1.
+        res->for_each_subcolumn(
+                [](Ptr& subcolumn) { subcolumn = IColumn::mutate(std::move(subcolumn)); });
         return res;
     }
 };
@@ -81,21 +79,21 @@ using MutableColumns = std::vector<MutableColumnPtr>;
 
 template <typename Base, typename Derived, typename AncestorBase = Base>
 class ColumnFactory : public Base {
-  private:
-    Derived *mutable_derived() { return static_cast<Derived *>(this); }
-    const Derived *derived() const { return static_cast<const Derived *>(this); }
+private:
+    Derived* mutable_derived() { return static_cast<Derived*>(this); }
+    const Derived* derived() const { return static_cast<const Derived*>(this); }
 
-  public:
-    template <typename... Args> ColumnFactory(Args &&...args) : Base(std::forward<Args>(args)...) {}
+public:
+    template <typename... Args>
+    ColumnFactory(Args&&... args) : Base(std::forward<Args>(args)...) {}
 
     using AncestorBaseType = std::enable_if_t<std::is_base_of_v<AncestorBase, Base>, AncestorBase>;
 };
 
 // use ColumnFactory to create ConcreteColumn
 class ConcreteColumn final
-    : public CowFactory<ColumnFactory<IColumn, ConcreteColumn>, ConcreteColumn> {
-
-  private:
+        : public CowFactory<ColumnFactory<IColumn, ConcreteColumn>, ConcreteColumn> {
+private:
     friend class CowFactory<ColumnFactory<IColumn, ConcreteColumn>, ConcreteColumn>;
 
     int data;
@@ -104,17 +102,17 @@ class ConcreteColumn final
         std::cerr << "ConcreteColumn constructor:" << data << std::endl;
     }
 
-    ConcreteColumn(const ConcreteColumn &col) {
+    ConcreteColumn(const ConcreteColumn& col) {
         std::cerr << "ConcreteColumn copy constructor" << std::endl;
         this->data = col.data;
     }
 
     // ConcreteColumn(const ConcreteColumn & col) = delete;
-    ConcreteColumn &operator=(const ConcreteColumn &) = delete;
-    ConcreteColumn(ConcreteColumn &&col) = delete;
-    ConcreteColumn &operator=(ConcreteColumn &&) = delete;
+    ConcreteColumn& operator=(const ConcreteColumn&) = delete;
+    ConcreteColumn(ConcreteColumn&& col) = delete;
+    ConcreteColumn& operator=(ConcreteColumn&&) = delete;
 
-  public:
+public:
     int get() const override { return data; }
     void set(int value) override { data = value; }
 
@@ -126,40 +124,40 @@ using ConcreteColumnPtr = ConcreteColumn::Ptr;
 using ConcreteColumnMutablePtr = ConcreteColumn::MutablePtr;
 
 template <typename T>
-class MFixedLengthColumnBase
-    : public CowFactory<ColumnFactory<IColumn, MFixedLengthColumnBase<T>>, MFixedLengthColumnBase<T>> {
+class MFixedLengthColumnBase : public CowFactory<ColumnFactory<IColumn, MFixedLengthColumnBase<T>>,
+                                                 MFixedLengthColumnBase<T>> {
     friend class CowFactory<ColumnFactory<IColumn, MFixedLengthColumnBase<T>>,
-                           MFixedLengthColumnBase<T>>;
-  public:
+                            MFixedLengthColumnBase<T>>;
+
+public:
     using ValueType = T;
 };
 
 template <typename T>
 class MFixedLengthColumn final
-    : public CowFactory<ColumnFactory<MFixedLengthColumnBase<T>, MFixedLengthColumn<T>>,
-                       MFixedLengthColumn<T>, IColumn> {
-    friend class CowFactory<ColumnFactory<MFixedLengthColumnBase<T>, MFixedLengthColumn<T>>, MFixedLengthColumn<T>, IColumn>;
+        : public CowFactory<ColumnFactory<MFixedLengthColumnBase<T>, MFixedLengthColumn<T>>,
+                            MFixedLengthColumn<T>, IColumn> {
+    friend class CowFactory<ColumnFactory<MFixedLengthColumnBase<T>, MFixedLengthColumn<T>>,
+                            MFixedLengthColumn<T>, IColumn>;
 
 public:
     using ValueType = T;
     using SuperClass = CowFactory<ColumnFactory<MFixedLengthColumnBase<T>, MFixedLengthColumn<T>>,
-                                 MFixedLengthColumn<T>, IColumn>;
+                                  MFixedLengthColumn<T>, IColumn>;
     MFixedLengthColumn() = default;
 };
 using MNullColumn = MFixedLengthColumn<uint8_t>;
 
 class ConcreteColumn2 final
-    : public CowFactory<ColumnFactory<IColumn, ConcreteColumn2>, ConcreteColumn2> {
-
-  private:
+        : public CowFactory<ColumnFactory<IColumn, ConcreteColumn2>, ConcreteColumn2> {
+private:
     friend class CowFactory<ColumnFactory<IColumn, ConcreteColumn2>, ConcreteColumn2>;
     using ConcreteColumnPtr = ConcreteColumn::Ptr;
 
-    ConcreteColumn2(MutableColumnPtr &&ptr) {
+    ConcreteColumn2(MutableColumnPtr&& ptr) {
         std::cerr << "ConcreteColumn2 move constructor" << std::endl;
         _inner = ConcreteColumn::static_pointer_cast(std::move(ptr));
     }
-
 
     void for_each_subcolumn(ColumnCallback callback) override {
         ColumnPtr inner_column = std::move(_inner);
@@ -173,25 +171,26 @@ class ConcreteColumn2 final
         }
     }
 
-  public:
+public:
     int get() const override { return _inner->get(); }
     void set(int value) override { _inner->set(value); }
-  private:
+
+private:
     ConcreteColumnPtr _inner;
     MNullColumn::Ptr _null_column;
 };
 
 template <typename ColPtr>
-void TRACE_COW(const std::string &msg, const ColumnPtr &x, const ColPtr &y) {
+void TRACE_COW(const std::string& msg, const ColumnPtr& x, const ColPtr& y) {
     TRACE_COW(msg, x, y, nullptr);
 }
 
 template <typename ColPtr>
-void TRACE_COW(const std::string &msg, const ColumnPtr &x, const ColPtr &y,
-               const MutableColumnPtr &mut) {
-    auto get_func = [](const auto &ptr) -> int { return ptr ? ptr->get() : -1; };
-    auto use_count_func = [](const auto &ptr) -> int { return ptr ? ptr->use_count() : -1; };
-    auto address_func = [](const auto &ptr) -> const void * { return ptr ? ptr.get() : nullptr; };
+void TRACE_COW(const std::string& msg, const ColumnPtr& x, const ColPtr& y,
+               const MutableColumnPtr& mut) {
+    auto get_func = [](const auto& ptr) -> int { return ptr ? ptr->get() : -1; };
+    auto use_count_func = [](const auto& ptr) -> int { return ptr ? ptr->use_count() : -1; };
+    auto address_func = [](const auto& ptr) -> const void* { return ptr ? ptr.get() : nullptr; };
 
     std::cerr << "[" << msg << "]" << "\n";
     std::cerr << "values:    " << get_func(x) << ", " << get_func(y) << ", " << get_func(mut)
@@ -202,11 +201,16 @@ void TRACE_COW(const std::string &msg, const ColumnPtr &x, const ColPtr &y,
               << address_func(mut) << "\n";
 }
 
-MutableColumnPtr move_func1(MutableColumnPtr &&col) { return std::move(col); }
+MutableColumnPtr move_func1(MutableColumnPtr&& col) {
+    return std::move(col);
+}
 
-Columns move_func2(Columns &&cols) { return std::move(cols); }
-MutableColumns move_func2(MutableColumns &&cols) { return std::move(cols); }
-
+Columns move_func2(Columns&& cols) {
+    return std::move(cols);
+}
+MutableColumns move_func2(MutableColumns&& cols) {
+    return std::move(cols);
+}
 
 TEST_F(ColumnTest, TestMutate2) {
     ColumnPtr x = ConcreteColumn::create(1);
@@ -218,7 +222,6 @@ TEST_F(ColumnTest, TestMutate2) {
         ColumnPtr y = ConcreteColumn::mutate(std::move(x));
         TRACE_COW("x, y", x, y);
     }
-
 }
 
 TEST_F(ColumnTest, TestMutate3) {
@@ -270,7 +273,6 @@ TEST_F(ColumnTest, TestMutate5) {
     }
 }
 
-
 TEST_F(ColumnTest, TestMutate6) {
     const ConcreteColumn::Ptr x = ConcreteColumn::create(1);
     {
@@ -286,7 +288,6 @@ TEST_F(ColumnTest, TestMutate6) {
         std::cout << "z:" << z->get() << ", use_count:" << z->use_count() << std::endl;
     }
 }
-
 
 TEST_F(ColumnTest, TestImmutablePtr) {
     ConcreteColumnPtr x = ConcreteColumn::create(1);
@@ -336,7 +337,7 @@ TEST_F(ColumnTest, TestColumnMove2) {
     std::cout << "v1's size(before):" << v1.size() << std::endl;
 
     MutableColumns v2;
-    for (auto &x : v1) {
+    for (auto& x : v1) {
         v2.emplace_back(std::move(x));
     }
     std::cout << "v1's size(after):" << v1.size() << std::endl;
@@ -358,10 +359,10 @@ TEST_F(ColumnTest, TestColumnMove3) {
     std::cout << "v2's size(after):" << v2.size() << std::endl;
     DCHECK(0 == v1.size());
     DCHECK(10 == v2.size());
-    for (auto &x : v2) {
+    for (auto& x : v2) {
         std::cout << "x:" << x->get() << std::endl;
     }
-    for (auto &x : v1) {
+    for (auto& x : v1) {
         std::cout << "x:" << x->get() << std::endl;
     }
 }
@@ -379,7 +380,6 @@ TEST_F(ColumnTest, TestColumnConvert) {
     }
 
     {
-
         std::cerr << "x: " << x->get() << std::endl;
         ConcreteColumnPtr x1 = ConcreteColumn::static_pointer_cast(x);
         TRACE_COW("x, x1", x, x1);
@@ -391,7 +391,6 @@ TEST_F(ColumnTest, TestColumnConvert) {
     std::cout << "final" << std::endl;
     TRACE_COW("x, x", x, x);
     {
-
         std::cerr << "x: " << x->get() << std::endl;
         ConcreteColumnPtr x1 = ConcreteColumn::static_pointer_cast(std::move(x));
         TRACE_COW("x, x1", x, x1);
@@ -404,9 +403,7 @@ TEST_F(ColumnTest, TestConcreteColumn2) {
         ColumnPtr x = ConcreteColumn::create(1);
         ColumnPtr y = ConcreteColumn2::create(x->as_mutable_ptr());
     }
-    {
-        ColumnPtr y = ConcreteColumn2::create(ConcreteColumn::create(1));
-    }
+    { ColumnPtr y = ConcreteColumn2::create(ConcreteColumn::create(1)); }
     {
         auto x = ConcreteColumn::create(1);
         ColumnPtr y = ConcreteColumn2::create(x->as_mutable_ptr());
@@ -431,7 +428,7 @@ TEST_F(ColumnTest, TestClone) {
     auto cloned = x->clone();
     // cloned is a deep copy of x, which its type is IColum, is not ConcreteColumn
     cloned->set(2);
-    (static_cast<ConcreteColumn *>(cloned.get()))->set_value(3);
+    (static_cast<ConcreteColumn*>(cloned.get()))->set_value(3);
     ASSERT_TRUE(x->get() == 1 && cloned->get() == 3);
 }
 
@@ -456,7 +453,7 @@ TEST_F(ColumnTest, TestCow1) {
 }
 
 TEST_F(ColumnTest, TestCow2) {
-    using IColumnPtr = const IColumn *;
+    using IColumnPtr = const IColumn*;
     IColumnPtr x_ptr;
     IColumnPtr y_ptr;
     ColumnPtr x = ConcreteColumn::create(1);

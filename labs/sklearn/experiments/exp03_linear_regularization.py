@@ -72,9 +72,7 @@ def run() -> dict[str, Any]:
         X_bad_scale, y, test_size=0.3, random_state=42
     )
     unscaled_rmse = float(
-        root_mean_squared_error(
-            y_bs_te, Ridge(alpha=10.0).fit(X_bs_tr, y_bs_tr).predict(X_bs_te)
-        )
+        root_mean_squared_error(y_bs_te, Ridge(alpha=10.0).fit(X_bs_tr, y_bs_tr).predict(X_bs_te))
     )
     scaled_pipe = Pipeline([("scale", StandardScaler()), ("ridge", Ridge(alpha=10.0))])
     scaled_rmse = float(

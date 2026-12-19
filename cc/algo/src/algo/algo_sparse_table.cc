@@ -35,7 +35,7 @@ public:
 
         int levels = (n == 0) ? 1 : lg_[n] + 1;
         st_.assign(levels, vector<int>(n));
-        st_[0] = a;  // 长度 1 的区间就是元素本身
+        st_[0] = a; // 长度 1 的区间就是元素本身
 
         for (int k = 1; k < levels; ++k) {
             int half = 1 << (k - 1);
@@ -49,13 +49,13 @@ public:
     int rangeMin(int l, int r) const {
         int k = lg_[r - l + 1];
         int len = 1 << k;
-        return min(st_[k][l], st_[k][r - len + 1]);  // 两块允许重叠
+        return min(st_[k][l], st_[k][r - len + 1]); // 两块允许重叠
     }
 
 private:
     vector<int> a_;
-    vector<int> lg_;             // lg_[len] = floor(log2(len))
-    vector<vector<int>> st_;     // st_[k][i]
+    vector<int> lg_;         // lg_[len] = floor(log2(len))
+    vector<vector<int>> st_; // st_[k][i]
 };
 
 int main() {
@@ -64,8 +64,8 @@ int main() {
 
     cout << "[ST 表] 原数组: ";
     printVector(a);
-    cout << "[ST 表] [1,4] 最小值 = " << st.rangeMin(1, 4) << endl;  // min(3,8,1,9) = 1
-    cout << "[ST 表] [6,9] 最小值 = " << st.rangeMin(6, 9) << endl;  // min(7,4,6,0) = 0
+    cout << "[ST 表] [1,4] 最小值 = " << st.rangeMin(1, 4) << endl; // min(3,8,1,9) = 1
+    cout << "[ST 表] [6,9] 最小值 = " << st.rangeMin(6, 9) << endl; // min(7,4,6,0) = 0
     assert(st.rangeMin(1, 4) == 1);
     assert(st.rangeMin(6, 9) == 0);
 

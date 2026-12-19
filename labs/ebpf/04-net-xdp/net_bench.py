@@ -80,7 +80,9 @@ def run_udp_client(host: str, port: int, count: int, rate_pps: int) -> None:
                 time.sleep(target - now)
     elapsed = time.monotonic() - t0
     s.close()
-    print(f"udp_client tx_pkts={count} elapsed_s={elapsed:.3f} actual_pps={count / max(elapsed, 1e-6):.1f}")
+    print(
+        f"udp_client tx_pkts={count} elapsed_s={elapsed:.3f} actual_pps={count / max(elapsed, 1e-6):.1f}"
+    )
 
 
 def main() -> None:

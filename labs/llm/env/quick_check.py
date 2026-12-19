@@ -16,7 +16,7 @@ if torch.cuda.is_available():
         print(f"GPU {i}: {torch.cuda.get_device_name(i)}")
         props = torch.cuda.get_device_properties(i)
         print(f"  显存: {props.total_memory / 1e9:.2f} GB")
-    
+
     # 简单测试
     print("\n运行简单测试...")
     x = torch.randn(1000, 1000, device="cuda")

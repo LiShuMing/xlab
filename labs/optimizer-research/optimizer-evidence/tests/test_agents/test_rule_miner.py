@@ -571,7 +571,9 @@ class TestRBOMinerAgent:
             agent._is_rbo_rule({"content": cbo_content, "path": "/rules/CostBasedJoinRule.java"})
             is False
         )
-        assert agent._is_rbo_rule({"content": "class Rule {}", "path": "/rbo/SomeRule.java"}) is True
+        assert (
+            agent._is_rbo_rule({"content": "class Rule {}", "path": "/rbo/SomeRule.java"}) is True
+        )
 
     def test_rbo_miner_execute(self, tmp_path: Path):
         """RBOMinerAgent execute method scans and creates artifacts."""
@@ -656,7 +658,8 @@ class TestCBOMinerAgent:
         }
         """
         assert (
-            agent._is_cbo_rule({"content": cbo_content, "path": "/rules/JoinOrderRule.java"}) is True
+            agent._is_cbo_rule({"content": cbo_content, "path": "/rules/JoinOrderRule.java"})
+            is True
         )
 
         rbo_content = """

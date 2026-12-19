@@ -1,23 +1,21 @@
+#include "common/skiplist/SkipList.h"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <functional>
+#include <iomanip>
 #include <iostream>
 #include <list>
 #include <map>
 #include <queue>
 #include <shared_mutex>
+#include <sstream>
 #include <string>
 #include <vector>
-#include <cstdlib>
-#include <ctime>
-#include <iomanip>
-#include <iostream>
-#include <sstream>
-
-
-#include "common/skiplist/SkipList.h"
 
 class SkipListTest : public testing::Test {};
 
@@ -37,7 +35,6 @@ TEST_F(SkipListTest, TestClockResolution) {
     std::cout << " (s)" << std::endl;
     std::cout << "CLOCKS_PER_SEC: " << CLOCKS_PER_SEC << std::endl;
 }
-
 
 TEST_F(SkipListTest, TestBasic) {
     // Declare with any type that has sane comparison.

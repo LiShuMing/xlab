@@ -1,3 +1,5 @@
+#include "utils/env_var.h"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -10,8 +12,6 @@
 #include <shared_mutex>
 #include <string>
 #include <vector>
-
-#include "utils/env_var.h"
 
 using namespace std;
 

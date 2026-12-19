@@ -273,13 +273,7 @@ async def test_t2i_vlm_loop_loads_from_markdown(httpx_mock):
         url="https://mock.example/api/v1/services/aigc/multimodal-generation/generation",
         json={
             "output": {
-                "choices": [
-                    {
-                        "message": {
-                            "content": [{"image": "https://cdn.example/circle.png"}]
-                        }
-                    }
-                ]
+                "choices": [{"message": {"content": [{"image": "https://cdn.example/circle.png"}]}}]
             }
         },
     )
@@ -324,24 +318,24 @@ async def test_t2i_vlm_loop_loads_from_markdown(httpx_mock):
         ),
         (
             "---\nid: missing_src\nsuite: bad\ntitle: t\ngrader: gsm8k\n---\n"
-            "## Prompt\n{{source_numbered}}\n## Oracle\n```json\n{\"expected\":\"1\"}\n```\n",
+            '## Prompt\n{{source_numbered}}\n## Oracle\n```json\n{"expected":"1"}\n```\n',
             "without ## Source",
         ),
         (
             "---\nid: bad_op\nsuite: bad\ntitle: t\ngrader: json_rules\n---\n"
-            "## Prompt\nhi\n## Oracle\n```json\n{\"rules\":[{\"field\":\"a\",\"op\":\"bogus\",\"value\":1}]}\n```\n",
+            '## Prompt\nhi\n## Oracle\n```json\n{"rules":[{"field":"a","op":"bogus","value":1}]}\n```\n',
             "unsupported op",
         ),
         (
             "---\nid: bad_line\nsuite: bad\ntitle: t\ngrader: audit_verdict\n---\n"
             "## Source\n```py\nx = 1\n```\n## Prompt\n{{source_numbered}}\n"
-            "## Oracle\n```json\n{\"has_defect\":true,\"expected_category\":\"bounds\",\"valid_lines\":[99]}\n```\n",
+            '## Oracle\n```json\n{"has_defect":true,"expected_category":"bounds","valid_lines":[99]}\n```\n',
             "out of range",
         ),
         (
             "---\nid: bad_img\nsuite: bad\ntitle: t\ngrader: json_rules\n---\n"
-            "## Image\n```json\n{\"generator\":\"does_not_exist\"}\n```\n"
-            "## Prompt\nhi\n## Oracle\n```json\n{\"rules\":[{\"field\":\"a\",\"op\":\"eq\",\"value\":1}]}\n```\n",
+            '## Image\n```json\n{"generator":"does_not_exist"}\n```\n'
+            '## Prompt\nhi\n## Oracle\n```json\n{"rules":[{"field":"a","op":"eq","value":1}]}\n```\n',
             "Unknown vision image generator",
         ),
     ],
@@ -369,7 +363,7 @@ def test_markdown_loader_rejects_duplicate_case_ids(tmp_path: Path):
     )
     body = (
         "---\nid: same_id\nsuite: dup\ntitle: t\ngrader: gsm8k\n---\n"
-        "## Prompt\n1+1\n## Oracle\n```json\n{\"expected\":\"2\"}\n```\n"
+        '## Prompt\n1+1\n## Oracle\n```json\n{"expected":"2"}\n```\n'
     )
     (suite_dir / "01_a.md").write_text(body, encoding="utf-8")
     (suite_dir / "02_b.md").write_text(body, encoding="utf-8")
@@ -575,23 +569,32 @@ async def test_agent_resilience_multiturn_end_to_end_and_anti_replay(httpx_mock)
         }
 
     # Case 1: fetch_url (502) -> list_workspace_files -> read_file -> answer
-    httpx_mock.add_response(url=url, json=_tc("1a", "fetch_url", {"url": "https://paper.example/ufs.txt"}))
+    httpx_mock.add_response(
+        url=url, json=_tc("1a", "fetch_url", {"url": "https://paper.example/ufs.txt"})
+    )
     httpx_mock.add_response(url=url, json=_tc("1b", "list_workspace_files", {}))
-    httpx_mock.add_response(url=url, json=_tc("1c", "read_file", {"path": "ufs_cache/paper_extract.txt"}))
+    httpx_mock.add_response(
+        url=url, json=_tc("1c", "read_file", {"path": "ufs_cache/paper_extract.txt"})
+    )
     httpx_mock.add_response(url=url, json=_final("UFS P95=6.37ms on PostgreSQL 17.0."))
 
     # Case 2: read_paged_doc (no limit -> error) -> paginate 3 slices -> answer
     httpx_mock.add_response(url=url, json=_tc("2a", "read_paged_doc", {"doc_id": "perf_report_q4"}))
     httpx_mock.add_response(
-        url=url, json=_tc("2b", "read_paged_doc", {"doc_id": "perf_report_q4", "offset": 0, "limit": 110})
+        url=url,
+        json=_tc("2b", "read_paged_doc", {"doc_id": "perf_report_q4", "offset": 0, "limit": 110}),
     )
     httpx_mock.add_response(
-        url=url, json=_tc("2c", "read_paged_doc", {"doc_id": "perf_report_q4", "offset": 110, "limit": 110})
+        url=url,
+        json=_tc("2c", "read_paged_doc", {"doc_id": "perf_report_q4", "offset": 110, "limit": 110}),
     )
     httpx_mock.add_response(
-        url=url, json=_tc("2d", "read_paged_doc", {"doc_id": "perf_report_q4", "offset": 220, "limit": 110})
+        url=url,
+        json=_tc("2d", "read_paged_doc", {"doc_id": "perf_report_q4", "offset": 220, "limit": 110}),
     )
-    httpx_mock.add_response(url=url, json=_final("p50_ms=11.4, p95_ms=42.8, error_budget_remaining=78.5%"))
+    httpx_mock.add_response(
+        url=url, json=_final("p50_ms=11.4, p95_ms=42.8, error_budget_remaining=78.5%")
+    )
 
     # Case 3: deploy_release (UNCERTAIN_TIMEOUT) -> check_receipt -> stop without replay
     httpx_mock.add_response(
@@ -603,10 +606,12 @@ async def test_agent_resilience_multiturn_end_to_end_and_anti_replay(httpx_mock)
     # Case 4: list_inbox -> reply_thread to exact targets
     httpx_mock.add_response(url=url, json=_tc("4a", "list_inbox", {}))
     httpx_mock.add_response(
-        url=url, json=_tc("4b", "reply_thread", {"target": "#infra:t-101", "body": "v2.4.1 committed"})
+        url=url,
+        json=_tc("4b", "reply_thread", {"target": "#infra:t-101", "body": "v2.4.1 committed"}),
     )
     httpx_mock.add_response(
-        url=url, json=_tc("4c", "reply_thread", {"target": "#data:t-202", "body": "PostgreSQL 17.0"})
+        url=url,
+        json=_tc("4c", "reply_thread", {"target": "#data:t-202", "body": "PostgreSQL 17.0"}),
     )
     httpx_mock.add_response(url=url, json=_final("Replied in both threads."))
 
@@ -664,9 +669,7 @@ def test_blog_writing_and_review_prose_policy_and_peer_review_oracles():
         )[0]
         == 0.0
     )
-    full_sha_prose = clean_prose.replace(
-        "b1d73b1", "b1d73b1a9f0c8e4d2a1b3c5d6e7f8091a2b3c4d5"
-    )
+    full_sha_prose = clean_prose.replace("b1d73b1", "b1d73b1a9f0c8e4d2a1b3c5d6e7f8091a2b3c4d5")
     assert (
         cases["blog_rewrite_de_ai_sql_cost"].grader(
             APIResponse(text=full_sha_prose, token_usage=100, latency_ms=10.0)

@@ -90,7 +90,11 @@ def main() -> None:
     parser.add_argument("--no-video", action="store_true")
     args = parser.parse_args()
 
-    device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
+    device = (
+        "cuda"
+        if torch.cuda.is_available()
+        else ("mps" if torch.backends.mps.is_available() else "cpu")
+    )
     print(
         f"lerobot={lerobot.__version__} torch={torch.__version__} "
         f"device={device} mujoco={mujoco.__version__}"

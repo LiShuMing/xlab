@@ -65,22 +65,22 @@ private:
 //        char* buffer;
 //        std::promise<bool> promise;
 //      };
-   
+
 //      // Use First Principles: Overlap IO with Compute via async prefetching
 //      std::future<bool> PrefetchBlock(uint64_t offset, uint64_t size, char* out_buf) {
 //        auto context = std::make_unique<ReadContext>(offset, size, out_buf);
 //        auto future = context->promise.get_future();
-   
-//        // In a real-world scenario, this would be submitted to an io_uring loop 
+
+//        // In a real-world scenario, this would be submitted to an io_uring loop
 //        // or a specialized thread pool to avoid blocking the query execution thread.
 //        io_thread_pool_.Enqueue([this, ctx = std::move(context)]() {
 //          bool success = storage_backend_->ReadAt(ctx->offset, ctx->size, ctx->buffer);
 //          ctx->promise.set_value(success);
 //        });
-   
+
 //        return future;
 //      }
-   
+
 //     private:
 //      ThreadPool io_thread_pool_;
 //      StorageBackend* storage_backend_;
@@ -88,11 +88,7 @@ private:
 
 int main() {
     QueryTaskExecutor executor(4);
-    executor.SubmitTask([]() {
-        std::cout << "Task 1" << std::endl;
-    });
-    executor.SubmitTask([]() {
-        std::cout << "Task 2" << std::endl;
-    });
+    executor.SubmitTask([]() { std::cout << "Task 1" << std::endl; });
+    executor.SubmitTask([]() { std::cout << "Task 2" << std::endl; });
     return 0;
-}   
+}

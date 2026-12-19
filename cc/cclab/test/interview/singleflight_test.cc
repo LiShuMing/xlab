@@ -1,3 +1,5 @@
+#include "utils/singleflight.h"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -10,8 +12,6 @@
 #include <thread>
 #include <vector>
 
-#include "utils/singleflight.h"
-
 namespace {
 
 using cclab::ReentrantKeyError;
@@ -20,7 +20,7 @@ using cclab::WaitTimeoutError;
 
 TEST(SingleFlightTest, CoalescesConcurrentRequestsAndClearsCache) {
     SingleFlight<std::string, std::string> sf;
-    std::atomic<int> calls{0};
+    std::atomic<int> calls {0};
 
     std::mutex gate_mu;
     std::condition_variable gate_cv;
@@ -63,7 +63,7 @@ TEST(SingleFlightTest, CoalescesConcurrentRequestsAndClearsCache) {
 
 TEST(SingleFlightTest, PropagatesExceptionAndCleansUp) {
     SingleFlight<std::string, int> sf;
-    std::atomic<int> calls{0};
+    std::atomic<int> calls {0};
 
     std::mutex gate_mu;
     std::condition_variable gate_cv;
@@ -80,7 +80,7 @@ TEST(SingleFlightTest, PropagatesExceptionAndCleansUp) {
     };
 
     constexpr int kThreads = 4;
-    std::atomic<int> errors{0};
+    std::atomic<int> errors {0};
     std::vector<std::thread> threads;
     threads.reserve(kThreads);
     for (int i = 0; i < kThreads; ++i) {

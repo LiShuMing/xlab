@@ -3,6 +3,7 @@
 图像和音频都是本地用标准库（zlib/struct/wave）现场生成的真实编码，不依赖 PIL 或 torch。
 解码也在 Worker 里用标准库完成，目的是让“多模态的代价在解码、不在搬运”可测量。
 """
+
 import io
 import json
 import struct
@@ -13,7 +14,7 @@ import ray
 import ray.data
 from common import RUN_DIR, run, session
 
-IMAGE_SIDE = 24          # 24x24 RGB，够大能看出字节占比，够小不撑爆对象存储。
+IMAGE_SIDE = 24  # 24x24 RGB，够大能看出字节占比，够小不撑爆对象存储。
 AUDIO_RATE = 8000
 AUDIO_FRAMES = 400
 
@@ -33,8 +34,9 @@ def make_png(seed):
         return struct.pack(">I", len(data)) + body + struct.pack(">I", crc)
 
     header = struct.pack(">IIBBBBB", IMAGE_SIDE, IMAGE_SIDE, 8, 2, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", idat) + chunk(b"IEND", b""))
+    return (
+        b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+    )
 
 
 def make_wav(seed):
@@ -60,9 +62,9 @@ def decode_png(batch):
         width, height = struct.unpack(">II", data[16:24])
         cursor, idat = 8, b""
         while cursor < len(data):
-            length = struct.unpack(">I", data[cursor: cursor + 4])[0]
-            tag = data[cursor + 4: cursor + 8]
-            body = data[cursor + 8: cursor + 8 + length]
+            length = struct.unpack(">I", data[cursor : cursor + 4])[0]
+            tag = data[cursor + 4 : cursor + 8]
+            body = data[cursor + 8 : cursor + 8 + length]
             if tag == b"IDAT":
                 idat += body
             cursor += 12 + length
@@ -104,8 +106,7 @@ def analyze_text(batch):
     return {
         "doc_id": batch["doc_id"],
         "text_len": np.asarray([len(str(t)) for t in batch["text"]], dtype=np.int64),
-        "word_count": np.asarray([len(str(t).split()) for t in batch["text"]],
-                                 dtype=np.int64),
+        "word_count": np.asarray([len(str(t).split()) for t in batch["text"]], dtype=np.int64),
     }
 
 
@@ -113,13 +114,15 @@ def build_rows(count):
     words = ["ray", "shuffle", "operator", "multimodal", "block", "batch"]
     rows = []
     for doc_id in range(count):
-        rows.append({
-            "doc_id": doc_id,
-            "modality": ("image", "audio", "text")[doc_id % 3],
-            "text": " ".join(words[doc_id % len(words):][:3] + [f"doc{doc_id}"]),
-            "image_png": make_png(doc_id),
-            "audio_wav": make_wav(doc_id),
-        })
+        rows.append(
+            {
+                "doc_id": doc_id,
+                "modality": ("image", "audio", "text")[doc_id % 3],
+                "text": " ".join(words[doc_id % len(words) :][:3] + [f"doc{doc_id}"]),
+                "image_png": make_png(doc_id),
+                "audio_wav": make_wav(doc_id),
+            }
+        )
     return rows
 
 
@@ -151,9 +154,11 @@ def section_decode_by_modality(path, expected_rows):
     """三种模态各自解码，资源请求不同：图像重、音频中、文本轻。"""
     observations = {}
 
-    images = ray.data.read_parquet(str(path)).select_columns(
-        ["doc_id", "image_png"]
-    ).map_batches(decode_png, batch_size=8, batch_format="numpy", num_cpus=1)
+    images = (
+        ray.data.read_parquet(str(path))
+        .select_columns(["doc_id", "image_png"])
+        .map_batches(decode_png, batch_size=8, batch_format="numpy", num_cpus=1)
+    )
     image_rows = images.materialize().take_all()
     observations["image"] = {
         "rows": len(image_rows),
@@ -161,12 +166,13 @@ def section_decode_by_modality(path, expected_rows):
         "avg_bytes": round(float(np.mean([r["image_bytes"] for r in image_rows])), 1),
     }
     assert len(image_rows) == expected_rows
-    assert all(r["image_w"] == IMAGE_SIDE and r["image_h"] == IMAGE_SIDE
-               for r in image_rows)
+    assert all(r["image_w"] == IMAGE_SIDE and r["image_h"] == IMAGE_SIDE for r in image_rows)
 
-    audio = ray.data.read_parquet(str(path)).select_columns(
-        ["doc_id", "audio_wav"]
-    ).map_batches(decode_wav, batch_size=8, batch_format="numpy", num_cpus=1)
+    audio = (
+        ray.data.read_parquet(str(path))
+        .select_columns(["doc_id", "audio_wav"])
+        .map_batches(decode_wav, batch_size=8, batch_format="numpy", num_cpus=1)
+    )
     audio_rows = audio.materialize().take_all()
     observations["audio"] = {
         "rows": len(audio_rows),
@@ -178,9 +184,11 @@ def section_decode_by_modality(path, expected_rows):
     assert all(r["audio_frames"] == AUDIO_FRAMES for r in audio_rows)
     assert all(r["audio_rate"] == AUDIO_RATE for r in audio_rows)
 
-    text = ray.data.read_parquet(str(path)).select_columns(
-        ["doc_id", "text"]
-    ).map_batches(analyze_text, batch_size=8, batch_format="numpy", num_cpus=0.25)
+    text = (
+        ray.data.read_parquet(str(path))
+        .select_columns(["doc_id", "text"])
+        .map_batches(analyze_text, batch_size=8, batch_format="numpy", num_cpus=0.25)
+    )
     text_rows = text.materialize().take_all()
     observations["text"] = {
         "rows": len(text_rows),
@@ -209,9 +217,12 @@ def section_narrow_then_shuffle(path):
             ),
         }
 
-    narrow = ray.data.read_parquet(str(path)).select_columns(
-        ["doc_id", "modality", "text"]
-    ).map_batches(features, batch_size=8, batch_format="numpy").materialize()
+    narrow = (
+        ray.data.read_parquet(str(path))
+        .select_columns(["doc_id", "modality", "text"])
+        .map_batches(features, batch_size=8, batch_format="numpy")
+        .materialize()
+    )
     narrow_bytes = dataset_bytes(narrow)
 
     grouped_wide = wide.groupby("modality").count().materialize()
@@ -242,9 +253,18 @@ def experiment():
         pruning = section_column_pruning(root)
         decoded = section_decode_by_modality(root, expected_rows)
         narrowed = section_narrow_then_shuffle(root)
-        print(json.dumps({
-            "pruning": pruning, "decoded": decoded, "narrowed": narrowed,
-        }, ensure_ascii=False, indent=2), flush=True)
+        print(
+            json.dumps(
+                {
+                    "pruning": pruning,
+                    "decoded": decoded,
+                    "narrowed": narrowed,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            flush=True,
+        )
         return {
             "scope": (
                 "真实 PNG/WAV 编码与标准库解码，全程 CPU、无 PIL/torch/GPU；"

@@ -52,7 +52,9 @@ def main() -> None:
     group_size = 8
     max_new_tokens = 32
     temperature = 0.7
-    seeds_per_prompt = [[1000 + p * 100 + g for g in range(group_size)] for p in range(len(prompts))]
+    seeds_per_prompt = [
+        [1000 + p * 100 + g for g in range(group_size)] for p in range(len(prompts))
+    ]
 
     # 0. Sanity greedy parity check on real Qwen3-0.6B weights (1 prompt, 16 tokens)
     ref_greedy = generate(model, prompts[0], max_new_tokens=16, temperature=0.0, eos_id=eos_id)
@@ -113,7 +115,9 @@ def main() -> None:
         eviction_policy="lfu",
     )
     # Warmup metal shader & engine
-    _, _ = rollout.rollout_group(prompts[0], group_size=2, max_new_tokens=4, temperature=0.7, eos_id=eos_id)
+    _, _ = rollout.rollout_group(
+        prompts[0], group_size=2, max_new_tokens=4, temperature=0.7, eos_id=eos_id
+    )
     rollout.invalidate_prefix_cache()
 
     _, m_bridge = rollout.rollout_batch(

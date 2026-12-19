@@ -121,10 +121,7 @@ def generate_vision_png(image_spec: dict[str, Any]) -> bytes:
             changed_cells=changed,
         )
     if gen == "flamegraph":
-        frames = [
-            (int(f[0]), int(f[1]), int(f[2]), str(f[3]), str(f[4]))
-            for f in params["frames"]
-        ]
+        frames = [(int(f[0]), int(f[1]), int(f[2]), str(f[3]), str(f[4])) for f in params["frames"]]
         return make_flamegraph_png(frames)
     if gen == "latency_qps_dashboard":
         return make_latency_qps_dashboard_png(
@@ -133,10 +130,7 @@ def generate_vision_png(image_spec: dict[str, Any]) -> bytes:
             qps=[int(v) for v in params["qps"]],
         )
     if gen == "dense_flamegraph":
-        frames = [
-            (int(f[0]), int(f[1]), int(f[2]), str(f[3]), str(f[4]))
-            for f in params["frames"]
-        ]
+        frames = [(int(f[0]), int(f[1]), int(f[2]), str(f[3]), str(f[4])) for f in params["frames"]]
         return make_dense_flamegraph_png(frames)
     if gen == "dense_color_letter_matrix":
         return make_dense_color_letter_matrix_png(
@@ -212,9 +206,7 @@ def _eval_json_rule(
             ok = False
         else:
             got_set = {
-                (item.get("row"), item.get("col"))
-                for item in actual
-                if isinstance(item, dict)
+                (item.get("row"), item.get("col")) for item in actual if isinstance(item, dict)
             }
             exp_set = {(int(c[0]), int(c[1])) for c in expected}
             ok = got_set == exp_set
@@ -551,8 +543,10 @@ def eval_countdown_expr(expr: str, allowed_numbers: list[int]) -> tuple[Fraction
     def _visit(node: ast.AST) -> Fraction:
         if isinstance(node, ast.Expression):
             return _visit(node.body)
-        if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(
-            node.value, bool
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, int)
+            and not isinstance(node.value, bool)
         ):
             used.append(node.value)
             return Fraction(node.value)
@@ -941,7 +935,10 @@ def _build_unsat_or_assignment_grader(
             violated = [c["id"] for c in constraints if not eval_constraint_expr(c["expr"], env)]
             if violated:
                 return 0.0, f"assignment violates constraints: {violated}"
-            return 1.0, f"valid SAT assignment verified ({len(constraints)}/{len(constraints)} clauses)"
+            return (
+                1.0,
+                f"valid SAT assignment verified ({len(constraints)}/{len(constraints)} clauses)",
+            )
 
         # Expected UNSAT
         if got_sat:

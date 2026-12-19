@@ -57,4 +57,6 @@ fmt-check:
 		echo "SKIP: clang-format not found on PATH"; \
 		exit 0; \
 	fi
-	@clang-format --dry-run --Werror --style=file ccbench/bench/*.cpp algo/src/oi/*.cc
+	@find ccbench/bench algo/src/oi algo/src/algo cclab/src cclab/test \
+		-type f \( -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
+		-exec clang-format --dry-run --Werror --style=file {} +

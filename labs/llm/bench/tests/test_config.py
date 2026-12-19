@@ -70,7 +70,9 @@ LLM_BASE_URL=https://api.example.com/v1
 
     def test_quoted_values_are_stripped(self, temp_env_file, monkeypatch):
         """Values with quotes are stripped correctly."""
-        temp_env_file.write_text('LLM_MODEL="quoted-model"\nLLM_BASE_URL=\'https://api.example.com/v1\'\n')
+        temp_env_file.write_text(
+            "LLM_MODEL=\"quoted-model\"\nLLM_BASE_URL='https://api.example.com/v1'\n"
+        )
         monkeypatch.setattr("llm_benchmark.config._env_path", lambda: temp_env_file)
         config = load_config()
         assert config.default_model == "quoted-model"

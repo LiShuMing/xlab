@@ -1,6 +1,7 @@
 """
 This module contains the main component of ToyDB: the database.
 """
+
 from typing import Dict, Iterator, Set, Type
 
 from .storages import JSONStorage, Storage
@@ -75,7 +76,7 @@ class ToyDB(TableBase):
     #: The name of the default table
     #:
     #: .. versionadded:: 4.0
-    default_table_name = '_default'
+    default_table_name = "_default"
 
     #: The class that will be used by default to create storage instances
     #:
@@ -87,7 +88,7 @@ class ToyDB(TableBase):
         Create a new instance of ToyDB.
         """
 
-        storage = kwargs.pop('storage', self.default_storage_class)
+        storage = kwargs.pop("storage", self.default_storage_class)
 
         # Prepare the storage
         self._storage: Storage = storage(*args, **kwargs)
@@ -97,15 +98,15 @@ class ToyDB(TableBase):
 
     def __repr__(self):
         args = [
-            'tables={}'.format(list(self.tables())),
-            'tables_count={}'.format(len(self.tables())),
-            'default_table_documents_count={}'.format(self.__len__()),
-            'all_tables_documents_count={}'.format(
-                ['{}={}'.format(table, len(self.table(table)))
-                 for table in self.tables()]),
+            "tables={}".format(list(self.tables())),
+            "tables_count={}".format(len(self.tables())),
+            "default_table_documents_count={}".format(self.__len__()),
+            "all_tables_documents_count={}".format(
+                ["{}={}".format(table, len(self.table(table))) for table in self.tables()]
+            ),
         ]
 
-        return '<{} {}>'.format(type(self).__name__, ', '.join(args))
+        return "<{} {}>".format(type(self).__name__, ", ".join(args))
 
     def table(self, name: str, **kwargs) -> Table:
         """
@@ -220,8 +221,8 @@ class ToyDB(TableBase):
         To ensure this method is called, the ToyDB instance can be used as a
         context manager::
 
-            with ToyDB('data.json') as db:
-                db.insert({'foo': 'bar'})
+            with ToyDB("data.json") as db:
+                db.insert({"foo": "bar"})
 
         Upon leaving this context, the ``close`` method will be called.
         """
@@ -260,7 +261,7 @@ class ToyDB(TableBase):
         """
         Get the total number of documents in the default table.
 
-        >>> db = ToyDB('db.json')
+        >>> db = ToyDB("db.json")
         >>> len(db)
         0
         """

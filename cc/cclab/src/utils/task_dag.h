@@ -59,8 +59,8 @@ TaskGraph<TaskId> BuildTaskGraph(const std::vector<TaskId>& tasks,
 // Finds one directed cycle [v0, v1, ..., v0] using iterative 3-color DFS.
 // Returns std::nullopt if the graph is a DAG.
 template <typename TaskId>
-std::optional<std::vector<TaskId>> FindCycle(
-    const std::vector<TaskId>& tasks, const std::vector<std::pair<TaskId, TaskId>>& edges) {
+std::optional<std::vector<TaskId>> FindCycle(const std::vector<TaskId>& tasks,
+                                             const std::vector<std::pair<TaskId, TaskId>>& edges) {
     auto g = detail::BuildTaskGraph(tasks, edges);
     // 0 = unvisited, 1 = visiting (on stack), 2 = done
     std::unordered_map<TaskId, int> state;
@@ -80,7 +80,7 @@ std::optional<std::vector<TaskId>> FindCycle(
         }
 
         std::vector<Frame> stack;
-        stack.push_back(Frame{start, 0});
+        stack.push_back(Frame {start, 0});
         state[start] = 1;
 
         while (!stack.empty()) {
@@ -103,7 +103,7 @@ std::optional<std::vector<TaskId>> FindCycle(
                 if (state[v] == 0) {
                     parent[v] = top.node;
                     state[v] = 1;
-                    stack.push_back(Frame{v, 0});
+                    stack.push_back(Frame {v, 0});
                 }
             } else {
                 state[top.node] = 2;
@@ -170,7 +170,7 @@ std::vector<TaskId> TopoSort(const std::vector<TaskId>& tasks,
 // Throws CycleDetectedError if a cycle exists.
 template <typename TaskId>
 std::vector<std::vector<TaskId>> ScheduleLayers(
-    const std::vector<TaskId>& tasks, const std::vector<std::pair<TaskId, TaskId>>& edges) {
+        const std::vector<TaskId>& tasks, const std::vector<std::pair<TaskId, TaskId>>& edges) {
     auto g = detail::BuildTaskGraph(tasks, edges);
     std::queue<TaskId> q;
     for (const auto& u : g.nodes) {

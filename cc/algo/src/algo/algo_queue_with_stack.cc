@@ -9,6 +9,7 @@ private:
     // mutex for thread safety
     std::mutex mtx;
     std::condition_variable cv;
+
 public:
     ConcurrentQueueWithStack() {}
     ~ConcurrentQueueWithStack() {}

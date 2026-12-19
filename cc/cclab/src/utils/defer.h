@@ -5,11 +5,11 @@
 namespace xlab {
 
 class Defer {
-  public:
+public:
     typedef std::function<void()> task;
 
-  public:
-    explicit Defer(const task &t = nullptr) : cancel_(false), t_(t) {}
+public:
+    explicit Defer(const task& t = nullptr) : cancel_(false), t_(t) {}
 
     ~Defer() {
         if (!cancel_ && t_) {
@@ -17,14 +17,14 @@ class Defer {
         }
     }
 
-  public:
+public:
     void cancel() { cancel_ = true; }
 
-  private:
-    Defer(const Defer &);
-    Defer &operator=(const Defer &);
+private:
+    Defer(const Defer&);
+    Defer& operator=(const Defer&);
 
-  private:
+private:
     bool cancel_;
     task t_;
 

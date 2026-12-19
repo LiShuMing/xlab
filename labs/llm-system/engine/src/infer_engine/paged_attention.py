@@ -292,9 +292,11 @@ def paged_attention_decode_reference(
         if kv_repeat > 1:
             k_seq = k_seq.repeat_interleave(kv_repeat, dim=1)
             v_seq = v_seq.repeat_interleave(kv_repeat, dim=1)
-        out[s] = F.scaled_dot_product_attention(
-            q[s : s + 1].unsqueeze(2), k_seq, v_seq, is_causal=False
-        ).squeeze(0).squeeze(1)
+        out[s] = (
+            F.scaled_dot_product_attention(q[s : s + 1].unsqueeze(2), k_seq, v_seq, is_causal=False)
+            .squeeze(0)
+            .squeeze(1)
+        )
     return out
 
 

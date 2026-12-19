@@ -146,7 +146,9 @@ def _worker_noisy_neighbor(ready_evt, start_evt, stop_evt, out_q, seed: int = 43
         torch.cuda.synchronize()
         gemms += 1
     dt_s = time.perf_counter() - t0
-    out_q.put({"bg_gemms": gemms, "bg_tflops": round((gemms * 2 * 4096**3) / max(dt_s, 1e-6) / 1e12, 1)})
+    out_q.put(
+        {"bg_gemms": gemms, "bg_tflops": round((gemms * 2 * 4096**3) / max(dt_s, 1e-6) / 1e12, 1)}
+    )
 
 
 def bench_multiprocess_noisy_neighbor(seed: int = 42) -> dict[str, Any]:
@@ -171,9 +173,7 @@ def bench_multiprocess_noisy_neighbor(seed: int = 42) -> dict[str, Any]:
     p_lat = ctx.Process(
         target=_worker_latency_probe, args=(r_lat, go_evt, stop_evt, q_lat, iters, seed + 1)
     )
-    p_bg = ctx.Process(
-        target=_worker_noisy_neighbor, args=(r_bg, go_evt, stop_evt, q_bg, seed + 2)
-    )
+    p_bg = ctx.Process(target=_worker_noisy_neighbor, args=(r_bg, go_evt, stop_evt, q_bg, seed + 2))
     p_lat.start()
     p_bg.start()
     r_lat.wait()

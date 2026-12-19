@@ -24,33 +24,26 @@ template <typename Token>
 class PrefixCacheManager {
 public:
     struct TreeNode {
-        Token token{};
-        int num_blocks{0};
-        int ref_count{0};
-        int locked_children{0};
-        uint64_t last_access{0};
+        Token token {};
+        int num_blocks {0};
+        int ref_count {0};
+        int locked_children {0};
+        uint64_t last_access {0};
 
-        TreeNode* parent{nullptr};
+        TreeNode* parent {nullptr};
         std::unordered_map<Token, std::unique_ptr<TreeNode>> children;
 
-        TreeNode* prev_lru{nullptr};
-        TreeNode* next_lru{nullptr};
-        bool in_lru{false};
+        TreeNode* prev_lru {nullptr};
+        TreeNode* next_lru {nullptr};
+        bool in_lru {false};
 
         TreeNode() = default;
         TreeNode(Token tok, int blocks, TreeNode* p = nullptr, uint64_t access_time = 0)
-            : token(std::move(tok)),
-              num_blocks(blocks),
-              last_access(access_time),
-              parent(p) {}
+                : token(std::move(tok)), num_blocks(blocks), last_access(access_time), parent(p) {}
 
-        [[nodiscard]] bool IsLocked() const {
-            return ref_count > 0 || locked_children > 0;
-        }
+        [[nodiscard]] bool IsLocked() const { return ref_count > 0 || locked_children > 0; }
 
-        [[nodiscard]] bool IsEvictable() const {
-            return ref_count == 0 && children.empty();
-        }
+        [[nodiscard]] bool IsEvictable() const { return ref_count == 0 && children.empty(); }
     };
 
     PrefixCacheManager() {
@@ -105,8 +98,7 @@ public:
             RemoveFromLru(parent);
         }
 
-        auto child = std::make_unique<TreeNode>(
-            token, num_blocks, parent, ++time_counter_);
+        auto child = std::make_unique<TreeNode>(token, num_blocks, parent, ++time_counter_);
         TreeNode* raw_child = child.get();
         parent->children.emplace(token, std::move(child));
         total_cached_blocks_ += num_blocks;
@@ -261,9 +253,9 @@ private:
     TreeNode head_;
     TreeNode tail_;
 
-    uint64_t time_counter_{0};
-    int total_cached_blocks_{0};
-    int evictable_blocks_{0};
+    uint64_t time_counter_ {0};
+    int total_cached_blocks_ {0};
+    int evictable_blocks_ {0};
 };
 
 } // namespace cclab

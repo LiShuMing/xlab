@@ -84,7 +84,10 @@ class BlenderLabOfflineTests(unittest.TestCase):
                 continue
             if ".local" in path.parts or "__pycache__" in path.parts:
                 continue
-            if path.suffix not in {".py", ".md", ".sh", ".json", ".toml"} and path.name != "Makefile":
+            if (
+                path.suffix not in {".py", ".md", ".sh", ".json", ".toml"}
+                and path.name != "Makefile"
+            ):
                 continue
             if path.resolve() == Path(__file__).resolve():
                 continue

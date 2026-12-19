@@ -66,9 +66,18 @@ REPO_PATCH_TOOLS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "Relative file path inside workspace."},
-                    "start_line": {"type": "integer", "description": "1-based start line (default 1)."},
-                    "end_line": {"type": "integer", "description": "1-based inclusive end line (default 250)."},
+                    "path": {
+                        "type": "string",
+                        "description": "Relative file path inside workspace.",
+                    },
+                    "start_line": {
+                        "type": "integer",
+                        "description": "1-based start line (default 1).",
+                    },
+                    "end_line": {
+                        "type": "integer",
+                        "description": "1-based inclusive end line (default 250).",
+                    },
                 },
                 "required": ["path"],
             },
@@ -123,7 +132,10 @@ REPO_PATCH_TOOLS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "summary": {"type": "string", "description": "Concise summary of root causes and edits."},
+                    "summary": {
+                        "type": "string",
+                        "description": "Concise summary of root causes and edits.",
+                    },
                 },
                 "required": ["summary"],
             },
@@ -173,7 +185,11 @@ def discover_repo_patch_tasks(suite_dir: Path | None = None) -> list[RepoPatchTa
             if not (fixture_dir / sub).is_dir():
                 raise ValueError(f"{p}: fixture {fixture_dir} missing required '{sub}/' directory")
         raw_tags = fm.get("tags") or []
-        tags = tuple(str(t).strip() for t in raw_tags) if isinstance(raw_tags, list) else (str(raw_tags),)
+        tags = (
+            tuple(str(t).strip() for t in raw_tags)
+            if isinstance(raw_tags, list)
+            else (str(raw_tags),)
+        )
         tasks.append(
             RepoPatchTask(
                 task_id=task_id,
@@ -518,7 +534,9 @@ async def run_repo_patch_task(
                 raw_args = fn.get("arguments")
                 if isinstance(raw_args, str):
                     parsed_args, parse_err = parse_json_safe(raw_args)
-                    call_args = parsed_args if (not parse_err and isinstance(parsed_args, dict)) else {}
+                    call_args = (
+                        parsed_args if (not parse_err and isinstance(parsed_args, dict)) else {}
+                    )
                 elif isinstance(raw_args, dict):
                     call_args = raw_args
                 else:
@@ -691,7 +709,9 @@ async def run_repo_patch_benchmark(
         "benchmark_version": __version__,
         "generated_at": started,
         "endpoint": endpoint_cfg.base_url,
-        "tasks": [{"task_id": t.task_id, "title": t.title, "max_turns": t.max_turns} for t in tasks],
+        "tasks": [
+            {"task_id": t.task_id, "title": t.title, "max_turns": t.max_turns} for t in tasks
+        ],
         "targets": [
             {"model": m, "profile": p.name, "profile_params": p.to_metadata()}
             for m, p in model_profiles
@@ -737,9 +757,7 @@ def render_repo_patch_markdown(report: dict[str, Any]) -> str:
         vg = r["visible_grade"]
         hg = r["holdout_grade"]
         c_pct = (
-            round(100.0 * r["cached_tokens"] / r["prompt_tokens"], 1)
-            if r["prompt_tokens"]
-            else 0.0
+            round(100.0 * r["cached_tokens"] / r["prompt_tokens"], 1) if r["prompt_tokens"] else 0.0
         )
         files_s = ", ".join(r["touched_files"]) or "(none)"
         lines.append(
@@ -756,7 +774,7 @@ def render_repo_patch_markdown(report: dict[str, Any]) -> str:
 
 def _format_diff_html(diff_text: str) -> str:
     if not diff_text.strip():
-        return "<p class=\"muted\">(empty git diff)</p>"
+        return '<p class="muted">(empty git diff)</p>'
     lines_html: list[str] = []
     for ln in diff_text.splitlines():
         e = esc(ln)
@@ -845,7 +863,11 @@ def render_repo_patch_html(report: dict[str, Any]) -> str:
         anchor = f"patch-{idx}"
         mkey = f"{r['model']}@{r['profile']}"
         verdict = str(r["verdict"])
-        tone = "ok" if verdict == "pass_holdout" else ("warn" if verdict == "visible_only_overfit" else "bad")
+        tone = (
+            "ok"
+            if verdict == "pass_holdout"
+            else ("warn" if verdict == "visible_only_overfit" else "bad")
+        )
         vg = r["visible_grade"]
         hg = r["holdout_grade"]
         search_hay = f"{r['task_id']} {mkey} {verdict} {' '.join(r['touched_files'])}"
@@ -870,14 +892,16 @@ def render_repo_patch_html(report: dict[str, Any]) -> str:
         tl_rows = []
         for step in r.get("timeline") or []:
             tcalls = step.get("tool_calls") or []
-            tc_desc = "; ".join(
-                f"{tc['tool']}({'ERR' if tc['is_error'] else 'ok'})" for tc in tcalls
-            ) or step.get("event") or "final-text"
+            tc_desc = (
+                "; ".join(f"{tc['tool']}({'ERR' if tc['is_error'] else 'ok'})" for tc in tcalls)
+                or step.get("event")
+                or "final-text"
+            )
             tl_rows.append(
-                f"<tr><td class=\"numeric\">{step.get('turn')}</td>"
-                f"<td class=\"numeric\">{step.get('latency_ms', 0):.0f}</td>"
-                f"<td class=\"numeric\">{step.get('prompt_tokens', 0):,} / {step.get('cached_tokens', 0):,}</td>"
-                f"<td class=\"numeric\">{step.get('completion_tokens', 0):,} (R:{step.get('reasoning_tokens', 0):,})</td>"
+                f'<tr><td class="numeric">{step.get("turn")}</td>'
+                f'<td class="numeric">{step.get("latency_ms", 0):.0f}</td>'
+                f'<td class="numeric">{step.get("prompt_tokens", 0):,} / {step.get("cached_tokens", 0):,}</td>'
+                f'<td class="numeric">{step.get("completion_tokens", 0):,} (R:{step.get("reasoning_tokens", 0):,})</td>'
                 f"<td><code>{esc(tc_desc)}</code></td></tr>"
             )
         detail_blocks.append(

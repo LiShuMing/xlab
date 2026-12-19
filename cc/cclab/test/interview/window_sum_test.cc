@@ -1,3 +1,5 @@
+#include "utils/window_sum.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -7,8 +9,6 @@
 #include <stdexcept>
 #include <unordered_set>
 #include <vector>
-
-#include "utils/window_sum.h"
 
 namespace {
 

@@ -1,4 +1,5 @@
 """只模拟 GPU 记账；不导入 CUDA，不声称验证显存或真实 GPU 性能。"""
+
 import os
 
 import ray
@@ -8,8 +9,11 @@ from common import run, session
 @ray.remote(num_cpus=1, num_gpus=0.5)
 class HalfGPU:
     def info(self):
-        return {"pid": os.getpid(), "gpu_ids": ray.get_gpu_ids(),
-                "CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES")}
+        return {
+            "pid": os.getpid(),
+            "gpu_ids": ray.get_gpu_ids(),
+            "CUDA_VISIBLE_DEVICES": os.environ.get("CUDA_VISIBLE_DEVICES"),
+        }
 
 
 def experiment():
@@ -26,9 +30,12 @@ def experiment():
         ray.kill(first, no_restart=True)
         admitted = ray.get(waiting, timeout=30)
         assert admitted["gpu_ids"] == assigned[0]["gpu_ids"]
-        return {"scope": "真实 Ray 调度，虚拟 GPU 资源，无 CUDA 执行",
-                "first_two": assigned, "third_waited": True,
-                "third_after_release": admitted}
+        return {
+            "scope": "真实 Ray 调度，虚拟 GPU 资源，无 CUDA 执行",
+            "first_two": assigned,
+            "third_waited": True,
+            "third_after_release": admitted,
+        }
 
 
 if __name__ == "__main__":

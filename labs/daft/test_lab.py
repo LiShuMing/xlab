@@ -26,8 +26,9 @@ class DataOwnershipTests(unittest.TestCase):
             owned = data / "part-0000.parquet"
             owned.write_bytes(b"owned-data")
             manifest = {
-                "files": [{"name": owned.name,
-                           "sha256": hashlib.sha256(owned.read_bytes()).hexdigest()}]
+                "files": [
+                    {"name": owned.name, "sha256": hashlib.sha256(owned.read_bytes()).hexdigest()}
+                ]
             }
             (data / "manifest.json").write_text(json.dumps(manifest))
             conflict = data / "part-0001.parquet"
@@ -43,9 +44,9 @@ class DataOwnershipTests(unittest.TestCase):
             numpy = types.ModuleType("numpy")
             numpy.int64 = int
             numpy.arange = lambda *args, **kwargs: self.fail(
-                "Reached computation before rejecting an unowned partition")
-            modules = {"numpy": numpy, "pyarrow": arrow,
-                       "pyarrow.parquet": parquet}
+                "Reached computation before rejecting an unowned partition"
+            )
+            modules = {"numpy": numpy, "pyarrow": arrow, "pyarrow.parquet": parquet}
             with (
                 patch.object(lab, "LOCAL", local),
                 patch.dict("sys.modules", modules),

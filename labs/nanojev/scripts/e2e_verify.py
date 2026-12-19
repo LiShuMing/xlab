@@ -99,7 +99,11 @@ def run_suite(
     status, body = http_request(base_url, "/api/health")
     assert status == 200, f"/api/health returned {status}"
     health = json.loads(body.decode("utf-8"))
-    assert health["ready"] is True and health["model_loaded_once"] is True and health["provider_calls"] == 0
+    assert (
+        health["ready"] is True
+        and health["model_loaded_once"] is True
+        and health["provider_calls"] == 0
+    )
     static_routes = ["/", "/dev/index.html", "/dev/side-by-side.html", "/dev/predict-position.html"]
     route_sizes = {}
     for route in static_routes:
@@ -108,7 +112,11 @@ def run_suite(
         route_sizes[route] = len(raw)
     st_trav, _ = http_request(base_url, "/../.env")
     assert st_trav == 404, f"Path traversal should return 404, got {st_trav}"
-    report["checks"]["health_and_static"] = {"passed": True, "health": health, "routes": route_sizes}
+    report["checks"]["health_and_static"] = {
+        "passed": True,
+        "health": health,
+        "routes": route_sizes,
+    }
 
     # 2. Repeat determinism & execution invariants
     base_payload = make_core_payload()
@@ -131,7 +139,10 @@ def run_suite(
         repeat_deltas.extend(abs(p1[k] - p2[k]) for k in p1)
     max_repeat_delta = max(repeat_deltas)
     assert max_repeat_delta < 1e-5, f"Non-deterministic repeat delta: {max_repeat_delta}"
-    report["checks"]["repeat_determinism"] = {"passed": True, "max_abs_prob_delta": max_repeat_delta}
+    report["checks"]["repeat_determinism"] = {
+        "passed": True,
+        "max_abs_prob_delta": max_repeat_delta,
+    }
 
     # 3. Choice permutation invariance (reversed options must preserve probabilities per option key)
     perm_payload = copy.deepcopy(base_payload)
@@ -145,7 +156,10 @@ def run_suite(
     orig_choice = r1["states"][0]["answers"]["next_move"]["probabilities"]
     perm_choice = rp["states"][0]["answers"]["next_move"]["probabilities"]
     perm_delta = max(abs(orig_choice[k] - perm_choice[k]) for k in orig_choice)
-    assert rp["states"][0]["answers"]["next_move"]["choice"] == r1["states"][0]["answers"]["next_move"]["choice"]
+    assert (
+        rp["states"][0]["answers"]["next_move"]["choice"]
+        == r1["states"][0]["answers"]["next_move"]["choice"]
+    )
     assert perm_delta < 1e-4, f"Choice permutation delta too large: {perm_delta}"
     report["checks"]["choice_permutation_invariance"] = {
         "passed": True,
@@ -165,7 +179,10 @@ def run_suite(
         id_deltas.extend(abs(p_orig[k] - p_ren[k]) for k in p_orig)
     max_id_delta = max(id_deltas)
     assert max_id_delta < 1e-5, f"ID isolation delta too large: {max_id_delta}"
-    report["checks"]["transport_id_isolation"] = {"passed": True, "max_abs_prob_delta": max_id_delta}
+    report["checks"]["transport_id_isolation"] = {
+        "passed": True,
+        "max_abs_prob_delta": max_id_delta,
+    }
 
     # 5. Error & guardrail checks
     st_empty, _ = http_request(base_url, "/api/evaluate", {"states": []})
@@ -276,7 +293,10 @@ def run_suite(
         argmax_match = True
         for qid, mps_ans in r1["states"][0]["answers"].items():
             cpu_ans = cpu_res["states"][0]["answers"][qid]
-            diff = max(abs(mps_ans["probabilities"][k] - cpu_ans["probabilities"][k]) for k in mps_ans["probabilities"])
+            diff = max(
+                abs(mps_ans["probabilities"][k] - cpu_ans["probabilities"][k])
+                for k in mps_ans["probabilities"]
+            )
             parity_deltas[qid] = diff
             if mps_ans.get("choice", mps_ans.get("level", mps_ans.get("value"))) != cpu_ans.get(
                 "choice", cpu_ans.get("level", cpu_ans.get("value"))

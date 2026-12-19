@@ -88,22 +88,6 @@ void setup_benchmarks() {
     init_random_indices(random_indices_MEMORY, size_memory, max_iters);
 }
 
-// Get array reference by name
-static std::vector<Item>& get_array(const std::string& level) {
-    if (level == "L1") return obj_L1;
-    if (level == "L2") return obj_L2;
-    if (level == "L3") return obj_L3;
-    return obj_MEMORY;
-}
-
-// Get random indices reference by name
-static std::vector<size_t>& get_random_indices(const std::string& level) {
-    if (level == "L1") return random_indices_L1;
-    if (level == "L2") return random_indices_L2;
-    if (level == "L3") return random_indices_L3;
-    return random_indices_MEMORY;
-}
-
 // Calculate array size for a given cache factor
 static size_t calc_size(size_t full_size, double factor) {
     return static_cast<size_t>(full_size * factor / 100.0);

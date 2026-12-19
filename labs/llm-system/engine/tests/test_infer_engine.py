@@ -85,7 +85,9 @@ class InferEngineTests(unittest.TestCase):
         requested = os.environ.get("INFER_ENGINE_TEST_DEVICE", "auto")
         cls.device = resolve_device(requested)
         # Use FP32 for exact deterministic parity tests without BF16 rounding ambiguity.
-        cls.model = MiniLLM(TINY_TEST_CONFIG, seed=7).to(device=cls.device, dtype=torch.float32).eval()
+        cls.model = (
+            MiniLLM(TINY_TEST_CONFIG, seed=7).to(device=cls.device, dtype=torch.float32).eval()
+        )
         cls.prompts = [
             [1, 5, 9, 13, 17, 21, 25, 29, 33, 37, 41, 45, 49, 53, 57, 61, 65, 69, 73],
             [1, 5, 9, 13, 17, 21, 25, 29, 33, 37, 41, 45, 49, 53, 57, 61, 90, 91, 92, 93, 94],
@@ -120,7 +122,9 @@ class InferEngineTests(unittest.TestCase):
                 self.model, kv, max_num_batched_tokens=budget, max_running_seqs=8
             )
             for sid, p in enumerate(self.prompts):
-                engine.add_request(SequenceRequest(seq_id=sid, prompt_ids=p, max_new_tokens=self.max_new))
+                engine.add_request(
+                    SequenceRequest(seq_id=sid, prompt_ids=p, max_new_tokens=self.max_new)
+                )
 
             while engine.waiting or engine.running or engine.swapped:
                 engine.step()
@@ -152,7 +156,9 @@ class InferEngineTests(unittest.TestCase):
                 preemption_mode=mode,
             )
             for sid, p in enumerate(self.prompts):
-                engine.add_request(SequenceRequest(seq_id=sid, prompt_ids=p, max_new_tokens=self.max_new))
+                engine.add_request(
+                    SequenceRequest(seq_id=sid, prompt_ids=p, max_new_tokens=self.max_new)
+                )
 
             while engine.waiting or engine.running or engine.swapped:
                 engine.step()
@@ -176,12 +182,18 @@ class InferEngineTests(unittest.TestCase):
             dtype=torch.float32,
         )
         pc = RadixPrefixCache(kv.manager, eviction_policy="lru")
-        engine = ContinuousBatchingEngine(self.model, kv, max_num_batched_tokens=64, prefix_cache=pc)
+        engine = ContinuousBatchingEngine(
+            self.model, kv, max_num_batched_tokens=64, prefix_cache=pc
+        )
 
         # Run prompt 0 first so its prefix blocks enter the radix tree, then prompt 1 hits them.
-        engine.add_request(SequenceRequest(seq_id=0, prompt_ids=self.prompts[0], max_new_tokens=self.max_new))
+        engine.add_request(
+            SequenceRequest(seq_id=0, prompt_ids=self.prompts[0], max_new_tokens=self.max_new)
+        )
         engine.run_until_complete()
-        engine.add_request(SequenceRequest(seq_id=1, prompt_ids=self.prompts[1], max_new_tokens=self.max_new))
+        engine.add_request(
+            SequenceRequest(seq_id=1, prompt_ids=self.prompts[1], max_new_tokens=self.max_new)
+        )
         engine.run_until_complete()
 
         by_id = {r.seq_id: r for r in engine.finished}
@@ -197,7 +209,15 @@ class InferEngineTests(unittest.TestCase):
         hot_prefix = list(range(1, 17))  # 2 blocks of 8
         hit_counts: dict[str, int] = {}
         for policy in ("lru", "lfu"):
-            kv_p = PagedKVCache(1, num_blocks=4, num_kv_heads=1, block_size=8, head_dim=8, device="cpu", dtype=torch.float32)
+            kv_p = PagedKVCache(
+                1,
+                num_blocks=4,
+                num_kv_heads=1,
+                block_size=8,
+                head_dim=8,
+                device="cpu",
+                dtype=torch.float32,
+            )
             tree = RadixPrefixCache(kv_p.manager, eviction_policy=policy)
 
             # Warm hot prefix 4 times so LFU records high frequency.
@@ -231,8 +251,13 @@ class InferEngineTests(unittest.TestCase):
     def test_chunked_recompute_replays_before_emitting(self) -> None:
         cfg = self.model.cfg
         kv = PagedKVCache(
-            cfg.num_layers, 8, cfg.num_kv_heads, 8, cfg.head_dim,
-            device=self.device, dtype=torch.float32,
+            cfg.num_layers,
+            8,
+            cfg.num_kv_heads,
+            8,
+            cfg.head_dim,
+            device=self.device,
+            dtype=torch.float32,
         )
         engine = ContinuousBatchingEngine(
             self.model, kv, max_num_batched_tokens=13, max_running_seqs=3
@@ -248,8 +273,13 @@ class InferEngineTests(unittest.TestCase):
     def test_prefix_match_is_pinned_during_eviction(self) -> None:
         cfg = self.model.cfg
         kv = PagedKVCache(
-            cfg.num_layers, 3, cfg.num_kv_heads, 4, cfg.head_dim,
-            device=self.device, dtype=torch.float32,
+            cfg.num_layers,
+            3,
+            cfg.num_kv_heads,
+            4,
+            cfg.head_dim,
+            device=self.device,
+            dtype=torch.float32,
         )
         prefix_cache = RadixPrefixCache(kv.manager, eviction_policy="lfu")
         engine = ContinuousBatchingEngine(self.model, kv, prefix_cache=prefix_cache)
@@ -266,8 +296,9 @@ class InferEngineTests(unittest.TestCase):
         engine.add_request(SequenceRequest(2, prompt, 1))
         response = engine.run_until_complete()[-1]
         self.assertEqual(response.prefix_hit_tokens, len(cold))
-        self.assertEqual(response.generated_ids,
-                         greedy_generate_no_cache(self.model, prompt, 1, self.device))
+        self.assertEqual(
+            response.generated_ids, greedy_generate_no_cache(self.model, prompt, 1, self.device)
+        )
         self.assertGreater(prefix_cache.total_evictions, 0)
         prefix_cache.clear()
         kv.manager.check_invariants()
@@ -294,9 +325,9 @@ class InferEngineTests(unittest.TestCase):
 
     def test_m24_speculative_decoding_greedy_parity_and_lossless_sampling(self) -> None:
         # 1. Greedy parity with identical draft (100% accept) AND mismatched draft (low accept).
-        mismatched_draft = MiniLLM(TINY_TEST_CONFIG, seed=99).to(
-            device=self.device, dtype=torch.float32
-        ).eval()
+        mismatched_draft = (
+            MiniLLM(TINY_TEST_CONFIG, seed=99).to(device=self.device, dtype=torch.float32).eval()
+        )
 
         res_same = speculative_generate(
             self.model, self.model, self.prompts[0], self.max_new, gamma=4, temperature=0.0
@@ -538,9 +569,20 @@ class InferEngineTests(unittest.TestCase):
             positions_flat=torch.arange(len(prompt), device=self.device, dtype=torch.long),
             paged_kv=kv,
             block_ids=torch.tensor([b for b, _ in slots0], device=self.device, dtype=torch.long),
-            block_offsets=torch.tensor([o for _, o in slots0], device=self.device, dtype=torch.long),
+            block_offsets=torch.tensor(
+                [o for _, o in slots0], device=self.device, dtype=torch.long
+            ),
             batch_items=[
-                type("Item", (), {"seq_id": 0, "start_token_idx": 0, "num_new_tokens": len(prompt), "past_len": 0})()
+                type(
+                    "Item",
+                    (),
+                    {
+                        "seq_id": 0,
+                        "start_token_idx": 0,
+                        "num_new_tokens": len(prompt),
+                        "past_len": 0,
+                    },
+                )()
             ],
         )
         # 2. Fork seq 0 -> seq 1 at non-aligned offset 23.
@@ -564,7 +606,9 @@ class InferEngineTests(unittest.TestCase):
         self.assertNotEqual(kv.manager.page_tables[0][1], kv.manager.page_tables[1][1])
 
         logits = self.model.forward_paged(
-            input_ids_flat=torch.tensor([branch_a_tok, branch_b_tok], device=self.device, dtype=torch.long),
+            input_ids_flat=torch.tensor(
+                [branch_a_tok, branch_b_tok], device=self.device, dtype=torch.long
+            ),
             positions_flat=torch.tensor([23, 23], device=self.device, dtype=torch.long),
             paged_kv=kv,
             block_ids=torch.tensor([s0[0][0], s1[0][0]], device=self.device, dtype=torch.long),
@@ -598,7 +642,9 @@ class InferEngineTests(unittest.TestCase):
             device=self.device,
             dtype=torch.float32,
         )
-        engine = ContinuousBatchingEngine(self.model, kv, max_num_batched_tokens=64, max_running_seqs=16)
+        engine = ContinuousBatchingEngine(
+            self.model, kv, max_num_batched_tokens=64, max_running_seqs=16
+        )
         group = engine.add_group_request(
             prompt_ids=prompt,
             n=8,
@@ -634,7 +680,9 @@ class InferEngineTests(unittest.TestCase):
             dtype=torch.float32,
         )
         pc = RadixPrefixCache(kv.manager, eviction_policy="lru")
-        engine = ContinuousBatchingEngine(self.model, kv, max_num_batched_tokens=64, prefix_cache=pc)
+        engine = ContinuousBatchingEngine(
+            self.model, kv, max_num_batched_tokens=64, prefix_cache=pc
+        )
         req0 = SequenceRequest(seq_id=0, prompt_ids=self.prompts[0], max_new_tokens=8)
         engine.add_request(req0)
         # Step 1 completes prefill for req0; req0 is still running (decoding), NOT finished!
@@ -662,8 +710,12 @@ class InferEngineTests(unittest.TestCase):
         for dtype, tol in ((torch.float32, 1e-5), (torch.bfloat16, 1e-3)):
             bsz, heads, kv_heads, block_size, head_dim, num_blocks = 6, 8, 2, 16, 64, 32
             q = torch.randn(bsz, heads, head_dim, device=self.device, dtype=dtype)
-            k_pool = torch.randn(num_blocks, kv_heads, block_size, head_dim, device=self.device, dtype=dtype)
-            v_pool = torch.randn(num_blocks, kv_heads, block_size, head_dim, device=self.device, dtype=dtype)
+            k_pool = torch.randn(
+                num_blocks, kv_heads, block_size, head_dim, device=self.device, dtype=dtype
+            )
+            v_pool = torch.randn(
+                num_blocks, kv_heads, block_size, head_dim, device=self.device, dtype=dtype
+            )
             bt = torch.tensor(
                 [[0, 5, 2], [1, 7, 12], [3, 4, 6], [8, 9, 10], [11, 13, 14], [15, 16, 17]],
                 device=self.device,
@@ -673,7 +725,9 @@ class InferEngineTests(unittest.TestCase):
             out_kern = paged_attention_decode(q, k_pool, v_pool, bt, cl)
             out_ref = paged_attention_decode_reference(q, k_pool, v_pool, bt, cl)
             max_err = (out_kern.float() - out_ref.float()).abs().max().item()
-            self.assertLess(max_err, tol, f"PagedAttention kernel error {max_err} >= {tol} for {dtype}")
+            self.assertLess(
+                max_err, tol, f"PagedAttention kernel error {max_err} >= {tol} for {dtype}"
+            )
 
     def test_m35_mixed_cot_scheduling_policies_parity(self) -> None:
         for policy in ("fifo", "sjf", "decode_priority"):
@@ -694,7 +748,9 @@ class InferEngineTests(unittest.TestCase):
                 scheduling_policy=policy,
             )
             for sid, p in enumerate(self.prompts):
-                engine.add_request(SequenceRequest(seq_id=sid, prompt_ids=p, max_new_tokens=self.max_new))
+                engine.add_request(
+                    SequenceRequest(seq_id=sid, prompt_ids=p, max_new_tokens=self.max_new)
+                )
             engine.run_until_complete()
             by_id = {r.seq_id: r.generated_ids for r in engine.finished}
             for sid, ref in enumerate(self.refs):
@@ -704,7 +760,9 @@ class InferEngineTests(unittest.TestCase):
 
     def test_m35_moe_forward_dense_and_paged_parity(self) -> None:
         moe_model = (
-            MiniLLM(TINY_MOE_TEST_CONFIG, seed=19).to(device=self.device, dtype=torch.float32).eval()
+            MiniLLM(TINY_MOE_TEST_CONFIG, seed=19)
+            .to(device=self.device, dtype=torch.float32)
+            .eval()
         )
         prompt = self.prompts[0]
         ref = greedy_generate_no_cache(moe_model, prompt, 8, self.device)

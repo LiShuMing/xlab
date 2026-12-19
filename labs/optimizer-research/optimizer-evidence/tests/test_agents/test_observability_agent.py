@@ -62,7 +62,9 @@ class TestObservabilityAgentExecute:
 
     def test_observability_agent_execute_creates_artifacts(self, tmp_path: Path):
         """Execute creates observability/index.json."""
-        agent = ObservabilityAgent(engine="test", work_dir=str(tmp_path), source_path="/nonexistent")
+        agent = ObservabilityAgent(
+            engine="test", work_dir=str(tmp_path), source_path="/nonexistent"
+        )
         result = agent.execute()
 
         assert len(result.artifacts) == 1
@@ -99,7 +101,9 @@ public class ExplainAnalyzer {
             encoding="utf-8",
         )
 
-        agent = ObservabilityAgent(engine="test", work_dir=str(tmp_path), source_path=str(source_dir))
+        agent = ObservabilityAgent(
+            engine="test", work_dir=str(tmp_path), source_path=str(source_dir)
+        )
         result = agent.execute()
 
         assert result.status == "partial"

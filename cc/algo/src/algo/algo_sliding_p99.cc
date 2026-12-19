@@ -1,8 +1,8 @@
-#include "../include/fwd.h"
-
 #include <cstdint>
 #include <iomanip>
 #include <random>
+
+#include "../include/fwd.h"
 
 /**
  * 滑动窗口 P99（docs/q&a/qa6.md 第 352-359 行）。
@@ -36,13 +36,17 @@ void check(bool ok, const string& what) {
 }
 
 // nearest-rank 的 P99 名次：ceil(0.99 * N)，用整数算避免浮点边界
-uint64_t p99_rank(uint64_t total) { return (99 * total + 99) / 100; }
+uint64_t p99_rank(uint64_t total) {
+    return (99 * total + 99) / 100;
+}
 
 class SlidingP99 {
 public:
     SlidingP99(int64_t window_ms, int64_t bucket_ms, int max_latency_ms, int64_t grace_ms)
-        : window_ms_(window_ms), bucket_ms_(bucket_ms), max_latency_ms_(max_latency_ms),
-          grace_ms_(grace_ms) {
+            : window_ms_(window_ms),
+              bucket_ms_(bucket_ms),
+              max_latency_ms_(max_latency_ms),
+              grace_ms_(grace_ms) {
         int64_t slots = (window_ms + grace_ms) / bucket_ms + 2;
         slots_.resize(static_cast<size_t>(slots));
         for (auto& s : slots_) s.counts.assign(static_cast<size_t>(max_latency_ms_) + 1, 0);
@@ -92,7 +96,7 @@ public:
 
 private:
     struct Slot {
-        int64_t epoch = INT64_MIN;  // 该槽当前属于第几个桶
+        int64_t epoch = INT64_MIN; // 该槽当前属于第几个桶
         uint64_t total = 0;
         vector<uint32_t> counts;
     };
@@ -221,7 +225,7 @@ void demo_late_data() {
     SlidingP99 impl(kWindow, kBucket, kDomain, kGrace);
 
     const int64_t now = 60000;
-    for (int64_t t = 0; t <= now; t += 125) {  // 约 480 条/秒
+    for (int64_t t = 0; t <= now; t += 125) { // 约 480 条/秒
         for (int i = 0; i < 2; ++i) impl.add(t, 10 + static_cast<int>(t % 190));
     }
     int before = impl.query(now);
@@ -235,8 +239,8 @@ void demo_late_data() {
     // 超出 window+grace 的事件对任何未来窗口都无用，直接丢弃并计数
     const uint64_t drops = impl.dropped();
     bool accepted = impl.add(now - 70000, 900);
-    cout << "  70 秒前的事件：accepted=" << (accepted ? "true" : "false")
-         << "，累计丢弃 " << impl.dropped() << " 条\n";
+    cout << "  70 秒前的事件：accepted=" << (accepted ? "true" : "false") << "，累计丢弃 "
+         << impl.dropped() << " 条\n";
     check(!accepted && impl.dropped() == drops + 1, "窗口外迟到样本被拒绝并计入丢弃指标");
 }
 
@@ -416,21 +420,20 @@ void demo_cost() {
     auto t2 = chrono::steady_clock::now();
 
     double add_ns =
-        chrono::duration<double, std::nano>(t1 - t0).count() / static_cast<double>(kEvents);
+            chrono::duration<double, std::nano>(t1 - t0).count() / static_cast<double>(kEvents);
     double query_us =
-        chrono::duration<double, std::micro>(t2 - t1).count() / static_cast<double>(kQueries);
-    cout << "  结构内存 " << fixed << setprecision(1)
-         << double(impl.memory_bytes()) / 1024.0 << " KiB（" << impl.slot_count() << " 槽 × "
-         << kDomain + 1 << " 个计数），每样本额外内存 0 字节\n";
+            chrono::duration<double, std::micro>(t2 - t1).count() / static_cast<double>(kQueries);
+    cout << "  结构内存 " << fixed << setprecision(1) << double(impl.memory_bytes()) / 1024.0
+         << " KiB（" << impl.slot_count() << " 槽 × " << kDomain + 1
+         << " 个计数），每样本额外内存 0 字节\n";
     cout << "  add 平均 " << setprecision(2) << add_ns << " ns/条（50k/s 只需 "
-         << add_ns * 50000.0 / 1e6 << " ms/s，占用单核约 " << add_ns * 50000.0 / 1e7
-         << "%）\n";
+         << add_ns * 50000.0 / 1e6 << " ms/s，占用单核约 " << add_ns * 50000.0 / 1e7 << "%）\n";
     cout << "  query 平均 " << setprecision(1) << query_us << " us/次（" << kQueries
          << " 次查询，最后一次 P99 = " << (qsum >= 0 ? "ok" : "-") << "）\n";
     check(add_ns < 100 && query_us < 5000, "单机即可承担，内存只随窗口与量程增长");
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     cout << "滑动窗口 P99（docs/q&a/qa6.md 第 352-359 行）\n";
@@ -440,7 +443,8 @@ int main() {
     demo_approx();
     demo_percentile_of_percentiles();
     demo_cost();
-    cout << "\n" << (g_failures == 0 ? "全部检查通过" : "存在失败检查") << "，失败数 "
-         << g_failures << "\n";
+    cout << "\n"
+         << (g_failures == 0 ? "全部检查通过" : "存在失败检查") << "，失败数 " << g_failures
+         << "\n";
     return g_failures == 0 ? 0 : 1;
 }

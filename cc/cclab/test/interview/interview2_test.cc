@@ -1,9 +1,9 @@
 
-#include <vector>
-#include <utility>
-#include <set>
-
 #include <gtest/gtest.h>
+
+#include <set>
+#include <utility>
+#include <vector>
 
 using namespace std;
 
@@ -12,7 +12,7 @@ class Interview2Test : public testing::Test {};
 /**
  * Compare two RLE encoded strings.
  */
-int compare_rle(const string &a, const string &b) {
+int compare_rle(const string& a, const string& b) {
     int i = 0, j = 0;
     while (i < a.size() && j < b.size()) {
         if (a[i] != b[j]) {
@@ -45,4 +45,3 @@ TEST_F(Interview2Test, Test1) {
     string b = "a3b2c1";
     EXPECT_EQ(compare_rle(a, b), 0);
 }
-

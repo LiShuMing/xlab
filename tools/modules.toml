@@ -48,6 +48,7 @@ path = "python/projects/py-toydb"
 tier = 1
 langs = ["python"]
 ruff_paths = ["python/projects/py-toydb"]
+ruff_format = true
 
 [trees.python-idioms]
 path = "python/idioms"
@@ -151,6 +152,7 @@ network_policy = "forbidden"
 doctor = "make -C labs/async-io help"
 offline_test = "make -C labs/async-io test"
 ruff_paths = ["labs/async-io"]
+ruff_format = true
 
 [labs.blender-labs]
 tier = 3
@@ -159,6 +161,7 @@ network_policy = "opt-in"
 doctor = "make -C labs/blender-labs doctor"
 offline_test = "make -C labs/blender-labs test"
 ruff_paths = ["labs/blender-labs"]
+ruff_format = true
 
 [labs.cache]
 tier = 2
@@ -187,6 +190,7 @@ network_policy = "forbidden"
 doctor = "python3 -m unittest labs/daft/test_bootstrap.py -v"
 offline_test = "python3 -m unittest labs/daft/test_bootstrap.py -v"
 ruff_paths = ["labs/daft"]
+ruff_format = true
 
 [labs.datus-lab]
 tier = 2
@@ -203,6 +207,7 @@ network_policy = "forbidden"
 doctor = "make -C labs/ebpf doctor"
 offline_test = "python3 -m unittest discover -s labs/ebpf/scripts -p 'test_*.py' -v"
 ruff_paths = ["labs/ebpf"]
+ruff_format = true
 
 [labs.gpu-kernel]
 tier = 3
@@ -210,6 +215,7 @@ langs = ["cuda", "python"]
 network_policy = "forbidden"
 doctor = "command -v nvcc >/dev/null && nvcc --version && nvidia-smi -L"
 ruff_paths = ["labs/gpu-kernel"]
+ruff_format = true
 
 [labs.hashmap]
 tier = 2
@@ -227,13 +233,16 @@ langs = ["c", "cpp", "shell"]
 network_policy = "forbidden"
 offline_test = "make -C labs/interpreter/self-hosting test"
 ruff_paths = ["labs/interpreter"]
+ruff_format = true
 
 [labs.ivm]
 tier = 1
 langs = ["python", "rust"]
 network_policy = "forbidden"
-offline_test = "cd labs/ivm && python3 -m unittest discover -s pyivm -p 'test_*.py' -v"
+offline_test = "cd labs/ivm && python3 -m unittest discover -s pyivm -p 'test_*.py' -v && python3 -m pytest dbsp/test_dbsp.py -q && cargo test --manifest-path rust/Cargo.toml --offline --locked"
+bench_quick = "cd labs/ivm/rust && cargo run --release --offline --locked --example bench_ivm auto"
 ruff_paths = ["labs/ivm/pyivm", "labs/ivm/dbsp"]
+ruff_format = true
 allowed_deps = ["query-optimizer"]
 
 [labs.k8s-lab]
@@ -274,6 +283,7 @@ network_policy = "forbidden"
 doctor = "make -C labs/linux test_kernel_lens"
 offline_test = "make -C labs/linux test_kernel_lens"
 ruff_paths = ["labs/linux"]
+ruff_format = true
 
 [labs.llama-cpp]
 tier = 3
@@ -281,6 +291,7 @@ langs = ["python"]
 network_policy = "forbidden"
 doctor = "make -C labs/llama-cpp doctor"
 ruff_paths = ["labs/llama-cpp"]
+ruff_format = true
 
 [labs.llm]
 tier = 2
@@ -288,6 +299,7 @@ langs = ["python", "shell"]
 network_policy = "opt-in"
 offline_test = "cd labs/llm/bench && .venv/bin/python -m pytest tests -q"
 ruff_paths = ["labs/llm/bench", "labs/llm/train", "labs/llm/env"]
+ruff_format = true
 
 [labs.llm-observability]
 tier = 2
@@ -296,6 +308,7 @@ network_policy = "opt-in"
 doctor = "bash labs/llm-observability/scripts/doctor.sh"
 offline_test = "bash labs/llm-observability/scripts/check.sh"
 ruff_paths = ["labs/llm-observability"]
+ruff_format = true
 
 [labs.llm-system]
 tier = 3
@@ -304,6 +317,7 @@ network_policy = "opt-in"
 doctor = "make -C labs/llm-system test-engine-cpu"
 offline_test = "make -C labs/llm-system test-engine-cpu"
 ruff_paths = ["labs/llm-system"]
+ruff_format = true
 
 [labs.lowlevel]
 tier = 3
@@ -312,6 +326,7 @@ network_policy = "forbidden"
 doctor = "make -C labs/lowlevel all"
 bench_quick = "make -C labs/lowlevel/simd bench"
 ruff_paths = ["labs/lowlevel"]
+ruff_format = true
 allowed_deps = ["libs", "lab-viewer"]
 
 [labs.mac-lens]
@@ -328,6 +343,7 @@ langs = ["python"]
 network_policy = "opt-in"
 doctor = "make -C labs/nanojev doctor"
 ruff_paths = ["labs/nanojev"]
+ruff_format = true
 
 [labs.optimizer-research]
 tier = 2
@@ -335,6 +351,7 @@ langs = ["python"]
 network_policy = "opt-in"
 offline_test = "python3 -m pytest labs/optimizer-research/optimizer-evidence/tests labs/optimizer-research/optimizer-scanner/tests -q"
 ruff_paths = ["labs/optimizer-research"]
+ruff_format = true
 
 [labs.query-optimizer]
 tier = 2
@@ -357,6 +374,7 @@ langs = ["python", "shell"]
 network_policy = "forbidden"
 doctor = "bash labs/raylab/run.sh doctor"
 ruff_paths = ["labs/raylab"]
+ruff_format = true
 
 [labs.runtime]
 tier = 2
@@ -365,6 +383,7 @@ network_policy = "forbidden"
 offline_test = "make -C labs/runtime/pool test-cli"
 bench_quick = "make -C labs/runtime/pool bench-cli"
 ruff_paths = ["labs/runtime"]
+ruff_format = true
 allowed_deps = ["libs", "lab-viewer"]
 
 [labs.sklearn]
@@ -374,12 +393,14 @@ network_policy = "forbidden"
 doctor = "make -C labs/sklearn doctor"
 offline_test = "make -C labs/sklearn test"
 ruff_paths = ["labs/sklearn"]
+ruff_format = true
 
 [labs.slatedb-oss]
 tier = 1
 langs = ["rust", "python"]
 network_policy = "opt-in"
 offline_test = "cargo test --manifest-path labs/slatedb-oss/Cargo.toml"
+bench_quick = "cd labs/slatedb-oss && cargo run --release --locked -- bench --backend memory --sim-latency-ms 10 --write-ops 24 --concurrency 6 --read-keys 16 --flush-intervals-ms 20,100 --bench-report auto"
 ruff_paths = ["labs/slatedb-oss"]
 ruff_format = true
 
@@ -390,6 +411,7 @@ network_policy = "forbidden"
 offline_test = "python3 labs/tinykv/tools/check_headers.py"
 bench_quick = "make -C labs/tinykv bench-cli"
 ruff_paths = ["labs/tinykv"]
+ruff_format = true
 allowed_deps = ["libs", "lab-viewer"]
 
 [labs.vla-lab]
@@ -399,3 +421,4 @@ network_policy = "opt-in"
 doctor = "make -C labs/vla-lab doctor"
 offline_test = "python3 -m unittest labs/vla-lab/tests/test_vla_offline.py -v"
 ruff_paths = ["labs/vla-lab"]
+ruff_format = true

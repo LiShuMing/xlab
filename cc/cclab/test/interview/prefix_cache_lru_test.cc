@@ -1,9 +1,9 @@
+#include "utils/prefix_cache_lru.h"
+
 #include <gtest/gtest.h>
 
 #include <string>
 #include <vector>
-
-#include "utils/prefix_cache_lru.h"
 
 namespace {
 

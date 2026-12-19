@@ -63,9 +63,7 @@ def read_json(process, timeout=8):
     line = process.stdout.readline()
     if not line:
         process.wait(timeout=2)
-        raise RuntimeError(
-            f"server exited: {process.returncode}: {process.stderr.read()}"
-        )
+        raise RuntimeError(f"server exited: {process.returncode}: {process.stderr.read()}")
     return json.loads(line)
 
 
@@ -74,9 +72,7 @@ def snapshot(process):
     result = read_json(process)
     assert result["kind"] == "server_snapshot", result
     descriptors = Path(f"/proc/{process.pid}/fd")
-    result["fd_count"] = (
-        len(list(descriptors.iterdir())) if descriptors.is_dir() else None
-    )
+    result["fd_count"] = len(list(descriptors.iterdir())) if descriptors.is_dir() else None
     tasks = Path(f"/proc/{process.pid}/task")
     result["thread_count"] = len(list(tasks.iterdir())) if tasks.is_dir() else None
     return result
@@ -220,9 +216,7 @@ def check(binary, backend):
 
 def main():
     if not __debug__:
-        raise RuntimeError(
-            "run without Python -O: integrity assertions must remain enabled"
-        )
+        raise RuntimeError("run without Python -O: integrity assertions must remain enabled")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=Path("build/server"))
     parser.add_argument(
@@ -246,16 +240,13 @@ def main():
             "FD churn, connection cap, cancellation and clean shutdown"
         )
     for flags in [("-t", "2"), ("-p", "-1"), ("-b", "unknown"), ("-B", "0")]:
-        result = subprocess.run(
-            [str(binary), *flags], capture_output=True, timeout=3, check=False
-        )
+        result = subprocess.run([str(binary), *flags], capture_output=True, timeout=3, check=False)
         assert result.returncode != 0, flags
     print("PASS invalid CLI options rejected")
     # A load generator that accepts corrupt/empty output would make every rate meaningless.
     for payload in (
         b"",
-        b"HTTP/1.1 200 OK\r\nContent-Length: 1024\r\n"
-        b"Connection: keep-alive\r\n\r\n" + b"y" * 1024,
+        b"HTTP/1.1 200 OK\r\nContent-Length: 1024\r\nConnection: keep-alive\r\n\r\n" + b"y" * 1024,
     ):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
@@ -286,9 +277,7 @@ def main():
                     check=False,
                 )
                 expected = b"mismatch" if payload else b"unexpected EOF"
-                assert result.returncode != 0 and expected in result.stderr, (
-                    result.stderr
-                )
+                assert result.returncode != 0 and expected in result.stderr, result.stderr
             finally:
                 worker.join(timeout=4)
                 assert not worker.is_alive(), "mock peer leaked"

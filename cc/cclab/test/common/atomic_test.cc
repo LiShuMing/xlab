@@ -7,12 +7,12 @@
 #include <list>
 #include <map>
 #include <queue>
-#include <string>
 #include <shared_mutex>
+#include <string>
 #include <vector>
 
-#include "absl/container/flat_hash_set.h"
 #include "absl/container/flat_hash_map.h"
+#include "absl/container/flat_hash_set.h"
 #include "absl/container/node_hash_map.h"
 
 using namespace std;
@@ -48,9 +48,8 @@ TEST_F(AtomicTest, Basic1) {
         std::cout << "Use count after reset: " << ptr1.use_count() << std::endl;
     }
 }
-TEST_F(AtomicTest, Basic2){
+TEST_F(AtomicTest, Basic2) {
     {
-
         std::atomic<int> atomic_var(42);
         int expected = 42; // 当前值的预期
         int desired = 100; // 新值
@@ -64,13 +63,13 @@ TEST_F(AtomicTest, Basic2){
 }
 
 class Base {
-  public:
+public:
     virtual ~Base() = default;
     virtual void foo() { std::cout << "Base foo\n"; }
 };
 
 class Derived : public Base {
-  public:
+public:
     void foo() override { std::cout << "Derived foo\n"; }
 };
 

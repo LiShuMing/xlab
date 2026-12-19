@@ -6,10 +6,10 @@
 namespace xlab {
 
 class SyncOnce {
-  public:
+public:
     void run(std::function<void()> f);
 
-  private:
+private:
     std::atomic<bool> done_;
     std::mutex m_;
 };

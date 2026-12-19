@@ -35,7 +35,7 @@ public:
     ~SkipList() {
         Node* cur = head_;
         while (cur != nullptr) {
-            Node* next = cur->next[0];  // 第 0 层串起了所有节点
+            Node* next = cur->next[0]; // 第 0 层串起了所有节点
             delete cur;
             cur = next;
         }
@@ -60,7 +60,7 @@ public:
 
         Node* found = prev[0]->next[0];
         if (found != nullptr && found->key == key) {
-            found->value = value;  // key 已存在，只更新
+            found->value = value; // key 已存在，只更新
             return;
         }
 
@@ -137,7 +137,7 @@ private:
     struct Node {
         int key;
         int value;
-        vector<Node*> next;  // next[i]：第 i 层的下一个节点，长度取决于抽中的层数
+        vector<Node*> next; // next[i]：第 i 层的下一个节点，长度取决于抽中的层数
 
         Node(int k, int v, int level) : key(k), value(v), next(level, nullptr) {}
     };
@@ -157,17 +157,17 @@ private:
         return seed_;
     }
 
-    Node* head_;   // 头哨兵，key 取 INT_MIN，让所有 key 都能排在它右边
-    int level_;    // 当前实际使用的最高层数
-    int size_;     // 节点个数
+    Node* head_; // 头哨兵，key 取 INT_MIN，让所有 key 都能排在它右边
+    int level_;  // 当前实际使用的最高层数
+    int size_;   // 节点个数
     unsigned seed_;
 };
 
 int main() {
     SkipList list;
     const vector<int> keys = {3, 1, 4, 1, 5, 9, 2, 6, 5, 3};
-    for (int k : keys) list.insert(k, k * 10);  // 重复 key 会被覆盖，不是重复插入
-    list.insert(4, 999);                        // 更新已存在的 key
+    for (int k : keys) list.insert(k, k * 10); // 重复 key 会被覆盖，不是重复插入
+    list.insert(4, 999);                       // 更新已存在的 key
 
     cout << "[跳表] 节点数: " << list.size() << endl;
     cout << "[跳表] 当前层数: " << list.level() << endl;
@@ -191,7 +191,7 @@ int main() {
     set<int> reference = {1, 2, 3, 4, 5, 6, 9};
     assert(list.erase(5));
     reference.erase(5);
-    assert(!list.erase(5));  // 再删一次必须失败
+    assert(!list.erase(5)); // 再删一次必须失败
     list.insert(8, 80);
     reference.insert(8);
     assert(list.size() == static_cast<int>(reference.size()));

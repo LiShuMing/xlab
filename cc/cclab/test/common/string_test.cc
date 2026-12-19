@@ -1,20 +1,19 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <iostream>
 #include <list>
 #include <map>
+#include <memory>
 #include <queue>
-#include <string>
 #include <shared_mutex>
+#include <string>
+#include <string_view>
 #include <vector>
 
-#include <iostream>
-#include <memory>
-#include <cstdio>
-#include <string_view>
 #include "utils/foo.h"
 
 using namespace std;
@@ -75,13 +74,12 @@ HINT: this may be a false positive if your program uses some custom stack unwind
  * 
  */
 TEST_F(StringTest, TestStringView) {
-    char next[] = {'n','e','x','t'};
-    char hello[] = {'H','e','l','l','o', ' ', 'W','o','r','l','d'};
+    char next[] = {'n', 'e', 'x', 't'};
+    char hello[] = {'H', 'e', 'l', 'l', 'o', ' ', 'W', 'o', 'r', 'l', 'd'};
     // std::string_view sub(hello, 5);
     // std::string_view sub(hello);
     // std::cout << sub << "\n";
     // print_me(sub);
 }
-
 
 } // namespace test

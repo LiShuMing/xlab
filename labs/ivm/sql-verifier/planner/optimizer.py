@@ -89,9 +89,14 @@ class OptimizationResult:
     exhausted: bool
 
     def explain(self) -> dict:
-        return {"selected_plan": repr(self.plan), "original_cost": asdict(self.original_cost),
-                "selected_cost": asdict(self.cost), "rules": self.trace,
-                "explored": self.explored, "exhausted": self.exhausted}
+        return {
+            "selected_plan": repr(self.plan),
+            "original_cost": asdict(self.original_cost),
+            "selected_cost": asdict(self.cost),
+            "rules": self.trace,
+            "explored": self.explored,
+            "exhausted": self.exhausted,
+        }
 
 
 @dataclass(frozen=True)
@@ -109,8 +114,9 @@ def _projection_rule(node: Rel) -> Iterable[Rel]:
         yield node.child
     elif isinstance(node.child, Project):
         mapping = dict(node.child.items)
-        yield Project(node.child.child, tuple((name, substitute(expr, mapping))
-                                             for name, expr in node.items))
+        yield Project(
+            node.child.child, tuple((name, substitute(expr, mapping)) for name, expr in node.items)
+        )
 
 
 def _filter_rule(node: Rel) -> Iterable[Rel]:
@@ -122,7 +128,9 @@ def _filter_rule(node: Rel) -> Iterable[Rel]:
     elif isinstance(child, Filter):
         yield Filter(child.child, conjunction((child.predicate, node.predicate)))
     elif isinstance(child, Project):
-        yield Project(Filter(child.child, substitute(node.predicate, dict(child.items))), child.items)
+        yield Project(
+            Filter(child.child, substitute(node.predicate, dict(child.items))), child.items
+        )
     elif isinstance(child, Join) and child.kind == "inner":
         left, right, crossing = [], [], []
         for predicate in conjuncts(node.predicate):
@@ -132,10 +140,12 @@ def _filter_rule(node: Rel) -> Iterable[Rel]:
                 right.append(predicate)
             else:
                 crossing.append(predicate)
-        yield replace(child,
-                      left=Filter(child.left, conjunction(left)) if left else child.left,
-                      right=Filter(child.right, conjunction(right)) if right else child.right,
-                      condition=conjunction((child.condition, *crossing)))
+        yield replace(
+            child,
+            left=Filter(child.left, conjunction(left)) if left else child.left,
+            right=Filter(child.right, conjunction(right)) if right else child.right,
+            condition=conjunction((child.condition, *crossing)),
+        )
 
 
 def _join_predicate_rule(node: Rel) -> Iterable[Rel]:
@@ -152,10 +162,12 @@ def _join_predicate_rule(node: Rel) -> Iterable[Rel]:
         else:
             crossing.append(predicate)
     if left or right:
-        yield replace(node,
-                      left=Filter(node.left, conjunction(left)) if left else node.left,
-                      right=Filter(node.right, conjunction(right)) if right else node.right,
-                      condition=conjunction(crossing))
+        yield replace(
+            node,
+            left=Filter(node.left, conjunction(left)) if left else node.left,
+            right=Filter(node.right, conjunction(right)) if right else node.right,
+            condition=conjunction(crossing),
+        )
 
 
 def _equi(predicate: Expr, left: Rel, right: Rel) -> bool:
@@ -163,8 +175,9 @@ def _equi(predicate: Expr, left: Rel, right: Rel) -> bool:
         return False
     a, b = predicate.args
     return bool(a.refs and b.refs) and (
-        (a.refs <= set(left.schema) and b.refs <= set(right.schema)) or
-        (a.refs <= set(right.schema) and b.refs <= set(left.schema)))
+        (a.refs <= set(left.schema) and b.refs <= set(right.schema))
+        or (a.refs <= set(right.schema) and b.refs <= set(left.schema))
+    )
 
 
 class Optimizer:
@@ -175,18 +188,26 @@ class Optimizer:
     state_weight prices retained rows independently. Neither is a timer result.
     """
 
-    def __init__(self, stats: dict[str, TableStats] | None = None, budget: int = 2000,
-                 epoch_weight: float = 100.0, state_weight: float = 0.05,
-                 rules: Iterable[Rule] = ()):
+    def __init__(
+        self,
+        stats: dict[str, TableStats] | None = None,
+        budget: int = 2000,
+        epoch_weight: float = 100.0,
+        state_weight: float = 0.05,
+        rules: Iterable[Rule] = (),
+    ):
         if not isinstance(budget, int) or isinstance(budget, bool) or budget < 0:
             raise ValueError("budget must be a nonnegative integer")
         if any(not math.isfinite(value) or value < 0 for value in (epoch_weight, state_weight)):
             raise ValueError("cost weights must be finite and nonnegative")
         self.stats, self.budget = dict(stats or {}), budget
         self.epoch_weight, self.state_weight = epoch_weight, state_weight
-        self.rules = [Rule("projection_elimination_composition", _projection_rule),
-                      Rule("filter_pushdown", _filter_rule),
-                      Rule("inner_predicate_pushdown", _join_predicate_rule), *rules]
+        self.rules = [
+            Rule("projection_elimination_composition", _projection_rule),
+            Rule("filter_pushdown", _filter_rule),
+            Rule("inner_predicate_pushdown", _join_predicate_rule),
+            *rules,
+        ]
         self._memo: dict[Rel, _Estimate] = {}
         self.trace: list[dict] = []
         self.explored, self.exhausted = 0, False
@@ -208,8 +229,12 @@ class Optimizer:
         return True
 
     def _cost(self, bootstrap: float, maintenance: float, state: float) -> Cost:
-        return Cost(bootstrap, maintenance, state,
-                    bootstrap + self.epoch_weight * maintenance + self.state_weight * state)
+        return Cost(
+            bootstrap,
+            maintenance,
+            state,
+            bootstrap + self.epoch_weight * maintenance + self.state_weight * state,
+        )
 
     def _selectivity(self, expr: Expr, ndv: dict[str, float]) -> float:
         if not expr.refs:
@@ -233,11 +258,21 @@ class Optimizer:
         if node in self._memo:
             return self._memo[node]
         if isinstance(node, Scan):
-            stats = self.stats.get(node.alias or node.table, self.stats.get(node.table, TableStats(1000)))
-            ndv = {name: min(stats.rows, stats.ndv.get(name, stats.ndv.get(raw, max(1, stats.rows / 10))))
-                   for name, raw in zip(node.schema, node.columns)}
-            result = _Estimate(stats.rows, ndv, stats.change_rate,
-                               self._cost(stats.rows, stats.rows * stats.change_rate, stats.rows))
+            stats = self.stats.get(
+                node.alias or node.table, self.stats.get(node.table, TableStats(1000))
+            )
+            ndv = {
+                name: min(
+                    stats.rows, stats.ndv.get(name, stats.ndv.get(raw, max(1, stats.rows / 10)))
+                )
+                for name, raw in zip(node.schema, node.columns)
+            }
+            result = _Estimate(
+                stats.rows,
+                ndv,
+                stats.change_rate,
+                self._cost(stats.rows, stats.rows * stats.change_rate, stats.rows),
+            )
             self._memo[node] = result
             return result
         inputs = [self.estimate(child) for child in children(node)]
@@ -251,9 +286,12 @@ class Optimizer:
             bootstrap += first.rows
             maintenance += first.rows * rate
         elif isinstance(node, Project):
-            ndv = {name: first.ndv.get(expr.value, min(first.rows, max(1, first.rows ** 0.5)))
-                   if expr.op == "col" else min(first.rows, max(1, first.rows ** 0.5))
-                   for name, expr in node.items}
+            ndv = {
+                name: first.ndv.get(expr.value, min(first.rows, max(1, first.rows**0.5)))
+                if expr.op == "col"
+                else min(first.rows, max(1, first.rows**0.5))
+                for name, expr in node.items
+            }
             bootstrap += first.rows
             maintenance += first.rows * rate
         elif isinstance(node, Join):
@@ -273,13 +311,17 @@ class Optimizer:
             dleft, dright = left.rows * left.change_rate, right.rows * right.change_rate
             rate = min(1.0, left.change_rate + right.change_rate)
             if node.algorithm == "indexed":
-                key_selectivity = math.prod(self._selectivity(predicate, ndv)
-                                            for predicate in conjuncts(node.condition)
-                                            if _equi(predicate, node.left, node.right))
+                key_selectivity = math.prod(
+                    self._selectivity(predicate, ndv)
+                    for predicate in conjuncts(node.condition)
+                    if _equi(predicate, node.left, node.right)
+                )
                 bootstrap += 2 * (left.rows + right.rows) + inner_rows
-                maintenance += (dleft * (1 + right.rows * key_selectivity)
-                                + dright * (1 + left.rows * key_selectivity)
-                                + dleft * dright * key_selectivity)
+                maintenance += (
+                    dleft * (1 + right.rows * key_selectivity)
+                    + dright * (1 + left.rows * key_selectivity)
+                    + dleft * dright * key_selectivity
+                )
                 state += 2 * (left.rows + right.rows)
             else:
                 bootstrap += left.rows * right.rows + inner_rows
@@ -287,8 +329,14 @@ class Optimizer:
                 state += left.rows + right.rows
             maintenance += rows * rate
         elif isinstance(node, Aggregate):
-            rows = min(first.rows, math.prod(max(1, self._expr_ndv(expr, first))
-                                             for _, expr in node.groups)) if node.groups else 1.0
+            rows = (
+                min(
+                    first.rows,
+                    math.prod(max(1, self._expr_ndv(expr, first)) for _, expr in node.groups),
+                )
+                if node.groups
+                else 1.0
+            )
             ndv = {name: min(rows, self._expr_ndv(expr, first)) for name, expr in node.groups}
             ndv.update({agg.alias: max(1.0, rows / 2) for agg in node.aggregates})
             bootstrap += first.rows
@@ -303,18 +351,20 @@ class Optimizer:
         elif isinstance(node, Union):
             second = inputs[1]
             rows = first.rows + second.rows
-            ndv = {name: min(rows, first.ndv.get(name, 0) + second.ndv.get(other, 0))
-                   for name, other in zip(node.left.schema, node.right.schema)}
+            ndv = {
+                name: min(rows, first.ndv.get(name, 0) + second.ndv.get(other, 0))
+                for name, other in zip(node.left.schema, node.right.schema)
+            }
             rate = max(first.change_rate, second.change_rate)
             bootstrap += rows
             maintenance += rows * rate
             if not node.all:
                 state += rows
         elif isinstance(node, Window):
-            bootstrap += first.rows * math.log2(max(2,first.rows))
-            maintenance += first.rows * max(1,first.rows * rate)
+            bootstrap += first.rows * math.log2(max(2, first.rows))
+            maintenance += first.rows * max(1, first.rows * rate)
             state += first.rows
-            ndv.update({w.alias:max(1,rows) for w in node.windows})
+            ndv.update({w.alias: max(1, rows) for w in node.windows})
         elif isinstance(node, Sort):
             bootstrap += first.rows * math.log2(max(2, first.rows))
             maintenance += first.rows * math.log2(max(2, first.rows)) * min(1, first.rows * rate)
@@ -325,14 +375,22 @@ class Optimizer:
         else:
             raise TypeError("unsupported relation: " + type(node).__name__)
         state += rows
-        result = _Estimate(rows, {name: min(rows, value) for name, value in ndv.items()}, rate,
-                           self._cost(bootstrap, maintenance, state))
+        result = _Estimate(
+            rows,
+            {name: min(rows, value) for name, value in ndv.items()},
+            rate,
+            self._cost(bootstrap, maintenance, state),
+        )
         self._memo[node] = result
         return result
 
     @staticmethod
     def _expr_ndv(expr: Expr, estimate: _Estimate) -> float:
-        return estimate.ndv.get(expr.value, max(1.0, estimate.rows ** 0.5)) if expr.op == "col" else max(1.0, estimate.rows ** 0.5)
+        return (
+            estimate.ndv.get(expr.value, max(1.0, estimate.rows**0.5))
+            if expr.op == "col"
+            else max(1.0, estimate.rows**0.5)
+        )
 
     def _normalize(self, node: Rel) -> Rel:
         node = replace_children(node, tuple(self._normalize(child) for child in children(node)))
@@ -348,8 +406,12 @@ class Optimizer:
                     raise ValueError("normalization rule changed the output schema: " + rule.name)
                 if not self._take():
                     return node
-                self.trace.append({"rule": rule.name, "before": repr(node), "after": repr(candidate)})
-                node = replace_children(candidate, tuple(self._normalize(child) for child in children(candidate)))
+                self.trace.append(
+                    {"rule": rule.name, "before": repr(node), "after": repr(candidate)}
+                )
+                node = replace_children(
+                    candidate, tuple(self._normalize(child) for child in children(candidate))
+                )
                 rewritten = True
                 break
             if not rewritten:
@@ -368,9 +430,14 @@ class Optimizer:
             return fallback
         loop = replace(node, algorithm="nested_loop")
         chosen = min((fallback, loop), key=lambda plan: self.estimate(plan).cost.score)
-        self.trace.append({"rule": "physical_join", "selected": chosen.algorithm,
-                           "indexed_score": self.estimate(fallback).cost.score,
-                           "nested_loop_score": self.estimate(loop).cost.score})
+        self.trace.append(
+            {
+                "rule": "physical_join",
+                "selected": chosen.algorithm,
+                "indexed_score": self.estimate(fallback).cost.score,
+                "nested_loop_score": self.estimate(loop).cost.score,
+            }
+        )
         return chosen
 
     def _fallback(self, node: Rel) -> Rel:
@@ -382,11 +449,14 @@ class Optimizer:
         if isinstance(node, Join) and node.kind == "inner":
             left, left_pred = Optimizer._region(node.left)
             right, right_pred = Optimizer._region(node.right)
-            return left + right, left_pred + right_pred + [expr for expr in conjuncts(node.condition)
-                                                          if expr != lit(True)]
+            return left + right, left_pred + right_pred + [
+                expr for expr in conjuncts(node.condition) if expr != lit(True)
+            ]
         return [node], []
 
-    def _ordered_region(self, leaves: tuple[Rel, ...], predicates: list[Expr], schema: tuple[str, ...]) -> Rel:
+    def _ordered_region(
+        self, leaves: tuple[Rel, ...], predicates: list[Expr], schema: tuple[str, ...]
+    ) -> Rel:
         current = leaves[0]
         pending = list(predicates)
         for leaf in leaves[1:]:
@@ -408,8 +478,12 @@ class Optimizer:
 
             def restore_shape(part: Rel) -> Rel:
                 if isinstance(part, Join) and part.kind == "inner":
-                    return self._physical_join(replace(part, left=restore_shape(part.left),
-                                                       right=restore_shape(part.right)), False)
+                    return self._physical_join(
+                        replace(
+                            part, left=restore_shape(part.left), right=restore_shape(part.right)
+                        ),
+                        False,
+                    )
                 return next(replacements)
 
             best = restore_shape(node)
@@ -423,8 +497,13 @@ class Optimizer:
                 seen.add(candidate)
                 if self.estimate(candidate).cost.score < self.estimate(best).cost.score:
                     best = candidate
-                    self.trace.append({"rule": "inner_join_reorder", "order": [repr(leaf) for leaf in order],
-                                       "score": self.estimate(best).cost.score})
+                    self.trace.append(
+                        {
+                            "rule": "inner_join_reorder",
+                            "order": [repr(leaf) for leaf in order],
+                            "score": self.estimate(best).cost.score,
+                        }
+                    )
         else:
             best = replace_children(node, tuple(self._search(child) for child in children(node)))
             if isinstance(best, Join):
@@ -458,5 +537,11 @@ class Optimizer:
         # as a real fallback rather than declaring every rewrite a cost win.
         if self.estimate(selected).cost.score > original_cost.score:
             selected = original
-        return OptimizationResult(selected, original_cost, self.estimate(selected).cost,
-                                  list(self.trace), self.explored, self.exhausted)
+        return OptimizationResult(
+            selected,
+            original_cost,
+            self.estimate(selected).cost,
+            list(self.trace),
+            self.explored,
+            self.exhausted,
+        )

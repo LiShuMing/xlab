@@ -5,8 +5,7 @@
  */
 class Sort {
 public:
-    Sort() {
-    }
+    Sort() {}
 
     void bubbleSort(vector<int>& nums) {
         int n = nums.size();
@@ -98,7 +97,7 @@ public:
 void test_sort(vector<int>& nums) {
     Sort sort;
     {
-        auto input = nums;  
+        auto input = nums;
         sort.bubbleSort(input);
         cout << "bubbleSort: " << strJoin(input, " ") << endl;
     }

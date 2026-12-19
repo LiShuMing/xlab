@@ -5,9 +5,9 @@
 #include <cstring>
 #include <functional>
 #include <iostream>
+#include <semaphore>
 #include <thread>
 #include <vector>
-#include <semaphore>
 
 using namespace std;
 
@@ -16,11 +16,10 @@ class Leetcode1226Test : public testing::Test {};
 class DiningPhilosophers {
 private:
     mutex ms[5];
-    counting_semaphore<5> sem{4};
+    counting_semaphore<5> sem {4};
+
 public:
-    DiningPhilosophers() {
-        
-    }
+    DiningPhilosophers() {}
 
     void wantsToEat(int philosopher, function<void()> pickLeftFork, function<void()> pickRightFork,
                     function<void()> eat, function<void()> putLeftFork,
@@ -43,7 +42,6 @@ public:
     }
 };
 
-
 TEST_F(Leetcode1226Test, Test1) {
     DiningPhilosophers dp;
 
@@ -61,6 +59,5 @@ TEST_F(Leetcode1226Test, Test1) {
                 });
     }
 
-    for (auto &t : threads)
-        t.join();
+    for (auto& t : threads) t.join();
 }

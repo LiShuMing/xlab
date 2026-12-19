@@ -1,19 +1,19 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <cstddef> // for alignof
 #include <cstring>
 #include <functional>
 #include <iostream>
 #include <list>
 #include <map>
+#include <memory>
+#include <new> // for placement new
 #include <queue>
 #include <shared_mutex>
 #include <string>
-#include <vector>
-#include <memory>
 #include <thread>
-#include <cstddef> // for alignof
-#include <new>     // for placement new
+#include <vector>
 
 // TODO: how to include boost
 // #include "boost/array.hpp"
@@ -85,22 +85,22 @@ public:
     template <bool canAlloc, typename U>
     bool enqueue(U&& element) {
         return producer == nullptr
-            ? false
-            : producer->ConcurrentQueue::ImplicitProducer::template enqueue<canAlloc>(std::forward<U>(element));
+                       ? false
+                       : producer->ConcurrentQueue::ImplicitProducer::template enqueue<canAlloc>(
+                                 std::forward<U>(element));
     }
 };
 
 TEST_F(BoostTest, BasicTest3) {
     ConcurrentQueue::ImplicitProducer producer;
-    ConcurrentQueue queue{&producer};
+    ConcurrentQueue queue {&producer};
 
-    queue.enqueue<true>(42);  
-    queue.enqueue<false>("Hello"); 
+    queue.enqueue<true>(42);
+    queue.enqueue<false>("Hello");
 
-    ConcurrentQueue emptyQueue{nullptr};
+    ConcurrentQueue emptyQueue {nullptr};
     std::cout << emptyQueue.enqueue<true>("Should fail") << std::endl;
 }
-
 
 struct Node {
     int data;
@@ -120,7 +120,8 @@ public:
         Node* prevTail = tail.load(std::memory_order_relaxed);
         do {
             producer->next = prevTail;
-        } while (!tail.compare_exchange_weak(prevTail, producer, std::memory_order_release, std::memory_order_relaxed));
+        } while (!tail.compare_exchange_weak(prevTail, producer, std::memory_order_release,
+                                             std::memory_order_relaxed));
     }
 
     void print() const {
@@ -152,9 +153,7 @@ TEST_F(BoostTest, BasicTest4) {
     LockFreeList list;
     std::vector<std::thread> threads;
     for (int i = 0; i < 10; ++i) {
-        threads.emplace_back([&nodes, &list, i]() {
-            list.push(nodes[i].get());
-        });
+        threads.emplace_back([&nodes, &list, i]() { list.push(nodes[i].get()); });
     }
     for (auto& t : threads) {
         t.join();
@@ -169,9 +168,7 @@ struct AlignedBlock {
     // MOODYCAMEL_ALIGNED_TYPE_LIKE(char[sizeof(T) * BLOCK_SIZE], T) elements;
     MOODYCAMEL_ALIGNED_TYPE_LIKE(char, T) elements[sizeof(T) * BLOCK_SIZE];
 
-    T* get(size_t index) {
-        return reinterpret_cast<T*>(&elements[index * sizeof(T)]);
-    }
+    T* get(size_t index) { return reinterpret_cast<T*>(&elements[index * sizeof(T)]); }
 
     void construct(size_t index, const T& value) {
         new (get(index)) T(value); // 在对齐的内存上构造对象

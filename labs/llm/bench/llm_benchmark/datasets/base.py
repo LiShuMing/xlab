@@ -60,8 +60,7 @@ class Dataset(ABC):
         ...
 
     @abstractmethod
-    def __len__(self) -> int:
-        ...
+    def __len__(self) -> int: ...
 
     @abstractmethod
     def get_prompt(self, idx: int) -> str:

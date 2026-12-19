@@ -118,7 +118,14 @@ def run_probe(blender_bin: str, check_eevee: bool) -> dict:
         with tempfile.TemporaryDirectory() as tmpdir:
             png_path = Path(tmpdir) / "eevee_smoke.png"
             ep = subprocess.run(
-                [blender_bin, "--background", "--python-expr", EEVEE_PROBE_EXPR, "--", str(png_path)],
+                [
+                    blender_bin,
+                    "--background",
+                    "--python-expr",
+                    EEVEE_PROBE_EXPR,
+                    "--",
+                    str(png_path),
+                ],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -138,7 +145,9 @@ def run_probe(blender_bin: str, check_eevee: bool) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Inspect local Blender toolchain readiness.")
     parser.add_argument("--blender", default=None, help="Explicit path to Blender binary.")
-    parser.add_argument("--check-eevee", action="store_true", help="Run a tiny headless EEVEE smoke render.")
+    parser.add_argument(
+        "--check-eevee", action="store_true", help="Run a tiny headless EEVEE smoke render."
+    )
     parser.add_argument("--json", action="store_true", help="Output raw JSON.")
     args = parser.parse_args()
 
@@ -169,8 +178,10 @@ def main() -> int:
         f"legacy_fcurves={info.get('has_legacy_action_fcurves')}"
     )
     if info.get("metal_kernel_opt_default"):
-        print(f"[INFO] Metal kernel_optimization_level default: {info['metal_kernel_opt_default']} "
-              "(lab scripts default to OFF for fast headless iteration)")
+        print(
+            f"[INFO] Metal kernel_optimization_level default: {info['metal_kernel_opt_default']} "
+            "(lab scripts default to OFF for fast headless iteration)"
+        )
     for backend, devs in info.get("cycles_backends", {}).items():
         names = ", ".join(f"{d['name']} [{d['type']}]" for d in devs)
         print(f"[OK] Cycles backend {backend}: {names}")

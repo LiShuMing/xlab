@@ -4,7 +4,7 @@
 #include "IntegrityEnums.h"
 
 /// Forward reference
-template<typename T, typename _Compare>
+template <typename T, typename _Compare>
 class Node;
 
 /**
@@ -14,9 +14,9 @@ class Node;
  * @tparam T The type of the Skip List Node values.
  * @tparam _Compare A comparison function for type T.
  */
-template<typename T, typename _Compare=std::less<T> >
+template <typename T, typename _Compare = std::less<T> >
 struct NodeRef {
-    Node<T, _Compare> *pNode;
+    Node<T, _Compare>* pNode;
     size_t width;
 };
 
@@ -33,7 +33,7 @@ struct NodeRef {
  * @tparam T The type of the Skip List Node values.
  * @tparam _Compare A comparison function for type T.
  */
-template<typename T, typename _Compare>
+template <typename T, typename _Compare>
 class SwappableNodeRefStack {
 public:
     /**
@@ -44,14 +44,12 @@ public:
     // Const methods
     // -------------
     // Subscript read/write
-    const NodeRef<T, _Compare> &operator[](size_t level) const;
+    const NodeRef<T, _Compare>& operator[](size_t level) const;
 
-    NodeRef<T, _Compare> &operator[](size_t level);
+    NodeRef<T, _Compare>& operator[](size_t level);
 
     /// Number of nodes referenced.
-    size_t height() const {
-        return _nodes.size();
-    }
+    size_t height() const { return _nodes.size(); }
 
     /// The current swap level
     size_t swapLevel() const { return _swapLevel; }
@@ -61,26 +59,26 @@ public:
 
     // Returns true if there is no record of p in my data that
     // could lead to circular references
-    bool noNodePointerMatches(const Node<T, _Compare> *p) const;
+    bool noNodePointerMatches(const Node<T, _Compare>* p) const;
 
     // Returns true if all pointers in my data are equal to p.
-    bool allNodePointerMatch(const Node<T, _Compare> *p) const;
+    bool allNodePointerMatch(const Node<T, _Compare>* p) const;
 
     // Non-const methods
     // -----------------
     /// Add a new reference
-    void push_back(Node<T, _Compare> *p, size_t w) {
-        struct NodeRef<T, _Compare> val = {p, w};
+    void push_back(Node<T, _Compare>* p, size_t w) {
+        struct NodeRef<T, _Compare> val = {
+            p, w
+        };
         _nodes.push_back(val);
     }
 
     /// Remove top reference
-    void pop_back() {
-        _nodes.pop_back();
-    }
+    void pop_back() { _nodes.pop_back(); }
 
     // Swap reference at current swap level with another SwappableNodeRefStack
-    void swap(SwappableNodeRefStack<T, _Compare> &val);
+    void swap(SwappableNodeRefStack<T, _Compare>& val);
 
     /// Reset the swap level (for example before starting a remove).
     void resetSwapLevel() { _swapLevel = 0; }
@@ -105,10 +103,10 @@ protected:
 
 private:
     /// Prevent cctor
-    SwappableNodeRefStack(const SwappableNodeRefStack &that);
+    SwappableNodeRefStack(const SwappableNodeRefStack& that);
 
     /// Prevent operator=
-    SwappableNodeRefStack &operator=(const SwappableNodeRefStack &that) const;
+    SwappableNodeRefStack& operator=(const SwappableNodeRefStack& that) const;
 };
 
 /**
@@ -119,8 +117,8 @@ private:
  * @param level The level.
  * @return A reference to the Node.
  */
-template<typename T, typename _Compare>
-const NodeRef<T, _Compare> &SwappableNodeRefStack<T, _Compare>::operator[](size_t level) const {
+template <typename T, typename _Compare>
+const NodeRef<T, _Compare>& SwappableNodeRefStack<T, _Compare>::operator[](size_t level) const {
     // NOTE: No bounds checking on vector::operator[], so this assert will do
     assert(level < _nodes.size());
     return _nodes[level];
@@ -134,8 +132,8 @@ const NodeRef<T, _Compare> &SwappableNodeRefStack<T, _Compare>::operator[](size_
  * @param level The level.
  * @return A reference to the Node.
  */
-template<typename T, typename _Compare>
-NodeRef<T, _Compare> &SwappableNodeRefStack<T, _Compare>::operator[](size_t level) {
+template <typename T, typename _Compare>
+NodeRef<T, _Compare>& SwappableNodeRefStack<T, _Compare>::operator[](size_t level) {
     // NOTE: No bounds checking on vector::operator[], so this assert will do
     assert(level < _nodes.size());
     return _nodes[level];
@@ -150,8 +148,8 @@ NodeRef<T, _Compare> &SwappableNodeRefStack<T, _Compare>::operator[](size_t leve
  * @param p The Node.
  * @return true if all the Node references are swapped (none are referring to the given Node).
  */
-template<typename T, typename _Compare>
-bool SwappableNodeRefStack<T, _Compare>::noNodePointerMatches(const Node<T, _Compare> *p) const {
+template <typename T, typename _Compare>
+bool SwappableNodeRefStack<T, _Compare>::noNodePointerMatches(const Node<T, _Compare>* p) const {
     for (size_t level = height(); level-- > 0;) {
         if (p == _nodes[level].pNode) {
             return false;
@@ -169,8 +167,8 @@ bool SwappableNodeRefStack<T, _Compare>::noNodePointerMatches(const Node<T, _Com
  * @param p The Node.
  * @return true if all the Node references are un-swapped (all are referring to the given Node).
  */
-template<typename T, typename _Compare>
-bool SwappableNodeRefStack<T, _Compare>::allNodePointerMatch(const Node<T, _Compare> *p) const {
+template <typename T, typename _Compare>
+bool SwappableNodeRefStack<T, _Compare>::allNodePointerMatch(const Node<T, _Compare>* p) const {
     for (size_t level = height(); level-- > 0;) {
         if (p != _nodes[level].pNode) {
             return false;
@@ -187,8 +185,8 @@ bool SwappableNodeRefStack<T, _Compare>::allNodePointerMatch(const Node<T, _Comp
  * @tparam _Compare A comparison function for type T.
  * @param val The SwappableNodeRefStack.
  */
-template<typename T, typename _Compare>
-void SwappableNodeRefStack<T, _Compare>::swap(SwappableNodeRefStack<T, _Compare> &val) {
+template <typename T, typename _Compare>
+void SwappableNodeRefStack<T, _Compare>::swap(SwappableNodeRefStack<T, _Compare>& val) {
     assert(_swapLevel < height());
     NodeRef<T, _Compare> temp = val[_swapLevel];
     val[_swapLevel] = _nodes[_swapLevel];
@@ -208,7 +206,7 @@ void SwappableNodeRefStack<T, _Compare>::swap(SwappableNodeRefStack<T, _Compare>
  * @tparam _Compare A comparison function for type T.
  * @return An IntegrityCheck enum.
  */
-template<typename T, typename _Compare>
+template <typename T, typename _Compare>
 IntegrityCheck SwappableNodeRefStack<T, _Compare>::lacksIntegrity() const {
     if (height()) {
         if (_nodes[0].width != 1) {
@@ -230,7 +228,7 @@ IntegrityCheck SwappableNodeRefStack<T, _Compare>::lacksIntegrity() const {
  * @tparam _Compare A comparison function for type T.
  * @return The memory estimate.
  */
-template<typename T, typename _Compare>
+template <typename T, typename _Compare>
 size_t SwappableNodeRefStack<T, _Compare>::size_of() const {
     return sizeof(*this) + _nodes.capacity() * sizeof(struct NodeRef<T>);
 }

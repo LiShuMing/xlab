@@ -9,7 +9,7 @@ from .queries import QueryLike
 from .storages import Storage
 from .utils import LRUCache
 
-__all__ = ('Document', 'Table')
+__all__ = ("Document", "Table")
 
 
 class Document(dict):
@@ -89,7 +89,7 @@ class Table:
         storage: Storage,
         name: str,
         cache_size: int = default_query_cache_capacity,
-        persist_empty: bool = False
+        persist_empty: bool = False,
     ):
         """
         Create a table instance.
@@ -97,8 +97,9 @@ class Table:
 
         self._storage = storage
         self._name = name
-        self._query_cache: LRUCache[QueryLike, List[Document]] \
-            = self.query_cache_class(capacity=cache_size)
+        self._query_cache: LRUCache[QueryLike, List[Document]] = self.query_cache_class(
+            capacity=cache_size
+        )
 
         self._next_id = None
         if persist_empty:
@@ -106,12 +107,12 @@ class Table:
 
     def __repr__(self):
         args = [
-            'name={!r}'.format(self.name),
-            'total={}'.format(len(self)),
-            'storage={}'.format(self._storage),
+            "name={!r}".format(self.name),
+            "total={}".format(len(self)),
+            "storage={}".format(self._storage),
         ]
 
-        return '<{} {}>'.format(type(self).__name__, ', '.join(args))
+        return "<{} {}>".format(type(self).__name__, ", ".join(args))
 
     @property
     def name(self) -> str:
@@ -137,7 +138,7 @@ class Table:
 
         # Make sure the document implements the ``Mapping`` interface
         if not isinstance(document, Mapping):
-            raise ValueError('Document is not a Mapping')
+            raise ValueError("Document is not a Mapping")
 
         # First, we get the document ID for the new document
         if isinstance(document, self.document_class):
@@ -154,8 +155,7 @@ class Table:
         # Now, we update the table and add the document
         def updater(table: dict):
             if doc_id in table:
-                raise ValueError(f'Document with ID {str(doc_id)} '
-                                 f'already exists')
+                raise ValueError(f"Document with ID {str(doc_id)} already exists")
 
             # By calling ``dict(document)`` we convert the data we got to a
             # ``dict`` instance even if it was a different class that
@@ -178,18 +178,14 @@ class Table:
 
         def updater(table: dict):
             for document in documents:
-
                 # Make sure the document implements the ``Mapping`` interface
                 if not isinstance(document, Mapping):
-                    raise ValueError('Document is not a Mapping')
+                    raise ValueError("Document is not a Mapping")
 
                 if isinstance(document, self.document_class):
                     # Check if document does not override an existing document
                     if document.doc_id in table:
-                        raise ValueError(
-                            f'Document with ID {str(document.doc_id)} '
-                            f'already exists'
-                        )
+                        raise ValueError(f"Document with ID {str(document.doc_id)} already exists")
 
                     # Store the doc_id, so we can return all document IDs
                     # later. Then save the document with its doc_id and
@@ -261,8 +257,7 @@ class Table:
         # This is to keep consistency with TinyDB's behavior before
         # `is_cacheable` was introduced which assumed that all queries
         # are cacheable.
-        is_cacheable: Callable[[], bool] = getattr(cond, 'is_cacheable',
-                                                   lambda: True)
+        is_cacheable: Callable[[], bool] = getattr(cond, "is_cacheable", lambda: True)
         if is_cacheable():
             # Update the query cache
             self._query_cache[cond] = docs[:]
@@ -273,13 +268,13 @@ class Table:
         self,
         cond: Optional[QueryLike] = None,
         doc_id: Optional[int] = None,
-        doc_ids: Optional[List] = None
+        doc_ids: Optional[List] = None,
     ) -> Optional[Union[Document, List[Document]]]:
         """
         Get exactly one document specified by a query or a document ID.
         However, if multiple document IDs are given then returns all
         documents in a list.
-        
+
         Returns ``None`` if the document doesn't exist.
 
         :param cond: the condition to check against
@@ -323,20 +318,13 @@ class Table:
             # parameter and is an optional `int`.
             for doc_id_, doc in self._read_table().items():
                 if cond(doc):
-                    return self.document_class(
-                        doc,
-                        self.document_id_class(doc_id_)
-                    )
+                    return self.document_class(doc, self.document_id_class(doc_id_))
 
             return None
 
-        raise RuntimeError('You have to pass either cond or doc_id or doc_ids')
+        raise RuntimeError("You have to pass either cond or doc_id or doc_ids")
 
-    def contains(
-        self,
-        cond: Optional[QueryLike] = None,
-        doc_id: Optional[int] = None
-    ) -> bool:
+    def contains(self, cond: Optional[QueryLike] = None, doc_id: Optional[int] = None) -> bool:
         """
         Check whether the database contains a document matching a query or
         an ID.
@@ -354,7 +342,7 @@ class Table:
             # Document specified by condition
             return self.get(cond) is not None
 
-        raise RuntimeError('You have to pass either cond or doc_id')
+        raise RuntimeError("You have to pass either cond or doc_id")
 
     def update(
         self,
@@ -374,11 +362,13 @@ class Table:
 
         # Define the function that will perform the update
         if callable(fields):
+
             def perform_update(table, doc_id):
                 # Update documents by calling the update function provided by
                 # the user
                 fields(table[doc_id])
         else:
+
             def perform_update(table, doc_id):
                 # Update documents by setting all fields from the provided data
                 table[doc_id].update(fields)
@@ -449,9 +439,7 @@ class Table:
 
     def update_multiple(
         self,
-        updates: Iterable[
-            Tuple[Union[Mapping, Callable[[Mapping], None]], QueryLike]
-        ],
+        updates: Iterable[Tuple[Union[Mapping, Callable[[Mapping], None]], QueryLike]],
     ) -> List[int]:
         """
         Update all matching documents to have a given set of fields.
@@ -514,16 +502,18 @@ class Table:
         """
 
         # Extract doc_id
-        if isinstance(document, self.document_class) and hasattr(document, 'doc_id'):
+        if isinstance(document, self.document_class) and hasattr(document, "doc_id"):
             doc_ids: Optional[List[int]] = [document.doc_id]
         else:
             doc_ids = None
 
         # Make sure we can actually find a matching document
         if doc_ids is None and cond is None:
-            raise ValueError("If you don't specify a search query, you must "
-                             "specify a doc_id. Hint: use a table.Document "
-                             "object.")
+            raise ValueError(
+                "If you don't specify a search query, you must "
+                "specify a doc_id. Hint: use a table.Document "
+                "object."
+            )
 
         # Perform the update operation
         try:
@@ -601,7 +591,7 @@ class Table:
 
             return removed_ids
 
-        raise RuntimeError('Use truncate() to remove all documents')
+        raise RuntimeError("Use truncate() to remove all documents")
 
     def truncate(self) -> None:
         """
@@ -739,10 +729,7 @@ class Table:
         # This is required as the rest of TinyDB expects the document IDs
         # to be an instance of ``self.document_id_class`` but the storage
         # might convert dict keys to strings.
-        table = {
-            self.document_id_class(doc_id): doc
-            for doc_id, doc in raw_table.items()
-        }
+        table = {self.document_id_class(doc_id): doc for doc_id, doc in raw_table.items()}
 
         # Perform the table update operation
         updater(table)
@@ -750,10 +737,7 @@ class Table:
         # Convert the document IDs back to strings.
         # This is required as some storages (most notably the JSON file format)
         # don't support IDs other than strings.
-        tables[self.name] = {
-            str(doc_id): doc
-            for doc_id, doc in table.items()
-        }
+        tables[self.name] = {str(doc_id): doc for doc_id, doc in table.items()}
 
         # Write the newly updated data back to the storage
         self._storage.write(tables)

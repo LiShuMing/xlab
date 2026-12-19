@@ -116,7 +116,9 @@ class TestPropertyAgent:
 
     def test_property_agent_execute_without_source(self, tmp_path: Path):
         """PropertyAgent execute handles missing source directory."""
-        agent = PropertyAgent(engine="test", work_dir=str(tmp_path), source_path="/nonexistent/path")
+        agent = PropertyAgent(
+            engine="test", work_dir=str(tmp_path), source_path="/nonexistent/path"
+        )
         result = agent.execute()
         assert result.agent_name == "PropertyAgent"
         assert result.status in ["partial", "failed"]

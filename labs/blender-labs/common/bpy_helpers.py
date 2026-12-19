@@ -180,11 +180,7 @@ def inspect_scene_summary(
                 depths = [p.z for p in ndc]
                 in_front = all(d > 0.0 for d in depths)
                 clipped = (
-                    not in_front
-                    or min(us) < 0.0
-                    or max(us) > 1.0
-                    or min(vs) < 0.0
-                    or max(vs) > 1.0
+                    not in_front or min(us) < 0.0 or max(us) > 1.0 or min(vs) < 0.0 or max(vs) > 1.0
                 )
                 entry["camera_ndc"] = {
                     "u_range": [round(min(us), 4), round(max(us), 4)],

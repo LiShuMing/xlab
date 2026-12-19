@@ -45,20 +45,15 @@ class SingleFlight {
 
     struct ActiveKeyGuard {
         const Key& key;
-        explicit ActiveKeyGuard(const Key& k) : key(k) {
-            ThreadActiveKeys().insert(key);
-        }
-        ~ActiveKeyGuard() {
-            ThreadActiveKeys().erase(key);
-        }
+        explicit ActiveKeyGuard(const Key& k) : key(k) { ThreadActiveKeys().insert(key); }
+        ~ActiveKeyGuard() { ThreadActiveKeys().erase(key); }
         ActiveKeyGuard(const ActiveKeyGuard&) = delete;
         ActiveKeyGuard& operator=(const ActiveKeyGuard&) = delete;
     };
 
 public:
     template <typename Fn>
-    T Do(const Key& key, Fn&& fn,
-         std::optional<std::chrono::milliseconds> timeout = std::nullopt) {
+    T Do(const Key& key, Fn&& fn, std::optional<std::chrono::milliseconds> timeout = std::nullopt) {
         if (ThreadActiveKeys().contains(key)) {
             throw ReentrantKeyError("Recursive request detected for active key");
         }

@@ -32,6 +32,7 @@ def _parse_json_safe(text: str) -> tuple[Any | None, str]:
     except Exception as exc:
         return None, f"invalid json: {exc}"
 
+
 # Canonical verdict precedence (most severe first).
 VERDICT_HEALTHY = "HEALTHY"
 VERDICT_HEALTHY_WITH_WARN = "HEALTHY_WITH_WARN"
@@ -257,9 +258,7 @@ class AttemptTraceCollector:
         reasoning_tokens: int = 0,
     ) -> AttemptTrace:
         now = time.perf_counter()
-        total_ms = round(
-            elapsed_ms if elapsed_ms is not None else (now - self.t_start) * 1000.0, 1
-        )
+        total_ms = round(elapsed_ms if elapsed_ms is not None else (now - self.t_start) * 1000.0, 1)
         connect_ms = round(self._tcp_ms + self._tls_ms, 1)
         tls_ms = round(self._tls_ms, 1)
         reused = (not self._saw_connect) if self._saw_http_send else None
@@ -411,9 +410,7 @@ class RequestTrace:
     def waterfall_segments(self) -> dict[str, float]:
         """Decompose total call wall time into non-overlapping waterfall segments (ms)."""
         final = self.attempts[-1] if self.attempts else None
-        retry_ms = round(
-            sum(a.elapsed_ms + a.backoff_ms for a in self.attempts[:-1]), 1
-        )
+        retry_ms = round(sum(a.elapsed_ms + a.backoff_ms for a in self.attempts[:-1]), 1)
         if final is None:
             return {
                 "retry_and_backoff_ms": retry_ms,
@@ -423,7 +420,9 @@ class RequestTrace:
                 "answer_decode_ms": 0.0,
             }
         connect = min(final.connect_ms, final.elapsed_ms)
-        if self.stream and (final.ttft_reasoning_ms is not None or final.ttft_answer_ms is not None):
+        if self.stream and (
+            final.ttft_reasoning_ms is not None or final.ttft_answer_ms is not None
+        ):
             first_tok = min(
                 v for v in (final.ttft_reasoning_ms, final.ttft_answer_ms) if v is not None
             )

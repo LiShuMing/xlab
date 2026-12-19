@@ -146,7 +146,7 @@ def _parse_scalar(raw: str) -> Any:
         if not inner:
             return []
         return [_parse_scalar(part) for part in inner.split(",")]
-    if (len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'")):
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
         return s[1:-1]
     lower = s.lower()
     if lower == "true":
@@ -224,9 +224,7 @@ def load_suite_manifest(suite_dir: Path) -> SuiteManifest:
     manifest_path = suite_dir / "suite.md"
     if not manifest_path.is_file():
         raise ValueError(f"Missing suite manifest: {manifest_path}")
-    fm, sections = parse_markdown_document(
-        manifest_path.read_text(encoding="utf-8"), manifest_path
-    )
+    fm, sections = parse_markdown_document(manifest_path.read_text(encoding="utf-8"), manifest_path)
     name = str(fm.get("suite") or suite_dir.name).strip()
     modality = str(fm.get("modality") or "").strip()
     runner = str(fm.get("runner") or "chat").strip()
@@ -271,9 +269,7 @@ def load_suite_manifest(suite_dir: Path) -> SuiteManifest:
         else None
     )
     mock_fixtures = (
-        _extract_fenced_json(
-            sections["Mock Fixtures"], path=manifest_path, section="Mock Fixtures"
-        )
+        _extract_fenced_json(sections["Mock Fixtures"], path=manifest_path, section="Mock Fixtures")
         if "Mock Fixtures" in sections
         else None
     )
@@ -307,7 +303,9 @@ def load_case_document(case_path: Path, manifest: SuiteManifest) -> LoadedCaseDo
     grader = str(fm.get("grader") or "").strip()
     max_tokens = int(fm.get("max_tokens", 1024))
     raw_tags = fm.get("tags") or []
-    tags = tuple(str(t).strip() for t in raw_tags) if isinstance(raw_tags, list) else (str(raw_tags),)
+    tags = (
+        tuple(str(t).strip() for t in raw_tags) if isinstance(raw_tags, list) else (str(raw_tags),)
+    )
 
     if not case_id or not title:
         raise ValueError(f"{case_path}: frontmatter 'id' and 'title' are required")
@@ -345,9 +343,7 @@ def load_case_document(case_path: Path, manifest: SuiteManifest) -> LoadedCaseDo
     else:
         image_specs = ()
     response_format = (
-        _extract_fenced_json(
-            sections["Response Format"], path=case_path, section="Response Format"
-        )
+        _extract_fenced_json(sections["Response Format"], path=case_path, section="Response Format")
         if "Response Format" in sections
         else manifest.response_format
     )
@@ -410,9 +406,7 @@ def discover_suites(benchmarks_dir: Path | None = None) -> dict[str, SuiteManife
 
 def _iter_case_files(suite_dir: Path) -> list[Path]:
     return sorted(
-        p
-        for p in suite_dir.glob("*.md")
-        if p.name not in {"suite.md", "README.md", "FORMAT.md"}
+        p for p in suite_dir.glob("*.md") if p.name not in {"suite.md", "README.md", "FORMAT.md"}
     )
 
 

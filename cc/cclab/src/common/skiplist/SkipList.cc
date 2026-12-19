@@ -74,9 +74,8 @@ void _throw_exceeds_size(size_t /* index */) {
 }
 
 #ifdef SKIPLIST_THREAD_SUPPORT
-    std::mutex gSkipListMutex;
+std::mutex gSkipListMutex;
 #endif
-
 
 } // namespace SkipList
 } // namespace OrderedStructs

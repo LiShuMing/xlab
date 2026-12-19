@@ -90,7 +90,7 @@ func run(parent context.Context, metricsAddr string) error {
 		srv := &http.Server{Handler: cpMetrics.Handler(), ReadHeaderTimeout: 5 * time.Second}
 		go func() { _ = srv.Serve(ln) }()
 		defer func() {
-			shutCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+			shutCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 			defer cancel()
 			_ = srv.Shutdown(shutCtx)
 		}()
@@ -139,7 +139,7 @@ func run(parent context.Context, metricsAddr string) error {
 		return fmt.Errorf("apply failed: %w", err)
 	}
 
-	waitConverged(runCtx, api, demoRSName, 3, 3, 100*time.Millisecond)
+	waitConverged(runCtx, api, 3, 3)
 	printState(api, "after initial apply")
 
 	// 5. Self-healing: delete a Pod and watch the loop restore it.
@@ -147,19 +147,19 @@ func run(parent context.Context, metricsAddr string) error {
 	if _, err := api.Delete("pods", "default", "web-0"); err != nil {
 		fmt.Fprintf(os.Stderr, "delete failed: %v\n", err)
 	}
-	waitConverged(runCtx, api, demoRSName, 3, 3, 100*time.Millisecond)
+	waitConverged(runCtx, api, 3, 3)
 	printState(api, "after self-heal")
 
 	// 6. Scale down to 1.
 	fmt.Println("\n>>> kubectl scale --replicas=1")
 	scale(api, demoRSName, 1)
-	waitConverged(runCtx, api, demoRSName, 1, 1, 100*time.Millisecond)
+	waitConverged(runCtx, api, 1, 1)
 	printState(api, "after scale down to 1")
 
 	// 7. Scale back up to 4.
 	fmt.Println("\n>>> kubectl scale --replicas=4")
 	scale(api, demoRSName, 4)
-	waitConverged(runCtx, api, demoRSName, 4, 4, 100*time.Millisecond)
+	waitConverged(runCtx, api, 4, 4)
 	printState(api, "after scale up to 4")
 
 	fmt.Printf("\nTelemetry: reconciles=%d errors=%d conflicts=%d skipped_expectations=%d p99_reconcile=%.2fus\n",
@@ -612,9 +612,10 @@ func scale(api *apiserver.Server, name string, replicas int32) {
 }
 
 // waitConverged blocks until the world actually matches the goal: exactly
-// `replicas` Pods owned by `rsName`, of which `ready` are Running, and the RS
+// `replicas` Pods owned by `demoRSName`, of which `ready` are Running, and the RS
 // status agrees.
-func waitConverged(ctx context.Context, api *apiserver.Server, rsName string, replicas, ready int32, settle time.Duration) {
+func waitConverged(ctx context.Context, api *apiserver.Server, replicas, ready int32) {
+	const settle = 100 * time.Millisecond
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if ctx.Err() != nil {
@@ -624,7 +625,7 @@ func waitConverged(ctx context.Context, api *apiserver.Server, rsName string, re
 		var owned, running int32
 		for _, p := range pods {
 			pod, ok := p.(*apis.Pod)
-			if !ok || pod.Labels[controller.OwnerLabel] != rsName {
+			if !ok || pod.Labels[controller.OwnerLabel] != demoRSName {
 				continue
 			}
 			owned++
@@ -633,18 +634,16 @@ func waitConverged(ctx context.Context, api *apiserver.Server, rsName string, re
 			}
 		}
 		if owned == replicas && running == ready {
-			if obj, err := api.Get("replicasets", "default", rsName); err == nil {
+			if obj, err := api.Get("replicasets", "default", demoRSName); err == nil {
 				if rs, ok := obj.(*apis.ReplicaSet); ok && rs.Status.Replicas == replicas && rs.Status.ReadyReplicas == ready {
-					if settle > 0 {
-						time.Sleep(settle)
-					}
+					time.Sleep(settle)
 					return
 				}
 			}
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	fmt.Fprintf(os.Stderr, "  (warning: %s did not converge to %d/%d in time)\n", rsName, replicas, ready)
+	fmt.Fprintf(os.Stderr, "  (warning: %s did not converge to %d/%d in time)\n", demoRSName, replicas, ready)
 }
 
 // printState shows desired vs observed for the demo RS and its Pods.

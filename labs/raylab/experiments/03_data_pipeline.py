@@ -1,4 +1,5 @@
 """用 NumPy 模拟小模型；观察跨 batch 复用同一模型 Actor。"""
+
 import os
 import time
 import uuid
@@ -20,20 +21,26 @@ class Predictor:
         self.calls += 1
         time.sleep(0.02)
         ids = batch["id"]
-        return {"id": ids,
-                "prediction": ids * self.weights[0] + self.weights[1],
-                "model_instance": np.full(len(ids), self.instance),
-                "actor_pid": np.full(len(ids), os.getpid()),
-                "batch_call": np.full(len(ids), self.calls)}
+        return {
+            "id": ids,
+            "prediction": ids * self.weights[0] + self.weights[1],
+            "model_instance": np.full(len(ids), self.instance),
+            "actor_pid": np.full(len(ids), os.getpid()),
+            "batch_call": np.full(len(ids), self.calls),
+        }
 
 
 def experiment():
     with session():
         ds = ray.data.range(512, override_num_blocks=16).map_batches(
-            Predictor, batch_size=16, batch_format="numpy", num_cpus=1,
+            Predictor,
+            batch_size=16,
+            batch_format="numpy",
+            num_cpus=1,
             udf_modifying_row_count=False,
             compute=ray.data.ActorPoolStrategy(
-                size=2, max_tasks_in_flight_per_actor=1,
+                size=2,
+                max_tasks_in_flight_per_actor=1,
                 max_concurrent_calls_per_actor=1,
             ),
         )
@@ -49,11 +56,15 @@ def experiment():
         models = {r["model_instance"] for r in rows}
         assert 1 <= len(models) <= 2
         assert max(r["batch_call"] for r in rows) > 1
-        return {"scope": "真实 CPU Ray Data，无深度学习模型／GPU",
-                "rows": len(rows), "unique_model_instances": len(models),
-                "actor_pids": sorted({r["actor_pid"] for r in rows}),
-                "max_calls_per_model": max(r["batch_call"] for r in rows),
-                "output": str(output), "stats": str(RUN_DIR / "stats.txt")}
+        return {
+            "scope": "真实 CPU Ray Data，无深度学习模型／GPU",
+            "rows": len(rows),
+            "unique_model_instances": len(models),
+            "actor_pids": sorted({r["actor_pid"] for r in rows}),
+            "max_calls_per_model": max(r["batch_call"] for r in rows),
+            "output": str(output),
+            "stats": str(RUN_DIR / "stats.txt"),
+        }
 
 
 if __name__ == "__main__":

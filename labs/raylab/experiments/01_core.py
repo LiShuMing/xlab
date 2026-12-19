@@ -1,4 +1,5 @@
 """真实任务、依赖解析、Object Store 和有状态 Actor。"""
+
 import os
 import time
 
@@ -37,8 +38,12 @@ def experiment():
         calls = ray.get([actor.add.remote(1) for _ in range(5)], timeout=15)
         assert [r["value"] for r in calls] == [1, 2, 3, 4, 5]
         assert len({r["pid"] for r in calls}) == 1
-        return {"scope": "真实 CPU 执行", "tasks": tasks, "actor_calls": calls,
-                "object_reference_dependency": 42}
+        return {
+            "scope": "真实 CPU 执行",
+            "tasks": tasks,
+            "actor_calls": calls,
+            "object_reference_dependency": 42,
+        }
 
 
 if __name__ == "__main__":

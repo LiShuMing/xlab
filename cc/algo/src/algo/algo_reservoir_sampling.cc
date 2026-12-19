@@ -1,8 +1,8 @@
-#include "../include/fwd.h"
-
 #include <cstdint>
 #include <iomanip>
 #include <random>
+
+#include "../include/fwd.h"
 
 /**
  * 蓄水池采样（Reservoir Sampling）演示，对应 docs/q&a/qa6.md 的 Q2。
@@ -25,7 +25,9 @@
 namespace {
 
 // 每个试验用不同的种子，试验之间相互独立，整体又可复现
-uint64_t derive_seed(uint64_t trial) { return 0x9e3779b97f4a7c15ULL * (trial + 1); }
+uint64_t derive_seed(uint64_t trial) {
+    return 0x9e3779b97f4a7c15ULL * (trial + 1);
+}
 
 int g_failures = 0;
 
@@ -81,7 +83,7 @@ public:
 
     void add(uint64_t value) {
         std::uniform_int_distribution<uint64_t> dist(0, std::numeric_limits<uint64_t>::max());
-        Entry e{dist(rng_), value};
+        Entry e {dist(rng_), value};
         if (heap_.size() < k_) {
             heap_.push(e);
             return;
@@ -94,7 +96,7 @@ public:
 
     vector<Entry> items() const {
         vector<Entry> out;
-        auto heap = heap_;  // 大顶堆拷贝一份再出堆，保持采样器本身不变
+        auto heap = heap_; // 大顶堆拷贝一份再出堆，保持采样器本身不变
         while (!heap.empty()) {
             out.push_back(heap.top());
             heap.pop();
@@ -113,7 +115,7 @@ public:
 private:
     size_t k_;
     std::mt19937_64 rng_;
-    std::priority_queue<Entry> heap_;  // 堆顶是当前最大的 key，正好用来淘汰
+    std::priority_queue<Entry> heap_; // 堆顶是当前最大的 key，正好用来淘汰
 };
 
 double shard_freq(const vector<uint64_t>& hit, size_t from, size_t count, int trials) {
@@ -154,8 +156,8 @@ void demo_algorithm_r_uniform() {
         worst_sigma = max(worst_sigma, sigma_gap(freq, expected, kTrials));
     }
 
-    cout << "  N=" << kN << ", K=" << kK << ", 试验 " << kTrials << " 轮，理论入选率 K/N = "
-         << fixed << setprecision(6) << expected << "\n";
+    cout << "  N=" << kN << ", K=" << kK << ", 试验 " << kTrials
+         << " 轮，理论入选率 K/N = " << fixed << setprecision(6) << expected << "\n";
     cout << "  观测最小值 " << lo << "（下标 " << lo_idx << "），最大值 " << hi << "（下标 "
          << hi_idx << "），全体均值 " << sum / double(kN) << "\n";
     cout << "  最大偏离 " << setprecision(2) << worst_sigma << " sigma\n";
@@ -244,9 +246,9 @@ void demo_naive_merge_bias() {
          << " 轮；全局均匀口径下每元素入选率 = " << fixed << setprecision(6) << truth << "\n";
     cout << "  shard1 观测 " << f1 << "，理论 K/(2*N1) = " << double(kK) / (2.0 * kN1)
          << "，是全局均匀值的 " << setprecision(2) << f1 / truth << " 倍\n";
-    cout << "  shard2 观测 " << setprecision(6) << f2 << "，理论 K/(2*N2) = "
-         << setprecision(6) << double(kK) / (2.0 * kN2) << "，是全局均匀值的 "
-         << setprecision(2) << f2 / truth << " 倍\n";
+    cout << "  shard2 观测 " << setprecision(6) << f2 << "，理论 K/(2*N2) = " << setprecision(6)
+         << double(kK) / (2.0 * kN2) << "，是全局均匀值的 " << setprecision(2) << f2 / truth
+         << " 倍\n";
     check(f1 > 3.0 * truth && f2 < 0.6 * truth,
           "小分片被过度采样、大分片被压低：直接合并两份样本是有偏的");
 }
@@ -272,10 +274,10 @@ void demo_bottom_k_merge() {
     double f1 = shard_freq(hit, 0, kN1, kTrials);
     double f2 = shard_freq(hit, kN1, kN2, kTrials);
     cout << "  各分片保留 K=" << kK << " 个最小 key，合并后再取全局最小的 " << kK << " 个\n";
-    cout << "  shard1 观测 " << fixed << setprecision(6) << f1 << "，偏离 "
-         << setprecision(2) << sigma_gap(f1, truth, kTrials) << " sigma\n";
-    cout << "  shard2 观测 " << fixed << setprecision(6) << f2 << "，偏离 "
-         << setprecision(2) << sigma_gap(f2, truth, kTrials) << " sigma\n";
+    cout << "  shard1 观测 " << fixed << setprecision(6) << f1 << "，偏离 " << setprecision(2)
+         << sigma_gap(f1, truth, kTrials) << " sigma\n";
+    cout << "  shard2 观测 " << fixed << setprecision(6) << f2 << "，偏离 " << setprecision(2)
+         << sigma_gap(f2, truth, kTrials) << " sigma\n";
     cout << "  理论值对两者都是 " << fixed << setprecision(6) << truth << "\n";
     bool ok = sigma_gap(f1, truth, kTrials) < 4.5 && sigma_gap(f2, truth, kTrials) < 4.5;
     // 每个元素只被抽一次随机数、样本就是 key 最小的 K 个，因此天然满足可合并性
@@ -288,12 +290,12 @@ void demo_sampling_unit() {
     constexpr size_t kHotCopies = 100;
     constexpr size_t kK = 10;
     constexpr int kTrials = 20000;
-    const size_t rows = kDistinct - 1 + kHotCopies;  // 99 个普通键各 1 行，加 100 行热键
+    const size_t rows = kDistinct - 1 + kHotCopies; // 99 个普通键各 1 行，加 100 行热键
 
     int hot_by_row = 0, hot_by_key = 0;
     for (int t = 0; t < kTrials; ++t) {
         ReservoirSampler by_row(kK, derive_seed(t));
-        for (size_t i = 0; i < kHotCopies; ++i) by_row.add(0);      // 同一个键重复出现
+        for (size_t i = 0; i < kHotCopies; ++i) by_row.add(0); // 同一个键重复出现
         for (size_t v = 1; v < kDistinct; ++v) by_row.add(v);
         for (uint64_t v : by_row.sample()) {
             if (v == 0) {
@@ -303,7 +305,7 @@ void demo_sampling_unit() {
         }
 
         ReservoirSampler by_key(kK, derive_seed(t) ^ 0x5555ULL);
-        for (size_t v = 0; v < kDistinct; ++v) by_key.add(v);  // 先按键去重再抽样
+        for (size_t v = 0; v < kDistinct; ++v) by_key.add(v); // 先按键去重再抽样
         for (uint64_t v : by_key.sample()) {
             if (v == 0) {
                 ++hot_by_key;
@@ -333,7 +335,7 @@ void demo_sampling_unit() {
             "        若业务要的是“均匀取 K 个不同对象”，必须先按键去重或改用按 key 加权的采样。\n";
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     cout << "蓄水池采样演示（docs/q&a/qa6.md Q2）\n";
@@ -343,7 +345,8 @@ int main() {
     demo_naive_merge_bias();
     demo_bottom_k_merge();
     demo_sampling_unit();
-    cout << "\n" << (g_failures == 0 ? "全部检查通过" : "存在失败检查") << "，失败数 "
-         << g_failures << "\n";
+    cout << "\n"
+         << (g_failures == 0 ? "全部检查通过" : "存在失败检查") << "，失败数 " << g_failures
+         << "\n";
     return g_failures == 0 ? 0 : 1;
 }

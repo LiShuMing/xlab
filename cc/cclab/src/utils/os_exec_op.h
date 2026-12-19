@@ -13,18 +13,18 @@
 namespace xlab {
 
 class OsExecOp {
-  public:
+public:
     /**
      * Open child process to execute shell command and wait for result in blocking mode
      * @return true if command executed successfully, false otherwise
      */
-    static bool run_command(const std::string &cmd, std::vector<std::string> *output_lines,
-                            int *exit_status);
+    static bool run_command(const std::string& cmd, std::vector<std::string>* output_lines,
+                            int* exit_status);
 
-  private:
+private:
     OsExecOp();
-    OsExecOp(const OsExecOp &);
-    OsExecOp &operator=(const OsExecOp &);
+    OsExecOp(const OsExecOp&);
+    OsExecOp& operator=(const OsExecOp&);
 
 }; // class OsExecOp
 
@@ -32,9 +32,9 @@ class OsExecOp {
 
 namespace xlab {
 
-inline bool OsExecOp::run_command(const std::string &cmd, std::vector<std::string> *output_lines,
-                                  int *exit_status) {
-    FILE *fp = popen(cmd.c_str(), "r");
+inline bool OsExecOp::run_command(const std::string& cmd, std::vector<std::string>* output_lines,
+                                  int* exit_status) {
+    FILE* fp = popen(cmd.c_str(), "r");
     if (!fp) {
         return false;
     }

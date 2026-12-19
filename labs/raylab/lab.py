@@ -100,31 +100,42 @@ def run_one(key, timeout_s, suite_dir):
     run_dir = suite_dir / f"{key}_{slug}"
     run_dir.mkdir()
     env = os.environ.copy()
-    env.update({
-        "RAYLAB_RUN_DIR": str(run_dir),
-        "RAYLAB_HOME": str(ROOT),
-        "RAY_ADDRESS": "local",
-        "RAY_USAGE_STATS_ENABLED": "0",
-        "OMP_NUM_THREADS": "1",
-        "OPENBLAS_NUM_THREADS": "1",
-        "MKL_NUM_THREADS": "1",
-        "TMPDIR": str(ROOT / "tmp"),
-        "RAY_TMPDIR": str(ROOT / "tmp"),
-    })
+    env.update(
+        {
+            "RAYLAB_RUN_DIR": str(run_dir),
+            "RAYLAB_HOME": str(ROOT),
+            "RAY_ADDRESS": "local",
+            "RAY_USAGE_STATS_ENABLED": "0",
+            "OMP_NUM_THREADS": "1",
+            "OPENBLAS_NUM_THREADS": "1",
+            "MKL_NUM_THREADS": "1",
+            "TMPDIR": str(ROOT / "tmp"),
+            "RAY_TMPDIR": str(ROOT / "tmp"),
+        }
+    )
     print(f"\n[{key}] {description}\n输出：{run_dir}", flush=True)
     started = time.monotonic()
     process = subprocess.Popen(
         [sys.executable, "-u", str(ROOT / "experiments" / f"{key}_{slug}.py")],
-        cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         start_new_session=True,
     )
     selector = None
     timed_out = False
     try:
-        (run_dir / "process.json").write_text(json.dumps({
-            "pid": process.pid, "started_at": datetime.now(UTC).isoformat(),
-            "timeout_s": timeout_s,
-        }, indent=2))
+        (run_dir / "process.json").write_text(
+            json.dumps(
+                {
+                    "pid": process.pid,
+                    "started_at": datetime.now(UTC).isoformat(),
+                    "timeout_s": timeout_s,
+                },
+                indent=2,
+            )
+        )
         selector = selectors.DefaultSelector()
         assert process.stdout is not None
         selector.register(process.stdout, selectors.EVENT_READ)
@@ -158,8 +169,11 @@ def run_one(key, timeout_s, suite_dir):
     result = json.loads(result_path.read_text()) if result_path.exists() else {}
     status = "PASS" if code == 0 and result.get("status") == "PASS" else "FAIL"
     summary = {
-        "experiment": key, "status": status, "exit_code": code,
-        "timed_out": timed_out, "elapsed_s": round(time.monotonic() - started, 2),
+        "experiment": key,
+        "status": status,
+        "exit_code": code,
+        "timed_out": timed_out,
+        "elapsed_s": round(time.monotonic() - started, 2),
         "directory": str(run_dir),
     }
     (run_dir / "runner.json").write_text(json.dumps(summary, indent=2))
@@ -188,18 +202,14 @@ def main():
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     suite_dir = ROOT / "results" / stamp
     suite_dir.mkdir(parents=True)
-    (suite_dir / "environment.json").write_text(
-        json.dumps(doctor(), ensure_ascii=False, indent=2)
-    )
+    (suite_dir / "environment.json").write_text(json.dumps(doctor(), ensure_ascii=False, indent=2))
     keys = list(EXPERIMENTS) if args.experiment == "all" else [args.experiment]
     results = []
     for key in keys:
         results.append(run_one(key, args.timeout, suite_dir))
         if results[-1]["status"] != "PASS":
             break  # Fail closed: inspect the failing experiment before continuing.
-    (suite_dir / "summary.json").write_text(
-        json.dumps(results, ensure_ascii=False, indent=2)
-    )
+    (suite_dir / "summary.json").write_text(json.dumps(results, ensure_ascii=False, indent=2))
     print(f"\n本次结果：{suite_dir / 'summary.json'}")
     if any(result["status"] != "PASS" for result in results):
         raise SystemExit(1)

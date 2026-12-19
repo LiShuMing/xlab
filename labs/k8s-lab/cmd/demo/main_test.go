@@ -13,7 +13,7 @@ func TestRunBenchWritesValidReport(t *testing.T) {
 	if err := runBench(context.Background(), out); err != nil {
 		t.Fatalf("runBench: %v", err)
 	}
-	raw, err := os.ReadFile(out)
+	raw, err := os.ReadFile(filepath.Clean(out)) //nolint:gosec // test reads temp file under t.TempDir()
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}

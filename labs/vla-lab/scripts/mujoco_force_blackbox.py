@@ -165,11 +165,15 @@ def _annotate_panel(
 
     # 顶部色条与标题
     cv2.rectangle(canvas, (0, 0), (w, 4), accent_rgb, -1)
-    cv2.putText(canvas, title, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.44, (240, 244, 248), 1, cv2.LINE_AA)
+    cv2.putText(
+        canvas, title, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.44, (240, 244, 248), 1, cv2.LINE_AA
+    )
 
     stat_color = (245, 90, 80) if is_alarm else (130, 230, 170)
     stat_text = f"t={t_s:.2f}s |F|={f_norm:4.1f}N Fz={fz:4.1f}N X={x_mm:5.1f}mm"
-    cv2.putText(canvas, stat_text, (8, 41), cv2.FONT_HERSHEY_SIMPLEX, 0.36, stat_color, 1, cv2.LINE_AA)
+    cv2.putText(
+        canvas, stat_text, (8, 41), cv2.FONT_HERSHEY_SIMPLEX, 0.36, stat_color, 1, cv2.LINE_AA
+    )
 
     # 实时接触力进度条（满格 55N，黄线标出 28N 超限报警阈值）
     bar_x0, bar_x1, bar_y0, bar_y1 = 8, w - 8, 48, 57
@@ -194,7 +198,9 @@ def run_and_record(
     data = mujoco.MjData(model)
     renderer = mujoco.Renderer(model, height=240, width=320)
 
-    controller = ForceAdmittanceController(model, target_force_n=target_force_n) if mode == "force" else None
+    controller = (
+        ForceAdmittanceController(model, target_force_n=target_force_n) if mode == "force" else None
+    )
 
     sim_hz = round(1.0 / model.opt.timestep)  # 500 Hz
     cam_hz = 25
@@ -242,8 +248,16 @@ def run_and_record(
         mujoco.mj_step(model, data)
 
         # 读取 500 Hz 六维力/力矩传感器
-        fx, fy, fz = (float(data.sensordata[0]), float(data.sensordata[1]), float(data.sensordata[2]))
-        tx, ty, tz = (float(data.sensordata[3]), float(data.sensordata[4]), float(data.sensordata[5]))
+        fx, fy, fz = (
+            float(data.sensordata[0]),
+            float(data.sensordata[1]),
+            float(data.sensordata[2]),
+        )
+        tx, ty, tz = (
+            float(data.sensordata[3]),
+            float(data.sensordata[4]),
+            float(data.sensordata[5]),
+        )
         prev_fx, prev_fz = fx, fz
         f_norm = float(np.linalg.norm([fx, fy, fz]))
 
@@ -336,15 +350,21 @@ def run_and_record(
     meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print(f"=== Industrial Grinding Force Blackbox ({mode}) ===")
-    print(f"Telemetry : {parquet_path} ({parquet_path.stat().st_size} bytes, {len(f_arr)} rows @ {sim_hz}Hz)")
-    print(f"Video     : {video_path} ({video_path.stat().st_size} bytes, {len(frames)} frames @ {cam_hz}Hz)")
+    print(
+        f"Telemetry : {parquet_path} ({parquet_path.stat().st_size} bytes, {len(f_arr)} rows @ {sim_hz}Hz)"
+    )
+    print(
+        f"Video     : {video_path} ({video_path.stat().st_size} bytes, {len(frames)} frames @ {cam_hz}Hz)"
+    )
     print(
         f"Metrics   : peak={meta['peak_force_n']}N @ {peak_ts:.1f}ms | "
         f">={force_threshold_n}N samples={meta['over_threshold_samples']} | "
         f"slide_Fz(p50/p95)={meta['slide_fz_median_n']}/{meta['slide_fz_p95_n']}N | "
         f"travel_X={meta['max_travel_x_mm']}mm | cleared_burr={cleared_burr}"
     )
-    return SimResult(mode=mode, out_dir=out_dir, meta=meta, frames=frames, frame_telemetry=frame_telemetry)
+    return SimResult(
+        mode=mode, out_dir=out_dir, meta=meta, frames=frames, frame_telemetry=frame_telemetry
+    )
 
 
 def run_compare(
@@ -371,11 +391,21 @@ def run_compare(
     # 合成左右并排带 HUD 报警条对比视频（640x304，宽高均被 16 整除，无播放器兼容告警）
     combined_frames: list[np.ndarray] = []
     for pf, pt, ff, ft in zip(
-        pos_res.frames, pos_res.frame_telemetry, frc_res.frames, frc_res.frame_telemetry
+        pos_res.frames,
+        pos_res.frame_telemetry,
+        frc_res.frames,
+        frc_res.frame_telemetry,
+        strict=False,
     ):
-        left = _annotate_panel(pf, "LEFT: Position-Only (Blind)", (230, 85, 75), pt, force_threshold_n)
+        left = _annotate_panel(
+            pf, "LEFT: Position-Only (Blind)", (230, 85, 75), pt, force_threshold_n
+        )
         right = _annotate_panel(
-            ff, f"RIGHT: 500Hz Force Control ({target_force_n:.0f}N)", (60, 195, 140), ft, force_threshold_n
+            ff,
+            f"RIGHT: 500Hz Force Control ({target_force_n:.0f}N)",
+            (60, 195, 140),
+            ft,
+            force_threshold_n,
         )
         pair = np.concatenate([left, right], axis=1)
         pair[:, 319:321, :] = (210, 214, 220)
@@ -408,7 +438,9 @@ def run_compare(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="MuJoCo 6-axis force blackbox recorder & force-control comparison")
+    parser = argparse.ArgumentParser(
+        description="MuJoCo 6-axis force blackbox recorder & force-control comparison"
+    )
     parser.add_argument("--out-dir", type=pathlib.Path, default=pathlib.Path(".local/blackbox"))
     parser.add_argument("--duration", type=float, default=2.4)
     parser.add_argument("--force-threshold", type=float, default=28.0)

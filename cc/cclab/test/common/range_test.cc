@@ -1,23 +1,22 @@
 #include <gtest/gtest.h>
 
+#include <algorithm> // new fold_left, ends_with
 #include <atomic>
 #include <cstring>
 #include <functional>
 #include <iostream>
 #include <list>
 #include <map>
-#include <queue>
-#include <string>
-#include <shared_mutex>
-#include <vector>
 #include <memory>
+#include <numeric>
+#include <queue>
 #include <ranges>
-#include <numeric> 
-#include <algorithm> // new fold_left, ends_with
+#include <shared_mutex>
+#include <string>
+#include <vector>
 
-
-#include "absl/container/flat_hash_set.h"
 #include "absl/container/flat_hash_map.h"
+#include "absl/container/flat_hash_set.h"
 #include "absl/container/node_hash_map.h"
 
 using namespace std;
@@ -30,7 +29,6 @@ class RangesTest : public testing::Test {};
 using namespace std;
 
 TEST_F(RangesTest, Basic1) {
-
     {
         std::vector<int> numbers = {1, 2, 3, 4, 5};
 

@@ -14,24 +14,24 @@
 
 using BlockVersion = uint32_t;
 using MessageSize = uint32_t;
-using WriteCallback = std::function<void(uint8_t *data)>;
+using WriteCallback = std::function<void(uint8_t* data)>;
 
 enum class Result { SUCCESS, ERROR };
 
 struct Block {
     // 512 Bytes per block
-    alignas(std::hardware_destructive_interference_size) uint8_t data[64]{};
-    std::atomic<BlockVersion> mVersion{0};
-    std::atomic<MessageSize> mSize{0};
-    std::atomic<bool> unread{false};
+    alignas(std::hardware_destructive_interference_size) uint8_t data[64] {};
+    std::atomic<BlockVersion> mVersion {0};
+    std::atomic<MessageSize> mSize {0};
+    std::atomic<bool> unread {false};
 };
 
 struct Header {
-    alignas(std::hardware_destructive_interference_size) std::atomic<uint64_t> mBlockCounter{0};
+    alignas(std::hardware_destructive_interference_size) std::atomic<uint64_t> mBlockCounter {0};
 };
 
 class SPSC_Q {
-  public:
+public:
     SPSC_Q(size_t sz) : mSz(sz), mBlocks(std::make_unique<Block[]>(sz)) {}
     ~SPSC_Q() = default;
 
@@ -41,7 +41,7 @@ class SPSC_Q {
         uint64_t blockIndex = mHeader.mBlockCounter.fetch_add(1, std::memory_order_acq_rel) % mSz;
 
         // Get the current Block
-        Block &currBlock = mBlocks[blockIndex];
+        Block& currBlock = mBlocks[blockIndex];
 
         // We want to set `unread` to false
         // If we succeed then we can write to the block safely
@@ -79,8 +79,8 @@ class SPSC_Q {
         return Result::SUCCESS;
     }
 
-    bool read(int index, uint8_t *data, MessageSize &size) {
-        Block &block = mBlocks[index];
+    bool read(int index, uint8_t* data, MessageSize& size) {
+        Block& block = mBlocks[index];
         BlockVersion version = block.mVersion.load(std::memory_order_acquire);
         // Can only read if the version is odd
         if (version % 2 == 1) {
@@ -102,7 +102,7 @@ class SPSC_Q {
         return false;
     }
 
-  private:
+private:
     size_t mSz;
     Header mHeader;
     std::unique_ptr<Block[]> mBlocks;

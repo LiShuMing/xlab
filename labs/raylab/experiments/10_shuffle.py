@@ -1,4 +1,5 @@
 """Ray Data 的五条 shuffle 路径：算子名、分区数、task 粒度与倾斜在数据上长什么样。"""
+
 import argparse
 import random
 import re
@@ -25,6 +26,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Deterministic RNG seed for shuffle reproducibility (default: 42).",
     )
     return parser.parse_args(argv)
+
 
 STATS_LINE = re.compile(
     r"^Operator (\d+) (.+?): "
@@ -65,11 +67,13 @@ def parse_stats(text):
     for line in text.splitlines():
         match = STATS_LINE.match(line.strip())
         if match:
-            rows.append({
-                "operator": match.group(2),
-                "tasks": int(match.group("tasks")) if match.group("tasks") else None,
-                "seconds": float(match.group("seconds")),
-            })
+            rows.append(
+                {
+                    "operator": match.group(2),
+                    "tasks": int(match.group("tasks")) if match.group("tasks") else None,
+                    "seconds": float(match.group("seconds")),
+                }
+            )
     return rows
 
 
@@ -77,7 +81,8 @@ def with_group(ds):
     """给每行加一列 group，避开 add_column 在 arrow-backed pandas 上的取模限制。"""
     return ds.map_batches(
         lambda batch: {"id": batch["id"], "group": batch["id"] % 8},
-        batch_size=32, batch_format="numpy",
+        batch_size=32,
+        batch_format="numpy",
     )
 
 
@@ -85,7 +90,8 @@ def block_row_counts(ds):
     """一块一行：把每个 block 的行数变成一行输出，用来量分区大小。"""
     counts = ds.map_batches(
         lambda batch: {"rows": np.array([len(batch["id"])], dtype=np.int64)},
-        batch_size=None, batch_format="numpy",
+        batch_size=None,
+        batch_format="numpy",
     ).take_all()
     return [int(row["rows"]) for row in counts]
 
@@ -96,16 +102,14 @@ def section_shuffle_paths(seed: int = 42):
         "repartition_by_key": lambda: with_group(
             ray.data.range(128, override_num_blocks=8)
         ).repartition(4, keys=["group"]),
-        "repartition_no_key": lambda: ray.data.range(
-            128, override_num_blocks=8
-        ).repartition(4),
-        "groupby_count": lambda: with_group(
-            ray.data.range(128, override_num_blocks=8)
-        ).groupby("group").count(),
+        "repartition_no_key": lambda: ray.data.range(128, override_num_blocks=8).repartition(4),
+        "groupby_count": lambda: (
+            with_group(ray.data.range(128, override_num_blocks=8)).groupby("group").count()
+        ),
         "sort": lambda: ray.data.range(128, override_num_blocks=8).sort("id"),
-        "random_shuffle": lambda: ray.data.range(
-            128, override_num_blocks=8
-        ).random_shuffle(seed=seed),
+        "random_shuffle": lambda: ray.data.range(128, override_num_blocks=8).random_shuffle(
+            seed=seed
+        ),
     }
     report = {}
     for label, build in cases.items():
@@ -120,30 +124,26 @@ def section_shuffle_paths(seed: int = 42):
         report[label] = {
             "operators": names,
             "operator_types": operator_types(lines),
-            "elapsed_s": max(
-                (row["seconds"] for row in parse_stats(stats)), default=None
-            ),
+            "elapsed_s": max((row["seconds"] for row in parse_stats(stats)), default=None),
             "output_blocks": materialized.num_blocks(),
         }
 
     # 按 key 的重分区、groupby 走 hash 家族；无 key 重分区、sort、随机打散走 AllToAll。
     assert any(
-        "HashShuffleOperator" in name
-        for name in report["repartition_by_key"]["operator_types"]
+        "HashShuffleOperator" in name for name in report["repartition_by_key"]["operator_types"]
     ), report["repartition_by_key"]
     assert any(
-        "HashAggregateOperator" in name
-        for name in report["groupby_count"]["operator_types"]
+        "HashAggregateOperator" in name for name in report["groupby_count"]["operator_types"]
     ), report["groupby_count"]
     for label in ("repartition_no_key", "sort", "random_shuffle"):
-        assert any(
-            "AllToAllOperator" in name
-            for name in report[label]["operator_types"]
-        ), (label, report[label])
+        assert any("AllToAllOperator" in name for name in report[label]["operator_types"]), (
+            label,
+            report[label],
+        )
     # 按 key 重分区的分区数写在算子名里，可直接读出。
-    assert "num_partitions=4" in report["repartition_by_key"]["operators"][0], (
-        report["repartition_by_key"]["operators"]
-    )
+    assert "num_partitions=4" in report["repartition_by_key"]["operators"][0], report[
+        "repartition_by_key"
+    ]["operators"]
     return report
 
 
@@ -151,9 +151,9 @@ def section_partition_arity():
     """分区数由 num_partitions 决定，与输入块数无关 —— 这是 stage 边界的语义。"""
     report = {}
     for num_blocks, partitions in ((8, 3), (16, 3), (16, 2)):
-        ds = with_group(
-            ray.data.range(256, override_num_blocks=num_blocks)
-        ).repartition(partitions, keys=["group"])
+        ds = with_group(ray.data.range(256, override_num_blocks=num_blocks)).repartition(
+            partitions, keys=["group"]
+        )
         lines, _ = optimized_plan_lines(ds)
         materialized = ds.materialize()
         stats = materialized.stats()
@@ -168,9 +168,7 @@ def section_partition_arity():
         assert read["tasks"] == num_blocks, (read, num_blocks)
         # 上游 task 数变了，输出块数却只由 num_partitions 封顶：空分区不产出数据块，
         # 所以是“≤”。这是 shuffle 作为 stage 边界的核心语义。
-        assert 1 <= materialized.num_blocks() <= partitions, (
-            materialized.num_blocks(), partitions
-        )
+        assert 1 <= materialized.num_blocks() <= partitions, (materialized.num_blocks(), partitions)
         assert materialized.count() == 256
     return report
 
@@ -186,9 +184,15 @@ def section_skew():
             group = np.where(ids < hot, 0, 1 + (ids % 3))
             return {"id": ids, "group": group}
 
-        return ray.data.range(total, override_num_blocks=8).map_batches(
-            add_group, batch_size=64, batch_format="numpy",
-        ).repartition(partitions, keys=["group"])
+        return (
+            ray.data.range(total, override_num_blocks=8)
+            .map_batches(
+                add_group,
+                batch_size=64,
+                batch_format="numpy",
+            )
+            .repartition(partitions, keys=["group"])
+        )
 
     report = {}
     for partitions in (4, 8):
@@ -213,10 +217,11 @@ def section_hash_vs_all_to_all_cost():
     """同样的重分区，按 key 走 hash 家族要额外起聚合器 Actor。"""
     report = {}
     for label, ds in (
-        ("hash_by_key", with_group(ray.data.range(64, override_num_blocks=8))
-         .repartition(4, keys=["group"])),
-        ("all_to_all_no_key", ray.data.range(64, override_num_blocks=8)
-         .repartition(4)),
+        (
+            "hash_by_key",
+            with_group(ray.data.range(64, override_num_blocks=8)).repartition(4, keys=["group"]),
+        ),
+        ("all_to_all_no_key", ray.data.range(64, override_num_blocks=8).repartition(4)),
         ("sort", ray.data.range(64, override_num_blocks=8).sort("id")),
     ):
         lines, _ = optimized_plan_lines(ds)
@@ -242,10 +247,21 @@ def experiment(seed: int = 42):
         skew = section_skew()
         cost = section_hash_vs_all_to_all_cost()
         import json
-        print(json.dumps({
-            "seed": seed,
-            "paths": paths, "arity": arity, "skew": skew, "cost": cost,
-        }, ensure_ascii=False, indent=2), flush=True)
+
+        print(
+            json.dumps(
+                {
+                    "seed": seed,
+                    "paths": paths,
+                    "arity": arity,
+                    "skew": skew,
+                    "cost": cost,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            flush=True,
+        )
         return {
             "seed": seed,
             "scope": (
@@ -261,9 +277,7 @@ def experiment(seed: int = 42):
                 for label in ("repartition_no_key", "sort", "random_shuffle")
             },
             "partition_arity": arity,
-            "skew_max_share": {
-                key: value["max_share"] for key, value in skew.items()
-            },
+            "skew_max_share": {key: value["max_share"] for key, value in skew.items()},
             "shuffle_seconds_tiny_data": {
                 key: value["shuffle_seconds"] for key, value in cost.items()
             },

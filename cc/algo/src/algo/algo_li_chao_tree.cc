@@ -26,11 +26,11 @@ public:
     // 定义域：整数 x ∈ [xMin, xMax]
     LiChaoTree(int xMin, int xMax) : xMin_(xMin), xMax_(xMax) {
         int n = xMax - xMin + 1;
-        tree_.assign(4 * n, Line{});  // 空节点挂一条「恒为 +INF」的线，等价于没有线
+        tree_.assign(4 * n, Line {}); // 空节点挂一条「恒为 +INF」的线，等价于没有线
     }
 
     // 插入直线 y = kx + b
-    void addLine(double k, double b) { addLine(Line{k, b}, 1, xMin_, xMax_); }
+    void addLine(double k, double b) { addLine(Line {k, b}, 1, xMin_, xMax_); }
 
     // 查询所有已插入直线在 x 处的最小值
     double queryMin(int x) const { return queryMin(1, xMin_, xMax_, x); }
@@ -40,7 +40,7 @@ private:
 
     struct Line {
         double k = 0.0;
-        double b = kInf;  // 默认 b = +INF，表示「这条线不存在」
+        double b = kInf; // 默认 b = +INF，表示「这条线不存在」
 
         double at(double x) const { return k * x + b; }
     };
@@ -49,22 +49,22 @@ private:
         int mid = (l + r) / 2;
         // 1. 谁在中点更优，谁就占据当前节点
         bool betterAtMid = line.at(mid) < tree_[node].at(mid);
-        if (betterAtMid) swap(tree_[node], line);  // line 变成「输的那条」，继续往下送
+        if (betterAtMid) swap(tree_[node], line); // line 变成「输的那条」，继续往下送
 
-        if (l == r) return;  // 叶子节点没有下一层了
+        if (l == r) return; // 叶子节点没有下一层了
 
         // 2. 输的那条只可能在某一半区间反超，判断是哪一半
         //    比较左端点：如果新线在左端点更优，说明它是在左半边反超的
         bool betterAtLeft = line.at(l) < tree_[node].at(l);
         if (betterAtLeft != betterAtMid) {
-            addLine(line, node * 2, l, mid);  // 交点落在左半边
+            addLine(line, node * 2, l, mid); // 交点落在左半边
         } else {
-            addLine(line, node * 2 + 1, mid + 1, r);  // 交点落在右半边
+            addLine(line, node * 2 + 1, mid + 1, r); // 交点落在右半边
         }
     }
 
     double queryMin(int node, int l, int r, int x) const {
-        double result = tree_[node].at(x);  // 当前节点这条线的贡献
+        double result = tree_[node].at(x); // 当前节点这条线的贡献
         if (l == r) return result;
         int mid = (l + r) / 2;
         // 往 x 所在的子树走，路径上的每条线都要参与比较
@@ -101,7 +101,7 @@ int main() {
     }
 
     // 再插一条更低的线，之前的所有查询结果都应该跟着变低
-    tree.addLine(0.0, -5.0);  // 常数线 y = -5
+    tree.addLine(0.0, -5.0); // 常数线 y = -5
     assert(fabs(tree.queryMin(7) - (-5.0)) < 1e-9);
     cout << "[李超树] 加入 y = -5 后 x=7 的最小值 = " << tree.queryMin(7) << endl;
 

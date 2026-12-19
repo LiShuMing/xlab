@@ -32,7 +32,7 @@ class PersistentSegmentTree {
 public:
     explicit PersistentSegmentTree(const vector<int>& a) : n_(static_cast<int>(a.size())) {
         nodes_.reserve(2 * 4 * n_ + 1);
-        nodes_.push_back(Node{});  // 0 号是「空节点」，省掉所有判空分支
+        nodes_.push_back(Node {}); // 0 号是「空节点」，省掉所有判空分支
         roots_.push_back(build(0, n_ - 1, a));
     }
 
@@ -51,7 +51,7 @@ public:
 
 private:
     struct Node {
-        int left = 0;      // 0 表示空节点
+        int left = 0; // 0 表示空节点
         int right = 0;
         long long sum = 0;
     };
@@ -62,7 +62,7 @@ private:
     }
 
     int build(int l, int r, const vector<int>& a) {
-        int cur = newNode(Node{});
+        int cur = newNode(Node {});
         if (l == r) {
             nodes_[cur].sum = a[l];
             return cur;
@@ -93,15 +93,15 @@ private:
     }
 
     long long rangeSum(int node, int l, int r, int ql, int qr) const {
-        if (node == 0 || qr < l || r < ql) return 0;  // 空节点或完全不相交
+        if (node == 0 || qr < l || r < ql) return 0; // 空节点或完全不相交
         if (ql <= l && r <= qr) return nodes_[node].sum;
         int mid = (l + r) / 2;
         return rangeSum(nodes_[node].left, l, mid, ql, qr) +
                rangeSum(nodes_[node].right, mid + 1, r, ql, qr);
     }
 
-    vector<Node> nodes_;  // 节点池：所有版本共享一池节点，只追加不回收
-    vector<int> roots_;   // 每个版本的根节点下标
+    vector<Node> nodes_; // 节点池：所有版本共享一池节点，只追加不回收
+    vector<int> roots_;  // 每个版本的根节点下标
     int n_;
 };
 

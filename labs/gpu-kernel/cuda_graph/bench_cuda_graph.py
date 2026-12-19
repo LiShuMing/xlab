@@ -230,9 +230,11 @@ def run_parity_test() -> None:
     torch.manual_seed(123)
     spec = ModelSpec("parity_check", num_layers=6, hidden=512, ffn=1536, num_heads=8, kv_len=64)
     dtype = torch.bfloat16
-    model = StackedDecodeModel(
-        spec.num_layers, spec.hidden, spec.ffn, spec.num_heads, spec.kv_len
-    ).to(device="cuda", dtype=dtype).eval()
+    model = (
+        StackedDecodeModel(spec.num_layers, spec.hidden, spec.ffn, spec.num_heads, spec.kv_len)
+        .to(device="cuda", dtype=dtype)
+        .eval()
+    )
     k_caches, v_caches = build_static_kv(spec, batch_size=4, dtype=dtype)
     static_x = torch.randn((4, 1, spec.hidden), device="cuda", dtype=dtype)
 
@@ -259,7 +261,9 @@ def run_parity_test() -> None:
     print("PASS: CUDA Graph multi-input numerical parity verified (3 distinct inputs).")
 
 
-def analyze_chrome_trace(trace_path: Path, steps: int, wall_ms_total: float) -> tuple[float, float, float]:
+def analyze_chrome_trace(
+    trace_path: Path, steps: int, wall_ms_total: float
+) -> tuple[float, float, float]:
     """Compute union of GPU kernel active intervals (ms/step), kernel count, and launch count."""
     data = json.loads(trace_path.read_text(encoding="utf-8"))
     events = data.get("traceEvents", [])
@@ -280,9 +284,7 @@ def analyze_chrome_trace(trace_path: Path, steps: int, wall_ms_total: float) -> 
                 gpu_intervals.append((ts, ts + dur))
             if cat == "kernel":
                 kernel_count += 1
-        elif cat == "cuda_runtime" and (
-            "LaunchKernel" in name or "GraphLaunch" in name
-        ):
+        elif cat == "cuda_runtime" and ("LaunchKernel" in name or "GraphLaunch" in name):
             launch_count += 1
 
     # Merge overlapping GPU intervals to get exact GPU busy time in microseconds.
@@ -409,9 +411,11 @@ def main() -> None:
     )
 
     for spec in specs:
-        model = StackedDecodeModel(
-            spec.num_layers, spec.hidden, spec.ffn, spec.num_heads, spec.kv_len
-        ).to(device="cuda", dtype=dtype).eval()
+        model = (
+            StackedDecodeModel(spec.num_layers, spec.hidden, spec.ffn, spec.num_heads, spec.kv_len)
+            .to(device="cuda", dtype=dtype)
+            .eval()
+        )
         weight_bytes = model.weight_bytes()
         weight_mb = weight_bytes / (1024**2)
 

@@ -31,8 +31,7 @@ def run_json(command, timeout=20):
     )
     if result.returncode:
         raise RuntimeError(
-            f"{Path(str(command[0])).name} failed ({result.returncode}): "
-            f"{result.stderr[-1000:]}"
+            f"{Path(str(command[0])).name} failed ({result.returncode}): {result.stderr[-1000:]}"
         )
     return json.loads(result.stdout)
 
@@ -49,8 +48,7 @@ def http_syscall_diagnostic(build, backend, cpus, output):
         return result
     trace = output / f"strace-http-{backend}.txt"
     traced_calls = (
-        "epoll_ctl,epoll_wait,ioctl,fstat,newfstatat,getsockopt,"
-        "recvfrom,sendto,accept,accept4"
+        "epoll_ctl,epoll_wait,ioctl,fstat,newfstatat,getsockopt,recvfrom,sendto,accept,accept4"
     )
     with server(build / "server/ringserver", backend, "-m", "basic", cpu=cpus[0]) as (
         process,
@@ -122,9 +120,7 @@ def http_syscall_diagnostic(build, backend, cpus, output):
             if command:
                 calls[command[1]] += 1
     result["calls"] = dict(calls)
-    result["calls_per_request"] = {
-        name: count / result["success"] for name, count in calls.items()
-    }
+    result["calls_per_request"] = {name: count / result["success"] for name, count in calls.items()}
     return result
 
 
@@ -223,9 +219,7 @@ def render(rows, environment, output):
         key = entry["case"]
         if key[0] != "uring" or not key[4]:
             continue
-        variation = (
-            f"{entry['cv_percent']:.1f}%" if entry["cv_percent"] is not None else "n/a"
-        )
+        variation = f"{entry['cv_percent']:.1f}%" if entry["cv_percent"] is not None else "n/a"
         lines.append(
             f"| {key[5]} | {key[1]} | {key[2]}/{key[3]} | {entry['median_rate']:,.0f} | "
             f"{entry['min_rate']:,.0f}–{entry['max_rate']:,.0f} | {variation} | "
@@ -298,8 +292,7 @@ def render(rows, environment, output):
                 and r["detailed"]
             ]
             allocs = statistics.median(
-                r["server_delta"]["operation_allocations"] / r["success"]
-                for r in matching
+                r["server_delta"]["operation_allocations"] / r["success"] for r in matching
             )
             copies = statistics.median(
                 r["server_delta"]["copied_bytes"] / r["success"] for r in matching
@@ -349,9 +342,7 @@ def render(rows, environment, output):
         ]
         for item in json.loads(diagnostic_path.read_text()):
             if not item["available"]:
-                lines.append(
-                    f"- {item['backend']}: {item.get('reason', 'unavailable')}"
-                )
+                lines.append(f"- {item['backend']}: {item.get('reason', 'unavailable')}")
                 continue
             calls = item["calls_per_request"]
             stat_calls = calls.get("fstat", 0) + calls.get("newfstatat", 0)
@@ -367,9 +358,7 @@ def render(rows, environment, output):
 
 def main():
     if not __debug__:
-        raise RuntimeError(
-            "run without Python -O: integrity assertions must remain enabled"
-        )
+        raise RuntimeError("run without Python -O: integrity assertions must remain enabled")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=Path("build"))
     parser.add_argument("--out", type=Path, required=True)
@@ -459,19 +448,13 @@ def main():
     }
     # Capture public compiler version numbers, not local toolchain paths or vendor suffixes.
     cache = (build / "uring/CMakeCache.txt").read_text()
-    compiler = re.search(
-        r"^CMAKE_CXX_COMPILER:(?:FILEPATH|STRING)=(.+)$", cache, re.MULTILINE
-    )
+    compiler = re.search(r"^CMAKE_CXX_COMPILER:(?:FILEPATH|STRING)=(.+)$", cache, re.MULTILINE)
     if compiler:
-        version = subprocess.check_output(
-            [compiler[1], "--version"], text=True, timeout=3
-        )
+        version = subprocess.check_output([compiler[1], "--version"], text=True, timeout=3)
         environment["compiler_version"] = re.search(r"\d+\.\d+\.\d+", version)[0]
     if any(backend.startswith("kqueue-compat") for backend in args.backends):
         server_cache = (build / "server/CMakeCache.txt").read_text()
-        library = re.search(
-            r"^KQUEUE_LIBRARY:FILEPATH=(.+)$", server_cache, re.MULTILINE
-        )
+        library = re.search(r"^KQUEUE_LIBRARY:FILEPATH=(.+)$", server_cache, re.MULTILINE)
         if not library:
             raise RuntimeError("kqueue-compat requires a configured libkqueue library")
         environment["libkqueue_library_sha256"] = digest(Path(library[1]))
@@ -568,12 +551,8 @@ def main():
                             "copied_bytes",
                         )
                     }
-                    assert (
-                        delta["success"] == row["success"] and delta["errors"] == 0
-                    ), (row, delta)
-                    assert (
-                        after["active"] == 0 and after["fd_count"] == before["fd_count"]
-                    ), after
+                    assert delta["success"] == row["success"] and delta["errors"] == 0, (row, delta)
+                    assert after["active"] == 0 and after["fd_count"] == before["fd_count"], after
                     row.update(
                         backend=backend,
                         detailed=detailed,
@@ -583,16 +562,13 @@ def main():
                         server_after=after,
                         server_cpu_ns_req=delta["cpu_ns"] / row["success"],
                         server_cpu_cores=delta["cpu_ns"] / delta["time_ns"],
-                        client_cpu_cores=row["client_cpu_ns_req"]
-                        * row["requests_s"]
-                        / 1e9,
+                        client_cpu_cores=row["client_cpu_ns_req"] * row["requests_s"] / 1e9,
                         server_context_switches_kreq=delta["context_switches"]
                         * 1000
                         / row["success"],
                         max_rss_kib=after["max_rss_kib"],
                         server_threads=after["thread_count"],
-                        completions_per_poll=delta["completed"]
-                        / max(1, delta["polls"]),
+                        completions_per_poll=delta["completed"] / max(1, delta["polls"]),
                     )
                     record(row)
                 print(
@@ -624,9 +600,7 @@ def main():
                     check=False,
                 )
                 if result.returncode:
-                    diagnostics.append(
-                        {"mode": mode, "batch": batch, "available": False}
-                    )
+                    diagnostics.append({"mode": mode, "batch": batch, "available": False})
                     continue
                 text = trace.read_text()
                 # strace 4.24 prints unknown calls but omits them from -c summaries.
@@ -643,9 +617,7 @@ def main():
                         "enter_per_op": enter / 2048,
                     }
                 )
-    (args.out / "syscall-diagnostic.json").write_text(
-        json.dumps(diagnostics, indent=2) + "\n"
-    )
+    (args.out / "syscall-diagnostic.json").write_text(json.dumps(diagnostics, indent=2) + "\n")
     http_diagnostics = [
         http_syscall_diagnostic(build, backend, cpus, args.out)
         for backend in args.backends

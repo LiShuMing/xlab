@@ -1,9 +1,9 @@
-#include "../include/fwd.h"
-
 #include <cstdint>
 #include <deque>
 #include <random>
 #include <stdexcept>
+
+#include "../include/fwd.h"
 
 /**
  * 嵌套列表的非递归遍历，对应 docs/q&a/qa7.ini 的 Q2（选做题）。
@@ -51,13 +51,13 @@ struct Node {
 class Arena {
 public:
     Node* make_int(long long v) {
-        nodes_.push_back(Node{});
+        nodes_.push_back(Node {});
         nodes_.back().value = v;
         return &nodes_.back();
     }
 
     Node* make_list() {
-        nodes_.push_back(Node{});
+        nodes_.push_back(Node {});
         nodes_.back().is_list = true;
         return &nodes_.back();
     }
@@ -105,14 +105,14 @@ public:
                 ++produced_;
                 return true;
             }
-            push(child);  // 空列表也入栈，下一轮由同一条规则弹出
+            push(child); // 空列表也入栈，下一轮由同一条规则弹出
         }
         return false;
     }
 
     size_t depth() const { return stack_.size(); }
     size_t max_depth() const { return max_depth_; }
-    size_t visited() const { return visited_; }  // 查看过的槽位数，用于证明惰性
+    size_t visited() const { return visited_; } // 查看过的槽位数，用于证明惰性
     size_t produced() const { return produced_; }
 
 private:
@@ -123,7 +123,7 @@ private:
     };
 
     void push(Node* list) {
-        stack_.push_back(Frame{list, 0, list->version});
+        stack_.push_back(Frame {list, 0, list->version});
         if (stack_.size() > max_depth_) max_depth_ = stack_.size();
     }
 
@@ -199,7 +199,7 @@ private:
         size_t index = 0;
     };
 
-    void push(Node* list) { stack_.push_back(Frame{list->children, 0}); }
+    void push(Node* list) { stack_.push_back(Frame {list->children, 0}); }
 
     vector<Frame> stack_;
 };
@@ -263,7 +263,7 @@ Sample build_sample(Arena& arena) {
 
     Node* inner = arena.make_list();
     arena.append(inner, arena.make_int(2));
-    arena.append(inner, arena.make_list());  // 空列表
+    arena.append(inner, arena.make_list()); // 空列表
 
     Node* deeper = arena.make_list();
     arena.append(deeper, arena.make_int(3));
@@ -271,7 +271,7 @@ Sample build_sample(Arena& arena) {
 
     arena.append(root, inner);
     arena.append(root, arena.make_int(4));
-    return Sample{root, inner};
+    return Sample {root, inner};
 }
 
 void demo_example() {
@@ -285,7 +285,7 @@ void demo_example() {
     while (it.next(v)) got.push_back(v);
 
     cout << "  输出：" << strJoin(got, "、") << "\n";
-    check(got == vector<long long>{1, 2, 3, 4}, "空列表不产出元素，顺序为 1、2、3、4");
+    check(got == vector<long long> {1, 2, 3, 4}, "空列表不产出元素，顺序为 1、2、3、4");
 }
 
 void demo_against_recursive() {
@@ -308,7 +308,7 @@ void demo_against_recursive() {
         while (it.next(v)) got.push_back(v);
 
         if (expect != got) ++mismatch;
-        if (it.max_depth() > arena.size()) ++mismatch;  // 栈深不可能超过节点数
+        if (it.max_depth() > arena.size()) ++mismatch; // 栈深不可能超过节点数
         total_ints += got.size();
     }
 
@@ -411,13 +411,13 @@ void demo_mutation() {
     {
         Arena arena;
         Sample s = build_sample(arena);
-        vector<long long> snapshot;  // 物化 = 题目明确不想要的“预先生成完整结果”
+        vector<long long> snapshot; // 物化 = 题目明确不想要的“预先生成完整结果”
         flatten_recursive(s.root, snapshot);
 
         arena.append(s.root, arena.make_int(5));
         arena.append(s.inner, arena.make_int(9));
         cout << "  全量快照输出：" << strJoin(snapshot, "、") << "\n";
-        check(snapshot == vector<long long>{1, 2, 3, 4},
+        check(snapshot == vector<long long> {1, 2, 3, 4},
               "快照语义：修改完全不可见，代价是 O(N) 空间");
     }
 
@@ -428,14 +428,14 @@ void demo_mutation() {
         vector<long long> got;
         long long v = 0;
         it.next(v);
-        got.push_back(v);  // 取到 1，根层结构已冻结
+        got.push_back(v); // 取到 1，根层结构已冻结
 
-        arena.append(s.root, arena.make_int(5));   // 已进入的层：看不到
-        arena.append(s.inner, arena.make_int(9));  // 尚未进入的层：看得到
+        arena.append(s.root, arena.make_int(5));  // 已进入的层：看不到
+        arena.append(s.inner, arena.make_int(9)); // 尚未进入的层：看得到
         while (it.next(v)) got.push_back(v);
 
         cout << "  路径快照输出：" << strJoin(got, "、") << "\n";
-        check(got == vector<long long>{1, 2, 3, 9, 4},
+        check(got == vector<long long> {1, 2, 3, 9, 4},
               "路径快照是混合视图：根层冻结、内层看到新元素，最容易误用");
     }
 
@@ -446,7 +446,7 @@ void demo_mutation() {
             "        并发场景应由调用方持读锁，或改用不可变 / 持久化列表。\n";
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     cout << "嵌套列表的迭代器栈遍历（docs/q&a/qa7.ini Q2）\n";

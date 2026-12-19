@@ -2,10 +2,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <x86intrin.h> 
-#include <unistd.h>  
-#include <thread>
+#include <unistd.h>
+#include <x86intrin.h>
+
 #include <chrono>
+#include <thread>
 
 #define ALLOC_SIZE (1024 * 10)
 #define ITERATIONS 10000000
@@ -21,7 +22,7 @@ int main() {
         long long malloc_time = 0, memset_time = 0, free_time = 0;
 
         clock_gettime(CLOCK_MONOTONIC, &ts_start);
-        void *ptr = malloc(ALLOC_SIZE);
+        void* ptr = malloc(ALLOC_SIZE);
         if (!ptr) {
             printf("Memory allocation failed at iteration %d\n", i);
             return 1;

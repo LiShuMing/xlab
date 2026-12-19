@@ -1,3 +1,5 @@
+#include "common/map/robin_hood_map.h"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -7,13 +9,11 @@
 #include <list>
 #include <map>
 #include <queue>
-#include <string>
 #include <shared_mutex>
+#include <string>
 #include <vector>
 
 #include "utils/foo.h"
-
-#include "common/map/robin_hood_map.h"
 
 using namespace std;
 

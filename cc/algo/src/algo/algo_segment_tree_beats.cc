@@ -35,7 +35,7 @@
 class SegmentTreeBeats {
 public:
     explicit SegmentTreeBeats(const vector<int>& a) : n_(static_cast<int>(a.size())) {
-        tree_.assign(4 * max(1, n_), Node{});
+        tree_.assign(4 * max(1, n_), Node {});
         if (n_ > 0) build(1, 0, n_ - 1, a);
     }
 
@@ -55,18 +55,18 @@ public:
     }
 
 private:
-    static constexpr int kNoValue = INT_MIN;  // 不存在次大值时的哨兵
+    static constexpr int kNoValue = INT_MIN; // 不存在次大值时的哨兵
 
     struct Node {
-        long long sum = 0;      // 区间和
-        int max1 = kNoValue;    // 最大值
-        int max2 = kNoValue;    // 严格次大值（不存在则为 kNoValue）
-        int cnt = 0;            // 最大值的出现次数
+        long long sum = 0;   // 区间和
+        int max1 = kNoValue; // 最大值
+        int max2 = kNoValue; // 严格次大值（不存在则为 kNoValue）
+        int cnt = 0;         // 最大值的出现次数
     };
 
     void build(int p, int l, int r, const vector<int>& a) {
         if (l == r) {
-            tree_[p] = Node{a[l], a[l], kNoValue, 1};
+            tree_[p] = Node {a[l], a[l], kNoValue, 1};
             return;
         }
         int mid = (l + r) / 2;
@@ -83,12 +83,12 @@ private:
         cur.sum = lc.sum + rc.sum;
         if (lc.max1 == rc.max1) {
             cur.max1 = lc.max1;
-            cur.cnt = lc.cnt + rc.cnt;              // 最大值左右都有，出现次数相加
-            cur.max2 = max(lc.max2, rc.max2);       // 次大值取两边次大值的较大者
+            cur.cnt = lc.cnt + rc.cnt;        // 最大值左右都有，出现次数相加
+            cur.max2 = max(lc.max2, rc.max2); // 次大值取两边次大值的较大者
         } else if (lc.max1 > rc.max1) {
             cur.max1 = lc.max1;
             cur.cnt = lc.cnt;
-            cur.max2 = max(lc.max2, rc.max1);       // 右边的最大值晋升为次大值候选
+            cur.max2 = max(lc.max2, rc.max1); // 右边的最大值晋升为次大值候选
         } else {
             cur.max1 = rc.max1;
             cur.cnt = rc.cnt;
@@ -99,7 +99,7 @@ private:
     // 前提：max2 < x < max1。把区间里所有 max1 压成 x
     void applyChmin(int p, int x) {
         tree_[p].sum -= 1LL * tree_[p].cnt * (tree_[p].max1 - x);
-        tree_[p].max1 = x;  // max2 不变，因为 x 严格大于 max2
+        tree_[p].max1 = x; // max2 不变，因为 x 严格大于 max2
     }
 
     // 下放懒标记：父节点的 max1 变低了，所有「最大值比它大」的儿子都要同步压低
@@ -110,10 +110,10 @@ private:
     }
 
     void rangeChmin(int p, int l, int r, int ql, int qr, int x) {
-        if (qr < l || r < ql) return;         // 完全不相交
-        if (tree_[p].max1 <= x) return;       // 整个区间都不需要改（包含 x >= max1 的情况）
+        if (qr < l || r < ql) return;   // 完全不相交
+        if (tree_[p].max1 <= x) return; // 整个区间都不需要改（包含 x >= max1 的情况）
         if (ql <= l && r <= qr && tree_[p].max2 < x) {
-            applyChmin(p, x);                 // 只有最大值受影响，一步打完标记
+            applyChmin(p, x); // 只有最大值受影响，一步打完标记
             return;
         }
         // 剩下的情况：影响范围说不清，往下递归
@@ -127,7 +127,7 @@ private:
     long long rangeSum(int p, int l, int r, int ql, int qr) {
         if (qr < l || r < ql) return 0;
         if (ql <= l && r <= qr) return tree_[p].sum;
-        pushdown(p);  // 查询前也要把标记下放，否则子节点的 sum 是旧的
+        pushdown(p); // 查询前也要把标记下放，否则子节点的 sum 是旧的
         int mid = (l + r) / 2;
         return rangeSum(p * 2, l, mid, ql, qr) + rangeSum(p * 2 + 1, mid + 1, r, ql, qr);
     }
@@ -160,7 +160,7 @@ int main() {
     cout << "[Beats] 初始数组: ";
     printVector(a);
 
-    st.rangeChmin(0, 2, 4);  // 前三个元素 1,5,3 与 4 取 min => 1,4,3
+    st.rangeChmin(0, 2, 4); // 前三个元素 1,5,3 与 4 取 min => 1,4,3
     cout << "[Beats] chmin([0,2], 4) 后区间和 = " << st.rangeSum(0, 4)
          << "，最大值 = " << st.rangeMax(0, 4) << endl;
     assert(st.rangeSum(0, 4) == 1 + 4 + 3 + 7 + 9);

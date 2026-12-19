@@ -127,8 +127,12 @@ def benchmark_ssm_vs_kv_scaling(device: torch.device) -> list[dict[str, Any]]:
     _, h = ssm.step(x_t, h)
     rows: list[dict[str, Any]] = []
     for ctx_len in (256, 1024, 4096, 16384):
-        k_cache = torch.randn((1, n_kv_heads, ctx_len, head_dim), device=device, dtype=torch.float32)
-        v_cache = torch.randn((1, n_kv_heads, ctx_len, head_dim), device=device, dtype=torch.float32)
+        k_cache = torch.randn(
+            (1, n_kv_heads, ctx_len, head_dim), device=device, dtype=torch.float32
+        )
+        v_cache = torch.randn(
+            (1, n_kv_heads, ctx_len, head_dim), device=device, dtype=torch.float32
+        )
         _ = F.scaled_dot_product_attention(q_t, k_cache, v_cache, is_causal=False, enable_gqa=True)
 
         synchronize(device)

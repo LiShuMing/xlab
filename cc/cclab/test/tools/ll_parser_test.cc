@@ -53,7 +53,7 @@ Symbols lexer(char c) {
     }
 }
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     using namespace std;
 
     if (argc < 2) {
@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
     // LL parser table, maps < non-terminal, terminal> pair to action
     map<Symbols, map<Symbols, int>> table;
     stack<Symbols> ss; // symbol stack
-    char *p;           // input buffer
+    char* p;           // input buffer
 
     // initialize the symbols stack
     ss.push(TS_EOS); // terminal, $

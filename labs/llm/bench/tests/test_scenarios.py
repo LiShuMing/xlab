@@ -260,7 +260,9 @@ async def test_protocol_parity_and_systemone_suites_with_mock_http(httpx_mock, t
     assert sys1["score"] == 1.0
     assert sys1["monotonic_severity"] is True
 
-    jpath, mpath = write_suite_report([parity, sys1], endpoint_base_url=oa_base, output_dir=tmp_path)
+    jpath, mpath = write_suite_report(
+        [parity, sys1], endpoint_base_url=oa_base, output_dir=tmp_path
+    )
     assert jpath.is_file() and mpath.is_file()
     assert "protocol-parity" in mpath.read_text(encoding="utf-8")
 

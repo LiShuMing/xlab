@@ -14,8 +14,7 @@ class Leetcode1117Test : public testing::Test {};
 
 class H2O {
 public:
-    H2O() {
-    }
+    H2O() {}
 
     void hydrogen(function<void()> releaseHydrogen) {
         {
@@ -23,7 +22,7 @@ public:
             cv.wait(l, [this] { return h_count < 2; });
             h_count.fetch_add(1);
         }
-        
+
         // releaseHydrogen() outputs "H". Do not change or remove this line.
         releaseHydrogen();
 
@@ -35,7 +34,6 @@ public:
                 cv.notify_all();
             }
         }
-
     }
 
     void oxygen(function<void()> releaseOxygen) {
@@ -44,7 +42,7 @@ public:
             cv.wait(l, [this] { return o_count < 1; });
             o_count.fetch_add(1);
         }
-        
+
         // releaseOxygen() outputs "O". Do not change or remove this line.
         releaseOxygen();
         {
@@ -57,14 +55,13 @@ public:
         }
     }
 
-  private:
+private:
     atomic<int> h_count = 0;
     atomic<int> o_count = 0;
     condition_variable cv;
     mutex m1;
     mutex m2;
 };
-
 
 TEST_F(Leetcode1117Test, Test1) {
     H2O h2o;

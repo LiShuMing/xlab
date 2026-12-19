@@ -67,7 +67,7 @@ public:
                 break;
             } else if (dif < 0) {
                 return false;
-            } else  {
+            } else {
                 pos = dequeue_pos_.load(std::memory_order_relaxed);
             }
         }

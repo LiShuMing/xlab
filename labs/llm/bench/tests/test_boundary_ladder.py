@@ -75,8 +75,7 @@ def test_classify_exception_taxonomy() -> None:
     assert classify_exception(_http_err(429, "rate limit"))[0] == "http_429"
     assert classify_exception(_http_err(413, "payload too large"))[0] == "context_limit"
     assert (
-        classify_exception(_http_err(400, "maximum context length exceeded"))[0]
-        == "context_limit"
+        classify_exception(_http_err(400, "maximum context length exceeded"))[0] == "context_limit"
     )
     assert (
         classify_exception(_http_err(400, "sandbox grammar compile timed out"))[0]
@@ -100,7 +99,9 @@ def test_parse_model_profile_specs() -> None:
         ("deepseek-v4.1-flash-1214", "thinking-low"),
     ]
     with pytest.raises(ValueError, match="Unknown profile"):
-        parse_model_profile_specs("m1:does-not-exist", profs, fallback_profile=profs["fair-default"])
+        parse_model_profile_specs(
+            "m1:does-not-exist", profs, fallback_profile=profs["fair-default"]
+        )
 
 
 @pytest.mark.asyncio
@@ -174,8 +175,14 @@ async def test_context_hop_ladder_cache_hit_and_ceiling_skip() -> None:
         if "owner_team" in user_txt:
             # Extract expected warm values from corpus
             team = sys_txt.split("status: ACTIVE\n")[1].split("owner_team: ")[1].splitlines()[0]
-            reg = sys_txt.split("status: ACTIVE\n")[1].split("secondary_region: ")[1].splitlines()[0]
-            port = int(sys_txt.split("=== SHARD_CONFIG (ACTIVE) ===")[1].split("backup_port: ")[1].splitlines()[0])
+            reg = (
+                sys_txt.split("status: ACTIVE\n")[1].split("secondary_region: ")[1].splitlines()[0]
+            )
+            port = int(
+                sys_txt.split("=== SHARD_CONFIG (ACTIVE) ===")[1]
+                .split("backup_port: ")[1]
+                .splitlines()[0]
+            )
             return APIResponse(
                 text=json.dumps({"owner_team": team, "secondary_region": reg, "backup_port": port}),
                 token_usage=4100,

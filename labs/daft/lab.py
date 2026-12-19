@@ -83,7 +83,9 @@ def generate(rows: int, files: int, skew: bool) -> None:
         owned_names = {record["name"] for record in previous["files"]}
         for existing in directory.glob("part-*.parquet"):
             if existing.is_symlink() or existing.name not in owned_names:
-                raise SystemExit(f"Unowned partition or symlink; preserve and inspect it: {existing}")
+                raise SystemExit(
+                    f"Unowned partition or symlink; preserve and inspect it: {existing}"
+                )
         for record in previous["files"]:
             owned = directory / record["name"]
             if owned.parent != directory or not owned.name.startswith("part-"):

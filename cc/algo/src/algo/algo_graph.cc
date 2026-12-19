@@ -83,7 +83,7 @@ struct Edge {
     int u, v, w;
 };
 
-using AdjList = vector<vector<pair<int, int>>>;  // adj[u] = {(v, weight)}
+using AdjList = vector<vector<pair<int, int>>>; // adj[u] = {(v, weight)}
 
 // 留出加法余量：dist[u] + w 可能超过 INF，略小一点的 INF 可以让溢出不会发生
 const long long INF = numeric_limits<long long>::max() / 4;
@@ -131,14 +131,14 @@ struct Csr {
 vector<int> bfs_order(int n, const AdjList& adj, int s) {
     vector<char> seen(n, 0);
     vector<int> order;
-    vector<int> q{s};
+    vector<int> q {s};
     seen[s] = 1;
     for (size_t head = 0; head < q.size(); ++head) {
         const int u = q[head];
         order.push_back(u);
         for (const auto& e : adj[u]) {
             if (!seen[e.first]) {
-                seen[e.first] = 1;  // 入队即标记：保证每个点只入队一次
+                seen[e.first] = 1; // 入队即标记：保证每个点只入队一次
                 q.push_back(e.first);
             }
         }
@@ -152,7 +152,7 @@ vector<int> bfs_order(int n, const AdjList& adj, int s) {
 vector<int> dfs_order(int n, const AdjList& adj, int s) {
     vector<char> seen(n, 0);
     vector<int> order;
-    vector<int> st{s};
+    vector<int> st {s};
     while (!st.empty()) {
         const int u = st.back();
         st.pop_back();
@@ -220,8 +220,8 @@ vector<int> topo_kahn(int n, const AdjList& adj) {
         }
     }
 
-    if (taken != n) return {};  // 有环：返回空表示无拓扑序
-    return q;                   // 出队顺序本身就是合法的拓扑序
+    if (taken != n) return {}; // 有环：返回空表示无拓扑序
+    return q;                  // 出队顺序本身就是合法的拓扑序
 }
 
 // DFS 三色判环：0 未访问 / 1 在当前的递归栈上 / 2 已完成。
@@ -229,7 +229,7 @@ vector<int> topo_kahn(int n, const AdjList& adj) {
 // 相比 Kahn 的优势：碰到环可以立刻返回，不用把整张图跑完。
 bool has_cycle_dfs(int n, const AdjList& adj) {
     vector<char> color(n, 0);
-    vector<pair<int, size_t>> call;  // (点, 已处理到第几条出边)
+    vector<pair<int, size_t>> call; // (点, 已处理到第几条出边)
     for (int s = 0; s < n; ++s) {
         if (color[s] != 0) continue;
         call.clear();
@@ -237,11 +237,11 @@ bool has_cycle_dfs(int n, const AdjList& adj) {
         color[s] = 1;
         while (!call.empty()) {
             const int u = call.back().first;
-            const size_t k = call.back().second;  // 先取值再 push，避免引用失效
+            const size_t k = call.back().second; // 先取值再 push，避免引用失效
             if (k < adj[u].size()) {
                 ++call.back().second;
                 const int v = adj[u][k].first;
-                if (color[v] == 1) return true;  // 回到栈上的点 = 有环
+                if (color[v] == 1) return true; // 回到栈上的点 = 有环
                 if (color[v] == 0) {
                     color[v] = 1;
                     call.push_back({v, 0});
@@ -268,8 +268,8 @@ bool has_cycle_dfs(int n, const AdjList& adj) {
 vector<int> tarjan_scc(int n, const AdjList& adj, int& comp_count) {
     vector<int> dfn(n, -1), low(n, 0), comp(n, -1);
     vector<char> on_stack(n, 0);
-    vector<int> stk;                 // Tarjan 的栈：当前还没归类的点
-    vector<pair<int, size_t>> call;  // 模拟递归：(点, 已处理到第几条出边)
+    vector<int> stk;                // Tarjan 的栈：当前还没归类的点
+    vector<pair<int, size_t>> call; // 模拟递归：(点, 已处理到第几条出边)
     int timer = 0;
     comp_count = 0;
 
@@ -299,7 +299,7 @@ vector<int> tarjan_scc(int n, const AdjList& adj, int& comp_count) {
             } else {
                 call.pop_back();
                 if (low[u] == dfn[u]) {
-                    while (true) {  // 把栈里 u 之上的点全部弹出来，凑成一个 SCC
+                    while (true) { // 把栈里 u 之上的点全部弹出来，凑成一个 SCC
                         const int w = stk.back();
                         stk.pop_back();
                         on_stack[w] = 0;
@@ -310,7 +310,7 @@ vector<int> tarjan_scc(int n, const AdjList& adj, int& comp_count) {
                 }
                 if (!call.empty()) {
                     const int p = call.back().first;
-                    low[p] = min(low[p], low[u]);  // 子树报上去的最小值
+                    low[p] = min(low[p], low[u]); // 子树报上去的最小值
                 }
             }
         }
@@ -319,8 +319,8 @@ vector<int> tarjan_scc(int n, const AdjList& adj, int& comp_count) {
 }
 
 struct CutInfo {
-    vector<char> is_cut;             // is_cut[v] = 删掉 v 会让图不连通（或 v 是根且有两棵以上子树）
-    vector<pair<int, int>> bridges;  // 删掉这条边会让图不连通
+    vector<char> is_cut; // is_cut[v] = 删掉 v 会让图不连通（或 v 是根且有两棵以上子树）
+    vector<pair<int, int>> bridges; // 删掉这条边会让图不连通
 };
 
 // 割点 / 桥：无向图，输入是「每条边只给一次」的边表（内部按边编号建邻接，多重边也能处理）。
@@ -336,7 +336,7 @@ CutInfo find_cuts(int n, const vector<Edge>& edges) {
     info.is_cut.assign(n, 0);
 
     // 用边编号建邻接表：这样能精确跳过「走过来的那条边」，多重边才不会被误当成回边
-    vector<vector<pair<int, int>>> g(n);  // (邻点, 边编号)
+    vector<vector<pair<int, int>>> g(n); // (邻点, 边编号)
     for (int i = 0; i < static_cast<int>(edges.size()); ++i) {
         g[edges[i].u].push_back({edges[i].v, i});
         g[edges[i].v].push_back({edges[i].u, i});
@@ -351,7 +351,7 @@ CutInfo find_cuts(int n, const vector<Edge>& edges) {
         for (const auto& e : g[u]) {
             const int v = e.first;
             const int eid = e.second;
-            if (eid == parent_edge) continue;  // 只跳过走过来的那条边，别的平行边算回边
+            if (eid == parent_edge) continue; // 只跳过走过来的那条边，别的平行边算回边
             if (dfn[v] == -1) {
                 ++child;
                 dfs(v, eid, u);
@@ -378,7 +378,7 @@ CutInfo find_cuts(int n, const vector<Edge>& edges) {
 // 无权图的 BFS 最短路：层号就是距离。返回 -1 表示不可达。
 vector<long long> bfs_sssp(int n, const AdjList& adj, int s) {
     vector<long long> dist(n, -1);
-    vector<int> q{s};
+    vector<int> q {s};
     dist[s] = 0;
     for (size_t head = 0; head < q.size(); ++head) {
         const int u = q[head];
@@ -401,7 +401,7 @@ vector<long long> bfs_sssp(int n, const AdjList& adj, int s) {
 //   靠的是「重入队直到没人能变好」——对拍守不住它，只有复杂度分析能守住。
 vector<long long> zero_one_bfs(int n, const AdjList& adj, int s) {
     vector<long long> dist(n, INF);
-    deque<int> dq{s};
+    deque<int> dq {s};
     dist[s] = 0;
     while (!dq.empty()) {
         const int u = dq.front();
@@ -434,7 +434,7 @@ vector<long long> dijkstra(int n, const AdjList& adj, int s) {
         const long long d = pq.top().first;
         const int u = pq.top().second;
         pq.pop();
-        if (d > dist[u]) continue;  // 过期条目
+        if (d > dist[u]) continue; // 过期条目
         for (const auto& e : adj[u]) {
             const int v = e.first;
             if (d + e.second < dist[v]) {
@@ -464,14 +464,14 @@ ShortestResult bellman_ford(int n, const vector<Edge>& edges, int s) {
     for (int round = 0; round < n; ++round) {
         bool changed = false;
         for (const auto& e : edges) {
-            if (res.dist[e.u] == INF) continue;  // 别让 INF 参与加法
+            if (res.dist[e.u] == INF) continue; // 别让 INF 参与加法
             if (res.dist[e.u] + e.w < res.dist[e.v]) {
                 res.dist[e.v] = res.dist[e.u] + e.w;
                 changed = true;
-                if (round == n - 1) res.has_negative_cycle = true;  // 第 n 轮还能松弛
+                if (round == n - 1) res.has_negative_cycle = true; // 第 n 轮还能松弛
             }
         }
-        if (!changed) break;  // 提前收敛
+        if (!changed) break; // 提前收敛
     }
     return res;
 }
@@ -509,7 +509,7 @@ vector<long long> astar(int n, const AdjList& adj, int s, int target, const vect
         const int u = pq.top().second;
         pq.pop();
         if (u == target) return dist;
-        if (f - h[u] > dist[u]) continue;  // 过期条目（f - h[u] 才是 g）
+        if (f - h[u] > dist[u]) continue; // 过期条目（f - h[u] 才是 g）
         for (const auto& e : adj[u]) {
             const int v = e.first;
             if (dist[u] + e.second < dist[v]) {
@@ -531,11 +531,11 @@ vector<long long> astar(int n, const AdjList& adj, int s, int target, const vect
 //   因为并查集会把 0→1 和 1→0 当成同一条无向边，方向信息直接丢掉。
 class UnionFind {
 public:
-    explicit UnionFind(int n) : parent_(n, -1), count_(n) {}  // 负数 = 根，绝对值 = 集合大小
+    explicit UnionFind(int n) : parent_(n, -1), count_(n) {} // 负数 = 根，绝对值 = 集合大小
 
     int find(int x) {
         if (parent_[x] < 0) return x;
-        return parent_[x] = find(parent_[x]);  // 路径压缩：顺手把链压平
+        return parent_[x] = find(parent_[x]); // 路径压缩：顺手把链压平
     }
 
     // 返回 false 表示本来就连通——对 MST 来说就是「这条边会造成环」
@@ -543,7 +543,7 @@ public:
         a = find(a);
         b = find(b);
         if (a == b) return false;
-        if (parent_[a] > parent_[b]) std::swap(a, b);  // 小的挂到大的下面（按大小合并）
+        if (parent_[a] > parent_[b]) std::swap(a, b); // 小的挂到大的下面（按大小合并）
         parent_[a] += parent_[b];
         parent_[b] = a;
         --count_;
@@ -570,7 +570,7 @@ long long kruskal(int n, const vector<Edge>& edges, vector<Edge>* mst = nullptr)
     long long total = 0;
     if (mst != nullptr) mst->clear();
     for (const auto& e : sorted) {
-        if (!uf.unite(e.u, e.v)) continue;  // 两端已连通：这条边会成环，丢弃
+        if (!uf.unite(e.u, e.v)) continue; // 两端已连通：这条边会成环，丢弃
         total += e.w;
         if (mst != nullptr) mst->push_back(e);
     }
@@ -582,7 +582,7 @@ long long kruskal(int n, const vector<Edge>& edges, vector<Edge>* mst = nullptr)
 //   这是 Prim 和 Dijkstra 最容易混淆的一点：两者代码几乎一样，但一个求生成树、一个求最短路。
 // 复杂度 O(E log V)，稠密图（E ≈ V²）比 Kruskal 的排序更划算。
 long long prim(int n, const vector<Edge>& edges, vector<Edge>* mst = nullptr) {
-    vector<vector<pair<int, int>>> g(n);  // (邻点, 边权)
+    vector<vector<pair<int, int>>> g(n); // (邻点, 边权)
     for (const auto& e : edges) {
         g[e.u].push_back({e.v, e.w});
         g[e.v].push_back({e.u, e.w});
@@ -602,7 +602,7 @@ long long prim(int n, const vector<Edge>& edges, vector<Edge>* mst = nullptr) {
         const long long d = pq.top().first;
         const int u = pq.top().second;
         pq.pop();
-        if (in[u]) continue;  // 惰性删除：同一个点可能被压进堆多次
+        if (in[u]) continue; // 惰性删除：同一个点可能被压进堆多次
         in[u] = 1;
         ++picked;
         total += d;
@@ -643,7 +643,7 @@ bool is_bipartite(int n, const AdjList& adj, vector<int>* color_out = nullptr) {
                     q.push_back(v);
                 } else if (color[v] == color[u]) {
                     if (color_out != nullptr) *color_out = color;
-                    return false;  // 相邻同色 = 奇环，染不下去
+                    return false; // 相邻同色 = 奇环，染不下去
                 }
             }
         }
@@ -657,10 +657,10 @@ bool is_bipartite(int n, const AdjList& adj, vector<int>* color_out = nullptr) {
 // 如果那个点还能在别处安家，j 就让出来给当前点。找到一条就多一对匹配。
 // 复杂度 O(V·E)。求解的是最大匹配（不要求完美匹配）。
 int hungarian(int n_left, int n_right, const vector<vector<int>>& left_adj) {
-    vector<int> match_right(n_right, -1);  // 右边点 -> 左边点
+    vector<int> match_right(n_right, -1); // 右边点 -> 左边点
     int matched = 0;
     for (int u = 0; u < n_left; ++u) {
-        vector<char> vis(n_right, 0);  // 每轮重置：一条增广路径上右边点只用一次
+        vector<char> vis(n_right, 0); // 每轮重置：一条增广路径上右边点只用一次
         function<bool(int)> augment = [&](int x) {
             for (int y : left_adj[x]) {
                 if (vis[y]) continue;
@@ -716,7 +716,7 @@ public:
     // 最小割的 S 侧：残量网络上从 s 还能走到的点
     vector<char> min_cut(int s) const {
         vector<char> vis(g_.size(), 0);
-        vector<int> q{s};
+        vector<int> q {s};
         vis[s] = 1;
         for (size_t head = 0; head < q.size(); ++head) {
             for (int id : g_[q[head]]) {
@@ -733,12 +733,12 @@ public:
 private:
     struct EdgeState {
         int to;
-        int cap;  // 剩余容量
+        int cap; // 剩余容量
     };
 
     bool build_level(int s, int t) {
         level_.assign(g_.size(), -1);
-        vector<int> q{s};
+        vector<int> q {s};
         level_[s] = 0;
         for (size_t head = 0; head < q.size(); ++head) {
             const int u = q[head];
@@ -763,7 +763,7 @@ private:
             const int pushed = dfs(e.to, t, std::min(limit, e.cap));
             if (pushed > 0) {
                 e.cap -= pushed;
-                edges_[id ^ 1].cap += pushed;  // 反向边加回残量（这就是「可以后悔」的机制）
+                edges_[id ^ 1].cap += pushed; // 反向边加回残量（这就是「可以后悔」的机制）
                 return pushed;
             }
         }
@@ -771,7 +771,7 @@ private:
     }
 
     vector<EdgeState> edges_;
-    vector<vector<int>> g_;  // g_[u] = u 的出边在 edges_ 中的下标
+    vector<vector<int>> g_; // g_[u] = u 的出边在 edges_ 中的下标
     vector<int> level_;
     vector<int> iter_;
 };
@@ -794,8 +794,8 @@ public:
         up_.assign(log, vector<int>(n, root));
 
         vector<int> parent(n, -1);
-        parent[root] = root;  // 根的父节点指向自己，跳跃时越界也停在根上
-        vector<int> q{root};
+        parent[root] = root; // 根的父节点指向自己，跳跃时越界也停在根上
+        vector<int> q {root};
         for (size_t head = 0; head < q.size(); ++head) {
             const int u = q[head];
             for (int v : tree[u]) {
@@ -828,9 +828,7 @@ public:
         return up_[0][u];
     }
 
-    int distance(int u, int v) const {
-        return depth_[u] + depth_[v] - 2 * depth_[query(u, v)];
-    }
+    int distance(int u, int v) const { return depth_[u] + depth_[v] - 2 * depth_[query(u, v)]; }
 
 private:
     vector<int> depth_;
@@ -843,8 +841,8 @@ private:
 int tree_diameter(int n, const vector<vector<int>>& tree, int* end_a = nullptr,
                   int* end_b = nullptr) {
     auto farthest = [&](int src) {
-        vector<int> dist(n, -1);  // 用 dist 而不是 visited：树无环，深度即距离
-        vector<int> q{src};
+        vector<int> dist(n, -1); // 用 dist 而不是 visited：树无环，深度即距离
+        vector<int> q {src};
         dist[src] = 0;
         int best = src;
         for (size_t head = 0; head < q.size(); ++head) {
@@ -879,24 +877,24 @@ int tree_diameter(int n, const vector<vector<int>>& tree, int* end_a = nullptr,
 // 关键细节是边走边删，否则走过的边会被反复试探，退化成指数级。
 // 返回的顶点序列长度 = 边数 + 1；ok 表示是否所有边都用上了（不连通会留下没用到的边）。
 vector<int> hierholzer(int n, const vector<Edge>& undirected, int start, bool* ok = nullptr) {
-    vector<vector<pair<int, int>>> g(n);  // (邻点, 边编号)
+    vector<vector<pair<int, int>>> g(n); // (邻点, 边编号)
     for (int i = 0; i < static_cast<int>(undirected.size()); ++i) {
         g[undirected[i].u].push_back({undirected[i].v, i});
         g[undirected[i].v].push_back({undirected[i].u, i});
     }
 
     vector<char> used(undirected.size(), 0);
-    vector<pair<int, size_t>> st;  // (点, 下一条要试的边)
+    vector<pair<int, size_t>> st; // (点, 下一条要试的边)
     vector<int> circuit;
     st.push_back({start, 0});
 
     while (!st.empty()) {
         const int u = st.back().first;
         size_t k = st.back().second;
-        while (k < g[u].size() && used[g[u][k].second]) ++k;  // 跳过用过的边
+        while (k < g[u].size() && used[g[u][k].second]) ++k; // 跳过用过的边
         st.back().second = k;
         if (k == g[u].size()) {
-            circuit.push_back(u);  // 这个点已经无路可走，记进路径并退回
+            circuit.push_back(u); // 这个点已经无路可走，记进路径并退回
             st.pop_back();
         } else {
             const int eid = g[u][k].second;
@@ -907,7 +905,7 @@ vector<int> hierholzer(int n, const vector<Edge>& undirected, int start, bool* o
         }
     }
 
-    reverse(circuit.begin(), circuit.end());  // 回溯顺序倒过来才是走行顺序
+    reverse(circuit.begin(), circuit.end()); // 回溯顺序倒过来才是走行顺序
     const bool all_used = all_of(used.begin(), used.end(), [](char c) { return c != 0; });
     if (ok != nullptr) *ok = all_used;
     return circuit;
@@ -923,12 +921,12 @@ vector<int> hierholzer(int n, const vector<Edge>& undirected, int start, bool* o
 //   因为 x_j <= x_i + c 正是最短路里的三角不等式 dist[j] <= dist[i] + c；
 //   负环意味着能推出 x < x，自然无解。有解时 dist 本身就是一组解。
 struct DiffConstraint {
-    int i, j, c;  // 含义：x[j] - x[i] <= c
+    int i, j, c; // 含义：x[j] - x[i] <= c
 };
 
 struct DiffResult {
     bool feasible;
-    vector<long long> x;  // 有解时给出一个具体解
+    vector<long long> x; // 有解时给出一个具体解
 };
 
 DiffResult diff_constraints(int n, const vector<DiffConstraint>& cons) {
@@ -955,7 +953,7 @@ struct TwoSatClause {
     int a;
     bool va;
     int b;
-    bool vb;  // 含义：(a == va) 或 (b == vb)
+    bool vb; // 含义：(a == va) 或 (b == vb)
 };
 
 bool two_sat(int n_vars, const vector<TwoSatClause>& clauses, vector<char>* assignment) {
@@ -972,7 +970,7 @@ bool two_sat(int n_vars, const vector<TwoSatClause>& clauses, vector<char>* assi
 
     vector<char> value(n_vars, 0);
     for (int x = 0; x < n_vars; ++x) {
-        if (comp[node(x, true)] == comp[node(x, false)]) return false;  // 自相矛盾
+        if (comp[node(x, true)] == comp[node(x, false)]) return false; // 自相矛盾
         value[x] = comp[node(x, true)] < comp[node(x, false)] ? 1 : 0;
     }
     if (assignment != nullptr) *assignment = value;
@@ -995,7 +993,9 @@ public:
     }
 
     // 返回空表示有环
-    vector<int> TopologicalSort(int num_nodes, const AdjList& adj) { return topo_kahn(num_nodes, adj); }
+    vector<int> TopologicalSort(int num_nodes, const AdjList& adj) {
+        return topo_kahn(num_nodes, adj);
+    }
 
     // 返回 -1 表示不可达（保留旧的 int 返回约定）
     int dijkstra(int start, int end, int n, const AdjList& adj) {
@@ -1015,16 +1015,18 @@ public:
 
 namespace {
 
-int g_failed = 0;        // 当前这一组的失败数
-int g_total_failed = 0;  // 全局累计
+int g_failed = 0;       // 当前这一组的失败数
+int g_total_failed = 0; // 全局累计
 
 void expect(bool cond, const string& what) {
     if (cond) return;
     ++g_failed;
-    if (g_failed <= 5) cout << "    [FAIL] " << what << endl;  // 只印前几条，避免刷屏
+    if (g_failed <= 5) cout << "    [FAIL] " << what << endl; // 只印前几条，避免刷屏
 }
 
-void begin_check() { g_failed = 0; }
+void begin_check() {
+    g_failed = 0;
+}
 
 void end_check(const string& name, int cases) {
     g_total_failed += g_failed;
@@ -1146,7 +1148,7 @@ long long brute_mst(int n, const vector<Edge>& edges) {
     return best == INF ? -1 : best;
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     cout << "===== algo_graph 自验证（每组都是「实现对拍另一条独立路径」）=====" << endl;
@@ -1174,9 +1176,9 @@ int main() {
         expect(dist[0] == 0 && dist[3] == 2 && dist[5] == 2, "无权最短路：d(0)=0、d(3)=2、d(5)=2");
 
         const vector<int> dfs = dfs_order(6, adj, 0);
-        expect(dfs == (vector<int>{0, 1, 3, 4, 2, 5}), "DFS 前序应为 0 1 3 4 2 5（与递归版一致）");
+        expect(dfs == (vector<int> {0, 1, 3, 4, 2, 5}), "DFS 前序应为 0 1 3 4 2 5（与递归版一致）");
 
-        AdjList two(4);  // 一条边 + 两个孤立点
+        AdjList two(4); // 一条边 + 两个孤立点
         two[0].push_back({1, 1});
         two[1].push_back({0, 1});
         expect(count_components(4, two) == 3, "一条边 + 两个孤立点 -> 3 个连通块");
@@ -1222,8 +1224,7 @@ int main() {
         for (int round = 0; round < rounds; ++round) {
             const int n = 1 + rnd(7);
             const AdjList g = random_directed(n, rnd(12));
-            expect(topo_kahn(n, g).empty() == has_cycle_dfs(n, g),
-                   "Kahn 与三色的判环结论不一致");
+            expect(topo_kahn(n, g).empty() == has_cycle_dfs(n, g), "Kahn 与三色的判环结论不一致");
         }
         end_check("2. 拓扑：Kahn 对拍 DFS 三色", 6 + rounds);
     }
@@ -1249,7 +1250,8 @@ int main() {
             // (b) 跨分量的边只能从编号大指向编号小（Tarjan 编号是逆拓扑序）
             for (int u = 0; u < n; ++u) {
                 for (const auto& e : g[u]) {
-                    if (comp[u] != comp[e.first]) expect(comp[u] > comp[e.first], "分量编号不是逆拓扑序");
+                    if (comp[u] != comp[e.first])
+                        expect(comp[u] > comp[e.first], "分量编号不是逆拓扑序");
                 }
             }
         }
@@ -1295,9 +1297,9 @@ int main() {
                     uf.unite(edges[j].u, edges[j].v);
                 }
                 const bool brute = !uf.connected(edges[i].u, edges[i].v);
-                const pair<int, int> key{min(edges[i].u, edges[i].v), max(edges[i].u, edges[i].v)};
-                const bool found = find(info.bridges.begin(), info.bridges.end(), key) !=
-                                   info.bridges.end();
+                const pair<int, int> key {min(edges[i].u, edges[i].v), max(edges[i].u, edges[i].v)};
+                const bool found =
+                        find(info.bridges.begin(), info.bridges.end(), key) != info.bridges.end();
                 expect(found == brute, "桥判定与暴力不一致");
             }
         }
@@ -1348,10 +1350,10 @@ int main() {
             vector<vector<long long>> mat(n, vector<long long>(n, INF));
             for (int i = 0; i < n; ++i) mat[i][i] = 0;
             for (int k = 0, m = rnd(10); k < m; ++k) {
-                const int u = rnd(n - 1);                        // 0 .. n-2
-                const int v = u + 1 + rnd(n - u - 1);            // u+1 .. n-1
-                const int w = rnd(11) - 5;                       // -5 .. 5
-                if (mat[u][v] != INF) continue;                  // 不弄重边
+                const int u = rnd(n - 1);             // 0 .. n-2
+                const int v = u + 1 + rnd(n - u - 1); // u+1 .. n-1
+                const int w = rnd(11) - 5;            // -5 .. 5
+                if (mat[u][v] != INF) continue;       // 不弄重边
                 edges.push_back({u, v, w});
                 mat[u][v] = w;
             }
@@ -1397,7 +1399,8 @@ int main() {
                 adj[u].push_back({v, rnd(2)});
             }
             for (int s = 0; s < n; ++s) {
-                expect(zero_one_bfs(n, adj, s) == dijkstra(n, adj, s), "0-1 BFS 与 Dijkstra 不一致");
+                expect(zero_one_bfs(n, adj, s) == dijkstra(n, adj, s),
+                       "0-1 BFS 与 Dijkstra 不一致");
             }
             ++cases;
         }
@@ -1426,7 +1429,8 @@ int main() {
             ++cases;
         }
 
-        end_check("5. 最短路：Dijkstra / Bellman-Ford 对拍 Floyd，0-1 BFS、A* 对拍 Dijkstra", cases);
+        end_check("5. 最短路：Dijkstra / Bellman-Ford 对拍 Floyd，0-1 BFS、A* 对拍 Dijkstra",
+                  cases);
     }
 
     // ---------- 6. 最小生成树 ----------
@@ -1454,13 +1458,14 @@ int main() {
         for (int round = 0; round < 80; ++round) {
             const int n = 3 + rnd(3);
             const vector<Edge> edges = random_undirected(n, n - 1 + rnd(4), 9);
-            expect(kruskal(n, edges) == brute_mst(n, edges), "Kruskal 与全枚举生成树的最优值不一致");
+            expect(kruskal(n, edges) == brute_mst(n, edges),
+                   "Kruskal 与全枚举生成树的最优值不一致");
             ++cases;
         }
 
         // (c) 不连通图应返回 -1
         {
-            const vector<Edge> edges = {{0, 1, 5}};  // 点 2 是孤岛
+            const vector<Edge> edges = {{0, 1, 5}}; // 点 2 是孤岛
             expect(kruskal(3, edges) == -1, "不连通图没有生成树，应返回 -1");
             expect(prim(3, edges) == -1, "Prim 也应对不连通图返回 -1");
             ++cases;
@@ -1532,11 +1537,11 @@ int main() {
     {
         const int rounds = 250;
         for (int round = 0; round < rounds; ++round) {
-            const int n = 3 + rnd(5);  // 3..7
+            const int n = 3 + rnd(5); // 3..7
             const int source = 0;
             const int sink = n - 1;
 
-            vector<Edge> caps;  // w 在这里当容量用
+            vector<Edge> caps; // w 在这里当容量用
             Dinic dinic(n);
             set<pair<int, int>> seen;
             const int m = rnd(10);
@@ -1586,7 +1591,7 @@ int main() {
             // 暴力：标出 u 的所有祖先，沿 v 往上爬，第一个被标记的就是 LCA
             vector<int> parent(n, -1);
             vector<int> depth(n, 0);
-            vector<int> q{0};
+            vector<int> q {0};
             parent[0] = 0;
             for (size_t head = 0; head < q.size(); ++head) {
                 for (int v : tree[q[head]]) {
@@ -1641,7 +1646,7 @@ int main() {
             const vector<Edge> edges = {{0, 1, 1}, {1, 2, 1}};
             bool ok = false;
             const vector<int> path = hierholzer(3, edges, 0, &ok);
-            expect(ok && path == (vector<int>{0, 1, 2}), "链 0-1-2 的欧拉路应为 0 1 2");
+            expect(ok && path == (vector<int> {0, 1, 2}), "链 0-1-2 的欧拉路应为 0 1 2");
             ++cases;
         }
 
@@ -1663,12 +1668,12 @@ int main() {
                 ++odd_count;
                 odd_vertex = v;
             }
-            if (odd_count != 0 && odd_count != 2) continue;  // 度数条件不满足，本题无解
+            if (odd_count != 0 && odd_count != 2) continue; // 度数条件不满足，本题无解
 
             const int start = (odd_count == 2) ? odd_vertex : edges[0].u;
             bool ok = false;
             const vector<int> path = hierholzer(n, edges, start, &ok);
-            if (!ok) continue;  // 不连通：有边走不到，属正常
+            if (!ok) continue; // 不连通：有边走不到，属正常
 
             expect(path.size() == edges.size() + 1, "欧拉路长度应为 边数 + 1");
 
@@ -1707,7 +1712,7 @@ int main() {
     {
         const int rounds = 150;
         for (int round = 0; round < rounds; ++round) {
-            const int n = 1 + rnd(3);  // 1..3，便于暴力枚举
+            const int n = 1 + rnd(3); // 1..3，便于暴力枚举
             vector<DiffConstraint> cons;
             for (int k = 0, m = rnd(4); k < m; ++k) {
                 cons.push_back({rnd(n), rnd(n), rnd(5) - 2});
@@ -1794,9 +1799,12 @@ int main() {
         add(2, 3, 1);
 
         AlgoGraph old_api;
-        expect(old_api.BreadthFirstSearch(0, adj) == bfs_order(4, adj, 0), "AlgoGraph::BFS 应等价于 bfs_order");
-        expect(old_api.DepthFirstSearch(0, adj) == dfs_order(4, adj, 0), "AlgoGraph::DFS 应等价于 dfs_order");
-        expect(old_api.TopologicalSort(4, adj) == topo_kahn(4, adj), "AlgoGraph::TopologicalSort 应等价于 topo_kahn");
+        expect(old_api.BreadthFirstSearch(0, adj) == bfs_order(4, adj, 0),
+               "AlgoGraph::BFS 应等价于 bfs_order");
+        expect(old_api.DepthFirstSearch(0, adj) == dfs_order(4, adj, 0),
+               "AlgoGraph::DFS 应等价于 dfs_order");
+        expect(old_api.TopologicalSort(4, adj) == topo_kahn(4, adj),
+               "AlgoGraph::TopologicalSort 应等价于 topo_kahn");
         expect(old_api.dijkstra(0, 3, 4, adj) == 3, "AlgoGraph::dijkstra(0→3) 应为 3（0-2-3）");
     }
     end_check("13. 旧接口 AlgoGraph 与新实现一致", 4);

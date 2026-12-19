@@ -134,9 +134,7 @@ def _opt_float(val: Any, *, field_name: str, path: Path) -> float | None:
 
 def load_profile(profile_path: Path) -> ExecutionProfile:
     """Load and strictly validate a Markdown execution profile."""
-    fm, sections = parse_markdown_document(
-        profile_path.read_text(encoding="utf-8"), profile_path
-    )
+    fm, sections = parse_markdown_document(profile_path.read_text(encoding="utf-8"), profile_path)
     name = str(fm.get("profile") or profile_path.stem).strip()
     description = str(fm.get("description") or "").strip()
     if not name or not description:

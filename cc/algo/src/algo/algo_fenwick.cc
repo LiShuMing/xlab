@@ -34,7 +34,7 @@ public:
         Fenwick fw(static_cast<int>(a.size()));
         for (int i = 1; i <= static_cast<int>(a.size()); ++i) {
             fw.tree_[i] += a[i - 1];
-            int parent = i + lowbit(i);  // i 的贡献要合并进它的父节点
+            int parent = i + lowbit(i); // i 的贡献要合并进它的父节点
             if (parent <= static_cast<int>(a.size())) fw.tree_[parent] += fw.tree_[i];
         }
         return fw;
@@ -56,7 +56,7 @@ public:
     long long rangeSum(int l, int r) const { return prefixSum(r) - prefixSum(l - 1); }
 
 private:
-    static int lowbit(int x) { return x & -x; }  // 最低位的 1，负数用补码表示
+    static int lowbit(int x) { return x & -x; } // 最低位的 1，负数用补码表示
 
     vector<long long> tree_;
 };
@@ -91,7 +91,8 @@ int main() {
 
     // O(n) 与 O(n log n) 两种建树方式结果必须完全一致
     Fenwick fast = Fenwick::buildLinear(a);
-    for (int i = 0; i < static_cast<int>(a.size()); ++i) assert(fast.prefixSum(i) == fw.prefixSum(i) - (i >= 3 ? 99 : 0));
+    for (int i = 0; i < static_cast<int>(a.size()); ++i)
+        assert(fast.prefixSum(i) == fw.prefixSum(i) - (i >= 3 ? 99 : 0));
 
     cout << "algo_fenwick: all checks passed" << endl;
     return 0;

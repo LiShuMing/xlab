@@ -10,20 +10,17 @@
 #include <shared_mutex>
 #include <stack>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "utils/defer.h"
-#include <iostream>
-#include <string>
-#include <vector>
-#include <unordered_map>
 
 template <typename TSubclass>
 class TestRegistrar {
 public:
     using subclass_t = TSubclass;
 
-    void registerTest(const char* name, bool (subclass_t::* method)()) {
+    void registerTest(const char* name, bool (subclass_t::*method)()) {
         testVec.push_back(std::make_pair(std::string(name), method));
         testMap[std::string(name)] = method;
     }
@@ -32,7 +29,7 @@ public:
     bool runTest(const char* name, subclass_t& instance) {
         auto it = testMap.find(std::string(name));
         if (it != testMap.end()) {
-            bool (subclass_t::* method)() = it->second;
+            bool (subclass_t::*method)() = it->second;
             return (instance.*method)(); // 调用方法
         }
         std::cerr << "Test not found: " << name << std::endl;

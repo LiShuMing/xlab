@@ -34,9 +34,7 @@ class TestLLMClient:
             url="https://api.example.com/v1/chat/completions",
             method="POST",
             json={
-                "choices": [
-                    {"message": {"content": "Hello, world!"}, "finish_reason": "stop"}
-                ],
+                "choices": [{"message": {"content": "Hello, world!"}, "finish_reason": "stop"}],
                 "usage": {"total_tokens": 42},
             },
         )

@@ -3,6 +3,7 @@
 //  * 2. maybe use code : https://github.com/apache/doris/pull/21755/files#
 //  */
 #include <libunwind.h>
+
 #include <iostream>
 
 void printStackTrace() {

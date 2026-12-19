@@ -21,10 +21,16 @@ from typing import Any
 
 Bag = dict[tuple, int]
 _COUNTERS = (
-    "delta_input_weight", "trace_rows_visited", "join_pair_visits",
-    "affected_keys", "output_delta_tuples", "output_delta_weight",
-    "validation_rows_visited", "state_rows_updated",
-    "aggregate_argument_evaluations", "aggregate_value_updates",
+    "delta_input_weight",
+    "trace_rows_visited",
+    "join_pair_visits",
+    "affected_keys",
+    "output_delta_tuples",
+    "output_delta_weight",
+    "validation_rows_visited",
+    "state_rows_updated",
+    "aggregate_argument_evaluations",
+    "aggregate_value_updates",
 )
 
 
@@ -100,9 +106,7 @@ def _update_index(index: dict[Any, Bag], changes: dict[Any, Bag]) -> None:
 
 def _joinable(key: Any) -> bool:
     # Ordinary SQL equality is UNKNOWN when any component is NULL.
-    return key is not None and (
-        not isinstance(key, tuple) or all(_joinable(part) for part in key)
-    )
+    return key is not None and (not isinstance(key, tuple) or all(_joinable(part) for part in key))
 
 
 class Node:
@@ -164,8 +168,7 @@ class Filter(Node):
         self.predicate = predicate
 
     def _evaluate(self, initial: bool = False) -> Bag:
-        return {row: weight for row, weight in self.parents[0].delta.items()
-                if self.predicate(row)}
+        return {row: weight for row, weight in self.parents[0].delta.items() if self.predicate(row)}
 
 
 class Union(Node):
@@ -220,8 +223,7 @@ class SetOp(Node):
             new_left, new_right = left.state.get(row, 0), right.state.get(row, 0)
             old_left = new_left - left.delta.get(row, 0)
             old_right = new_right - right.delta.get(row, 0)
-            _put(result, row, self._count(new_left, new_right)
-                 - self._count(old_left, old_right))
+            _put(result, row, self._count(new_left, new_right) - self._count(old_left, old_right))
         return result
 
 
@@ -235,8 +237,15 @@ class Join(Node):
     receive (left, None) and their default projection returns the left tuple.
     """
 
-    def __init__(self, left: Node, right: Node, left_key: Callable,
-                 right_key: Callable, kind: str = "inner", project: Callable | None = None):
+    def __init__(
+        self,
+        left: Node,
+        right: Node,
+        left_key: Callable,
+        right_key: Callable,
+        kind: str = "inner",
+        project: Callable | None = None,
+    ):
         super().__init__(left, right)
         if kind not in {"inner", "left", "full", "semi", "anti"}:
             raise ValueError("unsupported join kind: " + kind)
@@ -245,7 +254,8 @@ class Join(Node):
         self.left_key, self.right_key = left_key, right_key
         self.kind = kind
         self.project = project or (
-            (lambda left, right: left) if kind in {"semi", "anti"}
+            (lambda left, right: left)
+            if kind in {"semi", "anti"}
             else (lambda left, right: left + right)
         )
         self.left_index: dict[Any, Bag] = {}
@@ -305,12 +315,24 @@ class Join(Node):
             _update_index(self.left_index, left_delta)
             _update_index(self.right_index, right_delta)
         else:
-            before = add(*(self._partition(key, self.left_index.get(key, {}),
-                                          self.right_index.get(key, {})) for key in touched))
+            before = add(
+                *(
+                    self._partition(
+                        key, self.left_index.get(key, {}), self.right_index.get(key, {})
+                    )
+                    for key in touched
+                )
+            )
             _update_index(self.left_index, left_delta)
             _update_index(self.right_index, right_delta)
-            after = add(*(self._partition(key, self.left_index.get(key, {}),
-                                         self.right_index.get(key, {})) for key in touched))
+            after = add(
+                *(
+                    self._partition(
+                        key, self.left_index.get(key, {}), self.right_index.get(key, {})
+                    )
+                    for key in touched
+                )
+            )
             result = difference(after, before)
         return result
 
@@ -323,8 +345,7 @@ class Group(Node):
     construction, deletion to empty, and subsequent changes to that key.
     """
 
-    def __init__(self, parent: Node, key: Callable, transform: Callable,
-                 empty_key: Any = None):
+    def __init__(self, parent: Node, key: Callable, transform: Callable, empty_key: Any = None):
         super().__init__(parent)
         self.key, self.transform, self.empty_key = key, transform, empty_key
         self.groups: dict[Any, Bag] = {}
@@ -341,9 +362,11 @@ class Group(Node):
         for key in touched:
             members = self.groups.get(key, {})
             self.metrics["trace_rows_visited"] += len(members)
-            output = _nonnegative(self.transform(key, dict(members))) if (
-                members or (self.empty_key is not None and key == self.empty_key)
-            ) else {}
+            output = (
+                _nonnegative(self.transform(key, dict(members)))
+                if (members or (self.empty_key is not None and key == self.empty_key))
+                else {}
+            )
             for row, weight in difference(output, self.outputs.get(key, {})).items():
                 _put(result, row, weight)
             if output:
@@ -361,10 +384,13 @@ class TopK(Group):
     bag intentionally does not expose the output sequence.
     """
 
-    def __init__(self, parent: Node, key: Callable, sort_key: Callable,
-                 limit: int, offset: int = 0):
-        if any(not isinstance(value, int) or isinstance(value, bool) or value < 0
-               for value in (limit, offset)):
+    def __init__(
+        self, parent: Node, key: Callable, sort_key: Callable, limit: int, offset: int = 0
+    ):
+        if any(
+            not isinstance(value, int) or isinstance(value, bool) or value < 0
+            for value in (limit, offset)
+        ):
             raise ValueError("limit and offset must be nonnegative integers")
 
         def select(group_key: Any, members: Bag) -> Bag:

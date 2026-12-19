@@ -17,14 +17,14 @@
 // entering at the same instant construct the object exactly once and all
 // observe the same address.
 
+#include "common/singleton.h"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
 #include <stdexcept>
 #include <thread>
 #include <vector>
-
-#include "common/singleton.h"
 
 namespace {
 
@@ -40,7 +40,7 @@ struct Tracked {
 };
 
 template <typename Tag>
-std::atomic<int> Tracked<Tag>::constructions{0};
+std::atomic<int> Tracked<Tag>::constructions {0};
 
 // Throws on its first construction attempt only, so a second attempt can
 // succeed. Used to observe what happens when the initializer throws.
@@ -56,7 +56,7 @@ struct ThrowingOnce {
 };
 
 template <typename Tag>
-std::atomic<int> ThrowingOnce<Tag>::attempts{0};
+std::atomic<int> ThrowingOnce<Tag>::attempts {0};
 
 struct MeyersTag {};
 struct DclTag {};
@@ -67,8 +67,8 @@ struct CallOnceTag {};
 // each thread observed.
 template <typename Fn>
 std::vector<const void*> runConcurrently(Fn body) {
-    std::atomic<int> ready{0};
-    std::atomic<bool> go{false};
+    std::atomic<int> ready {0};
+    std::atomic<bool> go {false};
     std::vector<const void*> observed(kThreads, nullptr);
     std::vector<std::thread> threads;
     threads.reserve(kThreads);
@@ -126,7 +126,8 @@ TEST(SingletonTest, doubleCheckedLockingConstructsOnceUnderContention) {
 
 TEST(SingletonTest, callOnceConstructsOnceUnderContention) {
     auto observed = runConcurrently([]() -> const void* {
-        return static_cast<const void*>(&cclab::CallOnceSingleton<Tracked<CallOnceTag>>::instance());
+        return static_cast<const void*>(
+                &cclab::CallOnceSingleton<Tracked<CallOnceTag>>::instance());
     });
     expectAllSameAndConstructedOnce(observed, Tracked<CallOnceTag>::constructions.load());
 }

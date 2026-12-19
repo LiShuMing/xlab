@@ -1,11 +1,11 @@
-#include "../include/fwd.h"
-
 #include <sys/stat.h>
 #include <sys/types.h>
 
 #include <cstdint>
 #include <fstream>
 #include <random>
+
+#include "../include/fwd.h"
 
 /**
  * 外存精确去重：64 位 ID 无法全部装进内存，输出不重复 ID（不要求顺序）。
@@ -23,11 +23,11 @@
  */
 namespace {
 
-constexpr size_t kBatch = 1u << 16;  // 批量读写的记录数
-constexpr size_t kEntryCost = 32;    // 哈希表每条记录的内存估算（字节）
-constexpr int kFanoutBits = 4;       // 每层 16 个分区
+constexpr size_t kBatch = 1u << 16; // 批量读写的记录数
+constexpr size_t kEntryCost = 32;   // 哈希表每条记录的内存估算（字节）
+constexpr int kFanoutBits = 4;      // 每层 16 个分区
 constexpr int kFanout = 1 << kFanoutBits;
-constexpr int kMaxLevel = 3;         // 最多向下切 3 层，共用到 16 位哈希
+constexpr int kMaxLevel = 3; // 最多向下切 3 层，共用到 16 位哈希
 
 // splitmix64 收尾混淆：让高位充分混合，避免低位相似的 ID 挤进同一个分区
 uint64_t mix64(uint64_t x) {
@@ -46,8 +46,7 @@ size_t file_entries(const string& path) {
 // 最多读 max 条；返回实际条数
 size_t read_upto(ifstream& in, vector<uint64_t>& buf, size_t max) {
     buf.resize(max);
-    in.read(reinterpret_cast<char*>(buf.data()),
-            static_cast<streamsize>(max * sizeof(uint64_t)));
+    in.read(reinterpret_cast<char*>(buf.data()), static_cast<streamsize>(max * sizeof(uint64_t)));
     size_t got = static_cast<size_t>(in.gcount()) / sizeof(uint64_t);
     buf.resize(got);
     return got;
@@ -56,7 +55,7 @@ size_t read_upto(ifstream& in, vector<uint64_t>& buf, size_t max) {
 class ExternalDedup {
 public:
     ExternalDedup(const string& dir, size_t mem_bytes)
-        : dir_(dir), max_entries_(max<size_t>(1, mem_bytes / kEntryCost)) {}
+            : dir_(dir), max_entries_(max<size_t>(1, mem_bytes / kEntryCost)) {}
 
     // 返回去重后的记录数
     long long run(const string& in, const string& out) {
@@ -76,7 +75,7 @@ private:
     void dedup(const string& path, int level) {
         size_t entries = file_entries(path);
         if (entries <= max_entries_) {
-            dedup_in_memory(path);  // 装得下：哈希表直接去重
+            dedup_in_memory(path); // 装得下：哈希表直接去重
             return;
         }
         if (level < kMaxLevel) {
@@ -85,14 +84,14 @@ private:
             for (const auto& p : parts) remove(p.c_str());
             return;
         }
-        external_sort_dedup(path);  // 哈希已切不动（倾斜/单值重复），改用排序
+        external_sort_dedup(path); // 哈希已切不动（倾斜/单值重复），改用排序
     }
 
     // 按第 level 层哈希位切成 kFanout 个文件，返回文件名
     vector<string> split(const string& path, int level) {
         const int shift = 64 - kFanoutBits * (level + 1);
         vector<string> names(kFanout);
-        vector<ofstream> outs(kFanout);  // 同时只开 kFanout 个写句柄
+        vector<ofstream> outs(kFanout); // 同时只开 kFanout 个写句柄
         for (int i = 0; i < kFanout; ++i) {
             names[i] = dir_ + "/l" + to_string(level) + "_b" + to_string(i);
             outs[i].open(names[i], ios::binary | ios::trunc);
@@ -200,7 +199,7 @@ vector<uint64_t> read_ids(const string& path) {
     return ids;
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     const string base = "/tmp/xlab_ext_dedup";
@@ -225,8 +224,8 @@ int main() {
         // 校验侧不受预算限制：直接全量装进内存对照
         vector<uint64_t> got = read_ids(out);
         unordered_set<uint64_t> uniq(got.begin(), got.end());
-        bool ok = distinct == static_cast<long long>(kUniverse) &&
-                  got.size() == kUniverse && uniq.size() == kUniverse;
+        bool ok = distinct == static_cast<long long>(kUniverse) && got.size() == kUniverse &&
+                  uniq.size() == kUniverse;
         for (uint64_t x : uniq) ok = ok && x < kUniverse;
         cout << "[用例1 均匀重复] 记录 " << kRecords << " -> 去重 " << distinct << "（期望 "
              << kUniverse << "）分区 " << dedup.partitions() << " 个, 兜底 "
@@ -256,9 +255,9 @@ int main() {
         unordered_set<uint64_t> uniq(got.begin(), got.end());
         bool ok = distinct == static_cast<long long>(kTail + 1) && got.size() == kTail + 1 &&
                   uniq.size() == kTail + 1 && uniq.count(kSalt) == 1;
-        cout << "[用例2 极端倾斜] 记录 200000 -> 去重 " << distinct << "（期望 "
-             << kTail + 1 << "）分区 " << dedup.partitions() << " 个, 兜底 "
-             << dedup.fallback_uses() << " 次: " << (ok ? "ok" : "FAIL") << endl;
+        cout << "[用例2 极端倾斜] 记录 200000 -> 去重 " << distinct << "（期望 " << kTail + 1
+             << "）分区 " << dedup.partitions() << " 个, 兜底 " << dedup.fallback_uses()
+             << " 次: " << (ok ? "ok" : "FAIL") << endl;
         if (!ok) return 1;
     }
 
@@ -272,8 +271,7 @@ int main() {
 
         vector<uint64_t> got = read_ids(out);
         sort(got.begin(), got.end());
-        bool ok = distinct == 3 && got == vector<uint64_t>({7, 9, 42}) &&
-                  dedup.partitions() == 0;
+        bool ok = distinct == 3 && got == vector<uint64_t>({7, 9, 42}) && dedup.partitions() == 0;
         cout << "[用例3 内存路径] 记录 6 -> 去重 " << distinct << "（期望 3）分区 "
              << dedup.partitions() << " 个: " << (ok ? "ok" : "FAIL") << endl;
         if (!ok) return 1;

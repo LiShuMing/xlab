@@ -28,35 +28,36 @@ namespace xlab {
     ```
  */
 
-template <typename KeyT, typename ValueT> class lru {
-  public:
+template <typename KeyT, typename ValueT>
+class lru {
+public:
     typedef std::pair<KeyT, ValueT> KVPair;
     typedef std::list<KVPair> List;
 
-  public:
+public:
     explicit lru(std::size_t cap);
     ~lru();
 
-  public:
+public:
     // true if key not exist before, false otherwise
     bool put(KeyT k, ValueT v);
 
     // true if key exist, false otherwise
-    bool get(KeyT k, ValueT *v);
+    bool get(KeyT k, ValueT* v);
 
     std::list<KVPair> get_list();
 
     std::size_t size() const;
     std::size_t capacity() const;
 
-  private:
-    lru(const lru &);
-    lru &operator=(const lru &);
+private:
+    lru(const lru&);
+    lru& operator=(const lru&);
 
-  private:
+private:
     typedef std::map<KeyT, typename List::iterator> Map;
 
-  private:
+private:
     const std::size_t capacity_;
     List list_;
     Map map_;
@@ -69,12 +70,14 @@ namespace xlab {
 template <typename KeyT, typename ValueT>
 lru<KeyT, ValueT>::lru(std::size_t cap) : capacity_(cap) {}
 
-template <typename KeyT, typename ValueT> lru<KeyT, ValueT>::~lru() {
+template <typename KeyT, typename ValueT>
+lru<KeyT, ValueT>::~lru() {
     list_.clear();
     map_.clear();
 }
 
-template <typename KeyT, typename ValueT> bool lru<KeyT, ValueT>::put(KeyT k, ValueT v) {
+template <typename KeyT, typename ValueT>
+bool lru<KeyT, ValueT>::put(KeyT k, ValueT v) {
     bool not_exist = true;
     typename Map::iterator iter = map_.find(k);
     if (iter != map_.end()) {
@@ -94,7 +97,8 @@ template <typename KeyT, typename ValueT> bool lru<KeyT, ValueT>::put(KeyT k, Va
     return not_exist;
 }
 
-template <typename KeyT, typename ValueT> bool lru<KeyT, ValueT>::get(KeyT k, ValueT *v) {
+template <typename KeyT, typename ValueT>
+bool lru<KeyT, ValueT>::get(KeyT k, ValueT* v) {
     typename Map::iterator iter = map_.find(k);
     if (iter == map_.end()) {
         return false;
@@ -107,11 +111,13 @@ template <typename KeyT, typename ValueT> bool lru<KeyT, ValueT>::get(KeyT k, Va
     return true;
 }
 
-template <typename KeyT, typename ValueT> std::size_t lru<KeyT, ValueT>::size() const {
+template <typename KeyT, typename ValueT>
+std::size_t lru<KeyT, ValueT>::size() const {
     return list_.size();
 }
 
-template <typename KeyT, typename ValueT> std::size_t lru<KeyT, ValueT>::capacity() const {
+template <typename KeyT, typename ValueT>
+std::size_t lru<KeyT, ValueT>::capacity() const {
     return capacity_;
 }
 

@@ -13,6 +13,7 @@ T = TypeVar("T")
 R = TypeVar("R")
 S = TypeVar("S")
 
+
 class AbelianGroupOperation(Protocol[T]):
     @abstractmethod
     def add(self, a: T, b: T) -> T:
@@ -36,7 +37,9 @@ class AbelianGroupOperation(Protocol[T]):
     def is_associative(self, a: T, b: T, c: T) -> bool:
         test = self.add(self.add(a, b), c) == self.add(a, self.add(b, c))
         if not test:
-            print(f"Failed associativity assertion: {self.add(self.add(a, b), c)} == {self.add(a, self.add(b, c))}")
+            print(
+                f"Failed associativity assertion: {self.add(self.add(a, b), c)} == {self.add(a, self.add(b, c))}"
+            )
 
         return test
 
@@ -57,6 +60,7 @@ class AbelianGroupOperation(Protocol[T]):
 
         return test
 
+
 class IntegerAddition(AbelianGroupOperation[int]):
     def add(self, a: int, b: int) -> int:
         return a + b
@@ -67,10 +71,12 @@ class IntegerAddition(AbelianGroupOperation[int]):
     def identity(self) -> int:
         return 0
 
+
 class Stream(Generic[T]):
     """
     Represents a stream of elements from an Abelian group.
     """
+
     __hash__ = None  # type: ignore[assignment]
     timestamp: int
     inner: OrderedDict[int, T]
@@ -78,6 +84,7 @@ class Stream(Generic[T]):
     identity: bool
     default: T
     default_changes: OrderedDict[int, T]
+
     def __init__(self, group_op: AbelianGroupOperation[T]) -> None:
         self.inner = OrderedDict()
         self.group_op = group_op
@@ -163,7 +170,10 @@ class Stream(Generic[T]):
             return False
         return self.inner == other.inner  # type: ignore
 
+
 StreamReference = Callable[[], Stream[T]]
+
+
 class StreamHandle(Generic[T]):
     """A handle to a stream, allowing lazy access."""
 
@@ -176,8 +186,8 @@ class StreamHandle(Generic[T]):
         """Returns the referenced stream."""
         return self.ref()
 
-class Operator(ABC, Generic[T]):
 
+class Operator(ABC, Generic[T]):
     @abstractmethod
     def step(self) -> bool:
         raise NotImplementedError
@@ -186,8 +196,10 @@ class Operator(ABC, Generic[T]):
     def output_handle(self) -> StreamHandle[T]:
         raise NotImplementedError
 
+
 class UnaryOperator(Operator[T], ABC, Generic[T, R]):
     """Base class for stream operators with a single input and output."""
+
     input_stream_handle: StreamHandle[T]
     output_stream_handle: StreamHandle[R]
 
@@ -198,7 +210,7 @@ class UnaryOperator(Operator[T], ABC, Generic[T, R]):
     ) -> None:
         # print(f"UnaryOperator Stream handle: {stream_handle}")
         if stream_handle is not None:
-            #print(f"Setting input stream: {stream_handle.get().to_list()}")
+            # print(f"Setting input stream: {stream_handle.get().to_list()}")
             self.set_input(stream_handle, output_stream_group)
 
     def set_input(
@@ -280,10 +292,12 @@ class BinaryOperator(Operator[S], ABC, Generic[T, R, S]):
 
         return handle
 
+
 class Delay(UnaryOperator[T, T]):
     """
     Delays the input stream by one timestamp.
     """
+
     def __init__(self, stream: StreamHandle[T] | None) -> None:
         # print(f"Delaying stream: {stream.get().to_list()}")
         # print(f"super:"+str(super()))
@@ -300,7 +314,10 @@ class Delay(UnaryOperator[T, T]):
             return False
         return True
 
+
 F1 = Callable[[T], R]
+
+
 class Lift1(UnaryOperator[T, R]):
     """Lifts a unary function to operate on a stream"""
 
@@ -332,6 +349,8 @@ class Lift1(UnaryOperator[T, R]):
 
 
 F2 = Callable[[T, R], S]
+
+
 class Lift2(BinaryOperator[T, R, S]):
     """Lifts a binary function to operate on two streams"""
 
@@ -382,6 +401,7 @@ class LiftedGroupAdd(Lift2[T, T, T]):
             lambda x, y: stream_a.get().group().add(x, y),
             None,
         )
+
 
 class LiftedGroupNegate(Lift1[T, T]):
     def __init__(self, stream: StreamHandle[T]):
@@ -522,6 +542,7 @@ class ZSetAddition(Generic[T], AbelianGroupOperation[ZSet[T]]):
         """Returns the empty Z-set."""
         return ZSet({})
 
+
 class StreamAddition(AbelianGroupOperation[Stream[T]]):
     """Defines addition for streams by lifting their underlying group's addition."""
 
@@ -568,12 +589,16 @@ def step_until_fixpoint(operator: Operator[T]) -> None:
     while not operator.step():
         pass
 
+
 def step_until_fixpoint_and_return(operator: Operator[T]) -> Stream[T]:
     step_until_fixpoint(operator)
     return operator.output_handle().get()
 
+
 JoinCmp = Callable[[T, R], bool]
 PostJoinProjection = Callable[[T, R], S]
+
+
 def join(
     left_zset: ZSet[T],
     right_zset: ZSet[R],

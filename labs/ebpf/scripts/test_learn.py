@@ -25,12 +25,16 @@ class LearnCurriculumTests(unittest.TestCase):
         for track in learn.TRACKS:
             self.assertTrue(track.lesson_ids, f"track {track.id} must not be empty")
             for lid in track.lesson_ids:
-                self.assertIn(lid, learn.LESSON_BY_ID, f"track {track.id} references unknown lesson {lid}")
+                self.assertIn(
+                    lid, learn.LESSON_BY_ID, f"track {track.id} references unknown lesson {lid}"
+                )
 
         for lesson in learn.LESSONS:
             self.assertTrue(lesson.tracks, f"lesson {lesson.id} must belong to at least one track")
             for tid in lesson.tracks:
-                self.assertIn(tid, learn.TRACK_BY_ID, f"lesson {lesson.id} references unknown track {tid}")
+                self.assertIn(
+                    tid, learn.TRACK_BY_ID, f"lesson {lesson.id} references unknown track {tid}"
+                )
 
     def test_local_lessons_exist_on_disk(self) -> None:
         for lesson in learn.LESSONS:
@@ -52,7 +56,9 @@ class LearnCliFlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             progress_file = str(Path(tmp) / "progress.json")
 
-            rc, out, _ = self._run_cli(["--progress-file", progress_file, "next", "--track", "core"])
+            rc, out, _ = self._run_cli(
+                ["--progress-file", progress_file, "next", "--track", "core"]
+            )
             self.assertEqual(rc, 0)
             self.assertIn("lab-01", out)
 
@@ -62,7 +68,9 @@ class LearnCliFlowTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIn("lab-01", out)
 
-            rc, out, _ = self._run_cli(["--progress-file", progress_file, "next", "--track", "core"])
+            rc, out, _ = self._run_cli(
+                ["--progress-file", progress_file, "next", "--track", "core"]
+            )
             self.assertEqual(rc, 0)
             self.assertIn("lab-03", out)
 
@@ -72,7 +80,9 @@ class LearnCliFlowTests(unittest.TestCase):
 
             rc, out, _ = self._run_cli(["--progress-file", progress_file, "undone", "lab-01"])
             self.assertEqual(rc, 0)
-            rc, out, _ = self._run_cli(["--progress-file", progress_file, "next", "--track", "core"])
+            rc, out, _ = self._run_cli(
+                ["--progress-file", progress_file, "next", "--track", "core"]
+            )
             self.assertEqual(rc, 0)
             self.assertIn("lab-01", out)
 
@@ -81,7 +91,15 @@ class LearnCliFlowTests(unittest.TestCase):
             tut_dir = str(Path(tmp) / "bpf-developer-tutorial")
 
             rc, out, _ = self._run_cli(
-                ["--tutorial-dir", tut_dir, "bootstrap", "--source", "gitee", "--with-eunomia", "--dry-run"]
+                [
+                    "--tutorial-dir",
+                    tut_dir,
+                    "bootstrap",
+                    "--source",
+                    "gitee",
+                    "--with-eunomia",
+                    "--dry-run",
+                ]
             )
             self.assertEqual(rc, 0)
             self.assertIn("https://gitee.com/yunwei37/bpf-developer-tutorial.git", out)

@@ -66,8 +66,7 @@ def two_node_cluster():
     head_ip = socket.gethostbyname(socket.gethostname())
     if port_open(head_ip, GCS_PORT):
         raise RuntimeError(
-            f"{head_ip}:{GCS_PORT} 已被占用，本实验需要独占两个节点；"
-            "请先执行 ray stop --force"
+            f"{head_ip}:{GCS_PORT} 已被占用，本实验需要独占两个节点；请先执行 ray stop --force"
         )
     env = os.environ.copy()
     env.pop("RAY_ADDRESS", None)  # lab.py 注入的 local 会干扰显式集群地址
@@ -82,27 +81,44 @@ def two_node_cluster():
     def start(tag, args):
         done = subprocess.run(
             [*ray_cli(), "start", *args],
-            env=env, capture_output=True, text=True, check=False, timeout=240,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=240,
         )
         if done.returncode != 0:
-            raise RuntimeError(
-                f"{tag} 启动失败：\n{done.stdout[-1500:]}\n{done.stderr[-1500:]}"
-            )
+            raise RuntimeError(f"{tag} 启动失败：\n{done.stdout[-1500:]}\n{done.stderr[-1500:]}")
         return done.stdout
 
     try:
-        start("head", [
-            "--head", f"--node-ip-address={head_ip}", f"--port={GCS_PORT}",
-            "--object-manager-port=8076", "--node-manager-port=8077",
-            "--dashboard-agent-grpc-port=8078", "--dashboard-agent-listen-port=8079",
-            f"--temp-dir={HEAD_TMP}", *common,
-        ])
-        start("worker", [
-            f"--address={head_ip}:{GCS_PORT}", f"--node-ip-address={WORKER_IP}",
-            "--object-manager-port=8176", "--node-manager-port=8177",
-            "--dashboard-agent-grpc-port=8178", "--dashboard-agent-listen-port=8179",
-            f"--temp-dir={WORKER_TMP}", *common,
-        ])
+        start(
+            "head",
+            [
+                "--head",
+                f"--node-ip-address={head_ip}",
+                f"--port={GCS_PORT}",
+                "--object-manager-port=8076",
+                "--node-manager-port=8077",
+                "--dashboard-agent-grpc-port=8078",
+                "--dashboard-agent-listen-port=8079",
+                f"--temp-dir={HEAD_TMP}",
+                *common,
+            ],
+        )
+        start(
+            "worker",
+            [
+                f"--address={head_ip}:{GCS_PORT}",
+                f"--node-ip-address={WORKER_IP}",
+                "--object-manager-port=8176",
+                "--node-manager-port=8177",
+                "--dashboard-agent-grpc-port=8178",
+                "--dashboard-agent-listen-port=8179",
+                f"--temp-dir={WORKER_TMP}",
+                *common,
+            ],
+        )
         yield head_ip
     finally:
         subprocess.run(
@@ -176,17 +192,13 @@ def experiment():
 
             # ── 1. 产生，但不消费：只有生产者那一份 ───────────────────────
             ref = produce.options(
-                scheduling_strategy=NodeAffinitySchedulingStrategy(
-                    node_id=worker_id, soft=False
-                )
+                scheduling_strategy=NodeAffinitySchedulingStrategy(node_id=worker_id, soft=False)
             ).remote(PAYLOAD_BYTES)
             # fetch_local=False：只等任务完成，不把数据拉到 driver 所在节点。
             # 换成默认的 fetch_local=True，这一步就会自己制造出第二份副本。
             ray.wait([ref], timeout=60, fetch_local=False)
             after_produce = wait_for_nodes(ref, 1)
-            assert after_produce == {worker_id}, (
-                f"未消费时应只有生产者一份，实际 {after_produce}"
-            )
+            assert after_produce == {worker_id}, f"未消费时应只有生产者一份，实际 {after_produce}"
             sizes = ray.experimental.get_object_locations([ref])[ref]
 
             # ── 2. 同节点的多个 task 共用一份 ────────────────────────────
@@ -215,9 +227,7 @@ def experiment():
             payload = ray.get(ref, timeout=120)
             assert payload.nbytes == PAYLOAD_BYTES
             after_cross = wait_for_nodes(ref, 2)
-            assert after_cross == {head_id, worker_id}, (
-                f"跨节点消费后应有两份，实际 {after_cross}"
-            )
+            assert after_cross == {head_id, worker_id}, f"跨节点消费后应有两份，实际 {after_cross}"
             after_get = plasma_used_mib()
             copied_mib = round(after_get - before_get, 2)
 

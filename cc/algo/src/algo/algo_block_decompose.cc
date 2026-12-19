@@ -44,7 +44,7 @@ public:
         int bl = blockOf(l);
         int br = blockOf(r);
 
-        if (bl == br) {  // 同一块内：直接暴力
+        if (bl == br) { // 同一块内：直接暴力
             for (int i = l; i <= r; ++i) a_[i] += delta;
             sum_[bl] += 1LL * (r - l + 1) * delta;
             return;
@@ -76,7 +76,7 @@ public:
         if (bl == br) {
             long long result = 0;
             for (int i = l; i <= r; ++i) result += a_[i];
-            return result + 1LL * (r - l + 1) * lazy_[bl];  // 加上这一块的懒标记
+            return result + 1LL * (r - l + 1) * lazy_[bl]; // 加上这一块的懒标记
         }
 
         long long result = 0;
@@ -88,7 +88,7 @@ public:
         for (int i = rightBegin; i <= r; ++i) result += a_[i];
         result += 1LL * (r - rightBegin + 1) * lazy_[br];
 
-        for (int b = bl + 1; b < br; ++b) result += sum_[b];  // 整块的 sum_ 已经是含 lazy 的
+        for (int b = bl + 1; b < br; ++b) result += sum_[b]; // 整块的 sum_ 已经是含 lazy 的
         return result;
     }
 
@@ -99,9 +99,9 @@ private:
 
     int blockLen(int b) const { return min(blockSize_, n_ - b * blockSize_); }
 
-    vector<int> a_;       // 原始值（不含 lazy）
-    vector<long long> sum_;   // 每块之和（含 lazy）
-    vector<int> lazy_;    // 每块的统一增量
+    vector<int> a_;         // 原始值（不含 lazy）
+    vector<long long> sum_; // 每块之和（含 lazy）
+    vector<int> lazy_;      // 每块的统一增量
     int n_ = 0;
     int blockSize_ = 1;
     int blockCount_ = 1;
@@ -111,8 +111,8 @@ private:
 // zone map（块级 min/max 索引）能过滤掉多少块？
 // ---------------------------------------------------------------------------
 struct ZoneMapStats {
-    int excluded = 0;  // 整块被排除：min/max 全在查询范围外，可以直接跳过
-    int scanned = 0;   // 必须逐行判断
+    int excluded = 0; // 整块被排除：min/max 全在查询范围外，可以直接跳过
+    int scanned = 0;  // 必须逐行判断
 };
 
 // sortedBlocks = true 表示块内有序（等价于存储层有排序键），此时 min/max 可以被信任
@@ -130,9 +130,9 @@ static ZoneMapStats zoneMapFilter(const vector<int>& a, int blockSize, int lo, i
         }
 
         if (bmax < lo || bmin > hi) {
-            ++stats.excluded;  // 块级统计信息直接否证：一定没有满足条件的行
+            ++stats.excluded; // 块级统计信息直接否证：一定没有满足条件的行
         } else if (sortedBlocks && bmin >= lo && bmax <= hi) {
-            continue;          // 块内有序 => [min,max] ⊆ [lo,hi] 说明整块都命中，无需扫描
+            continue; // 块内有序 => [min,max] ⊆ [lo,hi] 说明整块都命中，无需扫描
         } else {
             ++stats.scanned;
         }
@@ -147,12 +147,12 @@ int main() {
     cout << "[分块] 数组长度 " << base.size() << "，块大小 " << blocks.blockSize() << "，共 "
          << blocks.blockCount() << " 块" << endl;
 
-    blocks.rangeAdd(2, 9, 100);  // 3..10 全部 +100
+    blocks.rangeAdd(2, 9, 100); // 3..10 全部 +100
     cout << "[分块] rangeAdd([2,9], 100) 后区间和 [0,12] = " << blocks.rangeSum(0, 12) << endl;
     assert(blocks.rangeSum(0, 12) == 91 + 100 * 8);
     assert(blocks.valueAt(2) == 103);
     assert(blocks.valueAt(9) == 110);
-    assert(blocks.valueAt(10) == 11);  // 边界外不受影响
+    assert(blocks.valueAt(10) == 11); // 边界外不受影响
 
     // 随机对拍：50 次区间加，每次都和暴力数组核对
     vector<int> brute(60);
@@ -181,9 +181,9 @@ int main() {
     const int kHi = 60;
 
     vector<int> unsorted(64);
-    for (int i = 0; i < 64; ++i) unsorted[i] = (i * 37 + 11) % 100;  // 打散的数据
+    for (int i = 0; i < 64; ++i) unsorted[i] = (i * 37 + 11) % 100; // 打散的数据
     vector<int> sorted(unsorted);
-    sort(sorted.begin(), sorted.end());  // 排序键下的数据
+    sort(sorted.begin(), sorted.end()); // 排序键下的数据
 
     ZoneMapStats s1 = zoneMapFilter(unsorted, kBlockSize, kLo, kHi, false);
     ZoneMapStats s2 = zoneMapFilter(sorted, kBlockSize, kLo, kHi, true);

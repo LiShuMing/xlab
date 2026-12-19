@@ -2,6 +2,8 @@
  * Copyright (C) 2017, Leo Ma <begeekmyfriend@gmail.com>
  */
 
+#include "bplustree.h"
+
 #include <assert.h>
 #include <ctype.h>
 #include <fcntl.h>
@@ -11,8 +13,6 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
-
-#include "bplustree.h"
 
 enum {
     INVALID_OFFSET = 0xdeadbeef,
@@ -29,19 +29,21 @@ enum {
 };
 
 #define ADDR_STR_WIDTH 16
-#define offset_ptr(node) ((char *)(node) + sizeof(*node))
-#define key(node) ((key_t *)offset_ptr(node))
-#define data(node) ((long *)(offset_ptr(node) + _max_entries * sizeof(key_t)))
-#define sub(node) ((off_t *)(offset_ptr(node) + (_max_order - 1) * sizeof(key_t)))
+#define offset_ptr(node) ((char*)(node) + sizeof(*node))
+#define key(node) ((key_t*)offset_ptr(node))
+#define data(node) ((long*)(offset_ptr(node) + _max_entries * sizeof(key_t)))
+#define sub(node) ((off_t*)(offset_ptr(node) + (_max_order - 1) * sizeof(key_t)))
 
 static int _block_size;
 static int _max_entries;
 static int _max_order;
 
-static inline int is_leaf(struct bplus_node *node) { return node->type == BPLUS_TREE_LEAF; }
+static inline int is_leaf(struct bplus_node* node) {
+    return node->type == BPLUS_TREE_LEAF;
+}
 
-static int key_binary_search(struct bplus_node *node, key_t target) {
-    key_t *arr = key(node);
+static int key_binary_search(struct bplus_node* node, key_t target) {
+    key_t* arr = key(node);
     int len = is_leaf(node) ? node->children : node->children - 1;
     int low = -1;
     int high = len;
@@ -62,33 +64,33 @@ static int key_binary_search(struct bplus_node *node, key_t target) {
     }
 }
 
-static inline int parent_key_index(struct bplus_node *parent, key_t key) {
+static inline int parent_key_index(struct bplus_node* parent, key_t key) {
     int index = key_binary_search(parent, key);
     return index >= 0 ? index : -index - 2;
 }
 
-static inline struct bplus_node *cache_refer(struct bplus_tree *tree) {
+static inline struct bplus_node* cache_refer(struct bplus_tree* tree) {
     int i;
     for (i = 0; i < MIN_CACHE_NUM; i++) {
         if (!tree->used[i]) {
             tree->used[i] = 1;
-            char *buf = tree->caches + _block_size * i;
-            return (struct bplus_node *)buf;
+            char* buf = tree->caches + _block_size * i;
+            return (struct bplus_node*)buf;
         }
     }
     assert(0);
     return nullptr;
 }
 
-static inline void cache_defer(struct bplus_tree *tree, struct bplus_node *node) {
+static inline void cache_defer(struct bplus_tree* tree, struct bplus_node* node) {
     /* return the node cache borrowed from */
-    char *buf = (char *)node;
+    char* buf = (char*)node;
     int i = (buf - tree->caches) / _block_size;
     tree->used[i] = 0;
 }
 
-static struct bplus_node *node_new(struct bplus_tree *tree) {
-    struct bplus_node *node = cache_refer(tree);
+static struct bplus_node* node_new(struct bplus_tree* tree) {
+    struct bplus_node* node = cache_refer(tree);
     node->self = INVALID_OFFSET;
     node->parent = INVALID_OFFSET;
     node->prev = INVALID_OFFSET;
@@ -97,30 +99,30 @@ static struct bplus_node *node_new(struct bplus_tree *tree) {
     return node;
 }
 
-static inline struct bplus_node *non_leaf_new(struct bplus_tree *tree) {
-    struct bplus_node *node = node_new(tree);
+static inline struct bplus_node* non_leaf_new(struct bplus_tree* tree) {
+    struct bplus_node* node = node_new(tree);
     node->type = BPLUS_TREE_NON_LEAF;
     return node;
 }
 
-static inline struct bplus_node *leaf_new(struct bplus_tree *tree) {
-    struct bplus_node *node = node_new(tree);
+static inline struct bplus_node* leaf_new(struct bplus_tree* tree) {
+    struct bplus_node* node = node_new(tree);
     node->type = BPLUS_TREE_LEAF;
     return node;
 }
 
-static struct bplus_node *node_fetch(struct bplus_tree *tree, off_t offset) {
+static struct bplus_node* node_fetch(struct bplus_tree* tree, off_t offset) {
     if (offset == INVALID_OFFSET) {
         return NULL;
     }
 
-    struct bplus_node *node = cache_refer(tree);
+    struct bplus_node* node = cache_refer(tree);
     int len = pread(tree->fd, node, _block_size, offset);
     assert(len == _block_size);
     return node;
 }
 
-static struct bplus_node *node_seek(struct bplus_tree *tree, off_t offset) {
+static struct bplus_node* node_seek(struct bplus_tree* tree, off_t offset) {
     if (offset == INVALID_OFFSET) {
         return NULL;
     }
@@ -128,17 +130,17 @@ static struct bplus_node *node_seek(struct bplus_tree *tree, off_t offset) {
     int i;
     for (i = 0; i < MIN_CACHE_NUM; i++) {
         if (!tree->used[i]) {
-            char *buf = tree->caches + _block_size * i;
+            char* buf = tree->caches + _block_size * i;
             int len = pread(tree->fd, buf, _block_size, offset);
             assert(len == _block_size);
-            return (struct bplus_node *)buf;
+            return (struct bplus_node*)buf;
         }
     }
     assert(0);
     return nullptr;
 }
 
-static inline void node_flush(struct bplus_tree *tree, struct bplus_node *node) {
+static inline void node_flush(struct bplus_tree* tree, struct bplus_node* node) {
     if (node != NULL) {
         int len = pwrite(tree->fd, node, _block_size, node->self);
         assert(len == _block_size);
@@ -146,13 +148,13 @@ static inline void node_flush(struct bplus_tree *tree, struct bplus_node *node) 
     }
 }
 
-static off_t new_node_append(struct bplus_tree *tree, struct bplus_node *node) {
+static off_t new_node_append(struct bplus_tree* tree, struct bplus_node* node) {
     /* assign new offset to the new node */
     if (list_empty(&tree->free_blocks)) {
         node->self = tree->file_size;
         tree->file_size += _block_size;
     } else {
-        struct free_block *block;
+        struct free_block* block;
         block = list_first_entry(&tree->free_blocks, struct free_block, link);
         list_del(&block->link);
         node->self = block->offset;
@@ -161,8 +163,8 @@ static off_t new_node_append(struct bplus_tree *tree, struct bplus_node *node) {
     return node->self;
 }
 
-static void node_delete(struct bplus_tree *tree, struct bplus_node *node, struct bplus_node *left,
-                        struct bplus_node *right) {
+static void node_delete(struct bplus_tree* tree, struct bplus_node* node, struct bplus_node* left,
+                        struct bplus_node* right) {
     if (left != NULL) {
         if (right != NULL) {
             left->next = right->self;
@@ -180,7 +182,7 @@ static void node_delete(struct bplus_tree *tree, struct bplus_node *node, struct
     }
 
     assert(node->self != INVALID_OFFSET);
-    struct free_block *block = (free_block*)malloc(sizeof(*block));
+    struct free_block* block = (free_block*)malloc(sizeof(*block));
     assert(block != NULL);
     /* deleted blocks can be allocated for other nodes */
     block->offset = node->self;
@@ -189,25 +191,25 @@ static void node_delete(struct bplus_tree *tree, struct bplus_node *node, struct
     cache_defer(tree, node);
 }
 
-static inline void sub_node_update(struct bplus_tree *tree, struct bplus_node *parent, int index,
-                                   struct bplus_node *sub_node) {
+static inline void sub_node_update(struct bplus_tree* tree, struct bplus_node* parent, int index,
+                                   struct bplus_node* sub_node) {
     assert(sub_node->self != INVALID_OFFSET);
     sub(parent)[index] = sub_node->self;
     sub_node->parent = parent->self;
     node_flush(tree, sub_node);
 }
 
-static inline void sub_node_flush(struct bplus_tree *tree, struct bplus_node *parent,
+static inline void sub_node_flush(struct bplus_tree* tree, struct bplus_node* parent,
                                   off_t sub_offset) {
-    struct bplus_node *sub_node = node_fetch(tree, sub_offset);
+    struct bplus_node* sub_node = node_fetch(tree, sub_offset);
     assert(sub_node != NULL);
     sub_node->parent = parent->self;
     node_flush(tree, sub_node);
 }
 
-static long bplus_tree_search(struct bplus_tree *tree, key_t key) {
+static long bplus_tree_search(struct bplus_tree* tree, key_t key) {
     int ret = -1;
-    struct bplus_node *node = node_seek(tree, tree->root);
+    struct bplus_node* node = node_seek(tree, tree->root);
     while (node != NULL) {
         int i = key_binary_search(node, key);
         if (is_leaf(node)) {
@@ -226,11 +228,11 @@ static long bplus_tree_search(struct bplus_tree *tree, key_t key) {
     return ret;
 }
 
-static void left_node_add(struct bplus_tree *tree, struct bplus_node *node,
-                          struct bplus_node *left) {
+static void left_node_add(struct bplus_tree* tree, struct bplus_node* node,
+                          struct bplus_node* left) {
     new_node_append(tree, left);
 
-    struct bplus_node *prev = node_fetch(tree, node->prev);
+    struct bplus_node* prev = node_fetch(tree, node->prev);
     if (prev != NULL) {
         prev->next = left->self;
         left->prev = prev->self;
@@ -242,11 +244,11 @@ static void left_node_add(struct bplus_tree *tree, struct bplus_node *node,
     node->prev = left->self;
 }
 
-static void right_node_add(struct bplus_tree *tree, struct bplus_node *node,
-                           struct bplus_node *right) {
+static void right_node_add(struct bplus_tree* tree, struct bplus_node* node,
+                           struct bplus_node* right) {
     new_node_append(tree, right);
 
-    struct bplus_node *next = node_fetch(tree, node->next);
+    struct bplus_node* next = node_fetch(tree, node->next);
     if (next != NULL) {
         next->prev = right->self;
         right->next = next->self;
@@ -258,14 +260,14 @@ static void right_node_add(struct bplus_tree *tree, struct bplus_node *node,
     node->next = right->self;
 }
 
-static key_t non_leaf_insert(struct bplus_tree *tree, struct bplus_node *node,
-                             struct bplus_node *l_ch, struct bplus_node *r_ch, key_t key);
+static key_t non_leaf_insert(struct bplus_tree* tree, struct bplus_node* node,
+                             struct bplus_node* l_ch, struct bplus_node* r_ch, key_t key);
 
-static int parent_node_build(struct bplus_tree *tree, struct bplus_node *l_ch,
-                             struct bplus_node *r_ch, key_t key) {
+static int parent_node_build(struct bplus_tree* tree, struct bplus_node* l_ch,
+                             struct bplus_node* r_ch, key_t key) {
     if (l_ch->parent == INVALID_OFFSET && r_ch->parent == INVALID_OFFSET) {
         /* new parent */
-        struct bplus_node *parent = non_leaf_new(tree);
+        struct bplus_node* parent = non_leaf_new(tree);
         key(parent)[0] = key;
         sub(parent)[0] = l_ch->self;
         sub(parent)[1] = r_ch->self;
@@ -287,9 +289,9 @@ static int parent_node_build(struct bplus_tree *tree, struct bplus_node *l_ch,
     }
 }
 
-static key_t non_leaf_split_left(struct bplus_tree *tree, struct bplus_node *node,
-                                 struct bplus_node *left, struct bplus_node *l_ch,
-                                 struct bplus_node *r_ch, key_t key, int insert, int split) {
+static key_t non_leaf_split_left(struct bplus_tree* tree, struct bplus_node* node,
+                                 struct bplus_node* left, struct bplus_node* l_ch,
+                                 struct bplus_node* r_ch, key_t key, int insert, int split) {
     int i;
 
     /* split key is key[split - 1] */
@@ -332,9 +334,9 @@ static key_t non_leaf_split_left(struct bplus_tree *tree, struct bplus_node *nod
     return split_key;
 }
 
-static key_t non_leaf_split_middle(struct bplus_tree *tree, struct bplus_node *node,
-                                   struct bplus_node *right, struct bplus_node *l_ch,
-                                   struct bplus_node *r_ch, key_t key, int insert, int split) {
+static key_t non_leaf_split_middle(struct bplus_tree* tree, struct bplus_node* node,
+                                   struct bplus_node* right, struct bplus_node* l_ch,
+                                   struct bplus_node* r_ch, key_t key, int insert, int split) {
     int i;
 
     /* split as right sibling */
@@ -366,9 +368,9 @@ static key_t non_leaf_split_middle(struct bplus_tree *tree, struct bplus_node *n
     return split_key;
 }
 
-static key_t non_leaf_split_right(struct bplus_tree *tree, struct bplus_node *node,
-                                  struct bplus_node *right, struct bplus_node *l_ch,
-                                  struct bplus_node *r_ch, key_t key, int insert, int split) {
+static key_t non_leaf_split_right(struct bplus_tree* tree, struct bplus_node* node,
+                                  struct bplus_node* right, struct bplus_node* l_ch,
+                                  struct bplus_node* r_ch, key_t key, int insert, int split) {
     int i;
 
     /* split as right sibling */
@@ -407,8 +409,8 @@ static key_t non_leaf_split_right(struct bplus_tree *tree, struct bplus_node *no
     return split_key;
 }
 
-static void non_leaf_simple_insert(struct bplus_tree *tree, struct bplus_node *node,
-                                   struct bplus_node *l_ch, struct bplus_node *r_ch, key_t key,
+static void non_leaf_simple_insert(struct bplus_tree* tree, struct bplus_node* node,
+                                   struct bplus_node* l_ch, struct bplus_node* r_ch, key_t key,
                                    int insert) {
     memmove(&key(node)[insert + 1], &key(node)[insert],
             (node->children - 1 - insert) * sizeof(key_t));
@@ -421,8 +423,8 @@ static void non_leaf_simple_insert(struct bplus_tree *tree, struct bplus_node *n
     node->children++;
 }
 
-static int non_leaf_insert(struct bplus_tree *tree, struct bplus_node *node,
-                           struct bplus_node *l_ch, struct bplus_node *r_ch, key_t key) {
+static int non_leaf_insert(struct bplus_tree* tree, struct bplus_node* node,
+                           struct bplus_node* l_ch, struct bplus_node* r_ch, key_t key) {
     /* Search key location */
     int insert = key_binary_search(node, key);
     assert(insert < 0);
@@ -433,7 +435,7 @@ static int non_leaf_insert(struct bplus_tree *tree, struct bplus_node *node,
         key_t split_key;
         /* split = [m/2] */
         int split = node->children / 2;
-        struct bplus_node *sibling = non_leaf_new(tree);
+        struct bplus_node* sibling = non_leaf_new(tree);
         if (insert < split) {
             split_key = non_leaf_split_left(tree, node, sibling, l_ch, r_ch, key, insert, split);
         } else if (insert == split) {
@@ -455,8 +457,8 @@ static int non_leaf_insert(struct bplus_tree *tree, struct bplus_node *node,
     return 0;
 }
 
-static key_t leaf_split_left(struct bplus_tree *tree, struct bplus_node *leaf,
-                             struct bplus_node *left, key_t key, long data, int insert) {
+static key_t leaf_split_left(struct bplus_tree* tree, struct bplus_node* leaf,
+                             struct bplus_node* left, key_t key, long data, int insert) {
     /* split = [m/2] */
     int split = (leaf->children + 1) / 2;
 
@@ -488,8 +490,8 @@ static key_t leaf_split_left(struct bplus_tree *tree, struct bplus_node *leaf,
     return key(leaf)[0];
 }
 
-static key_t leaf_split_right(struct bplus_tree *tree, struct bplus_node *leaf,
-                              struct bplus_node *right, key_t key, long data, int insert) {
+static key_t leaf_split_right(struct bplus_tree* tree, struct bplus_node* leaf,
+                              struct bplus_node* right, key_t key, long data, int insert) {
     /* split = [m/2] */
     int split = (leaf->children + 1) / 2;
 
@@ -517,7 +519,7 @@ static key_t leaf_split_right(struct bplus_tree *tree, struct bplus_node *leaf,
     return key(right)[0];
 }
 
-static void leaf_simple_insert(struct bplus_tree *tree, struct bplus_node *leaf, key_t key,
+static void leaf_simple_insert(struct bplus_tree* tree, struct bplus_node* leaf, key_t key,
                                long data, int insert) {
     memmove(&key(leaf)[insert + 1], &key(leaf)[insert], (leaf->children - insert) * sizeof(key_t));
     memmove(&data(leaf)[insert + 1], &data(leaf)[insert], (leaf->children - insert) * sizeof(long));
@@ -526,7 +528,7 @@ static void leaf_simple_insert(struct bplus_tree *tree, struct bplus_node *leaf,
     leaf->children++;
 }
 
-static int leaf_insert(struct bplus_tree *tree, struct bplus_node *leaf, key_t key, long data) {
+static int leaf_insert(struct bplus_tree* tree, struct bplus_node* leaf, key_t key, long data) {
     /* Search key location */
     int insert = key_binary_search(leaf, key);
     if (insert >= 0) {
@@ -536,7 +538,7 @@ static int leaf_insert(struct bplus_tree *tree, struct bplus_node *leaf, key_t k
     insert = -insert - 1;
 
     /* fetch from free node caches */
-    int i = ((char *)leaf - tree->caches) / _block_size;
+    int i = ((char*)leaf - tree->caches) / _block_size;
     tree->used[i] = 1;
 
     /* leaf is full */
@@ -544,7 +546,7 @@ static int leaf_insert(struct bplus_tree *tree, struct bplus_node *leaf, key_t k
         key_t split_key;
         /* split = [m/2] */
         int split = (_max_entries + 1) / 2;
-        struct bplus_node *sibling = leaf_new(tree);
+        struct bplus_node* sibling = leaf_new(tree);
 
         /* sibling leaf replication due to location of insertion */
         if (insert < split) {
@@ -567,8 +569,8 @@ static int leaf_insert(struct bplus_tree *tree, struct bplus_node *leaf, key_t k
     return 0;
 }
 
-static int bplus_tree_insert(struct bplus_tree *tree, key_t key, long data) {
-    struct bplus_node *node = node_seek(tree, tree->root);
+static int bplus_tree_insert(struct bplus_tree* tree, key_t key, long data) {
+    struct bplus_node* node = node_seek(tree, tree->root);
     while (node != NULL) {
         if (is_leaf(node)) {
             return leaf_insert(tree, node, key, data);
@@ -584,7 +586,7 @@ static int bplus_tree_insert(struct bplus_tree *tree, key_t key, long data) {
     }
 
     /* new root */
-    struct bplus_node *root = leaf_new(tree);
+    struct bplus_node* root = leaf_new(tree);
     key(root)[0] = key;
     data(root)[0] = data;
     root->children = 1;
@@ -594,8 +596,8 @@ static int bplus_tree_insert(struct bplus_tree *tree, key_t key, long data) {
     return 0;
 }
 
-static inline int sibling_select(struct bplus_node *l_sib, struct bplus_node *r_sib,
-                                 struct bplus_node *parent, int i) {
+static inline int sibling_select(struct bplus_node* l_sib, struct bplus_node* r_sib,
+                                 struct bplus_node* parent, int i) {
     if (i == -1) {
         /* the frist sub-node, no left sibling, choose the right one */
         return RIGHT_SIBLING;
@@ -608,8 +610,8 @@ static inline int sibling_select(struct bplus_node *l_sib, struct bplus_node *r_
     }
 }
 
-static void non_leaf_shift_from_left(struct bplus_tree *tree, struct bplus_node *node,
-                                     struct bplus_node *left, struct bplus_node *parent,
+static void non_leaf_shift_from_left(struct bplus_tree* tree, struct bplus_node* node,
+                                     struct bplus_node* left, struct bplus_node* parent,
                                      int parent_key_index, int remove) {
     /* node's elements right shift */
     memmove(&key(node)[1], &key(node)[0], remove * sizeof(key_t));
@@ -626,8 +628,8 @@ static void non_leaf_shift_from_left(struct bplus_tree *tree, struct bplus_node 
     left->children--;
 }
 
-static void non_leaf_merge_into_left(struct bplus_tree *tree, struct bplus_node *node,
-                                     struct bplus_node *left, struct bplus_node *parent,
+static void non_leaf_merge_into_left(struct bplus_tree* tree, struct bplus_node* node,
+                                     struct bplus_node* left, struct bplus_node* parent,
                                      int parent_key_index, int remove) {
     /* move parent key down */
     key(left)[left->children - 1] = key(parent)[parent_key_index];
@@ -652,8 +654,8 @@ static void non_leaf_merge_into_left(struct bplus_tree *tree, struct bplus_node 
     left->children += node->children - 1;
 }
 
-static void non_leaf_shift_from_right(struct bplus_tree *tree, struct bplus_node *node,
-                                      struct bplus_node *right, struct bplus_node *parent,
+static void non_leaf_shift_from_right(struct bplus_tree* tree, struct bplus_node* node,
+                                      struct bplus_node* right, struct bplus_node* parent,
                                       int parent_key_index) {
     /* parent key left rotation */
     key(node)[node->children - 1] = key(parent)[parent_key_index];
@@ -671,8 +673,8 @@ static void non_leaf_shift_from_right(struct bplus_tree *tree, struct bplus_node
     right->children--;
 }
 
-static void non_leaf_merge_from_right(struct bplus_tree *tree, struct bplus_node *node,
-                                      struct bplus_node *right, struct bplus_node *parent,
+static void non_leaf_merge_from_right(struct bplus_tree* tree, struct bplus_node* node,
+                                      struct bplus_node* right, struct bplus_node* parent,
                                       int parent_key_index) {
     /* move parent key down */
     key(node)[node->children - 1] = key(parent)[parent_key_index];
@@ -691,7 +693,7 @@ static void non_leaf_merge_from_right(struct bplus_tree *tree, struct bplus_node
     node->children += right->children - 1;
 }
 
-static inline void non_leaf_simple_remove(struct bplus_tree *tree, struct bplus_node *node,
+static inline void non_leaf_simple_remove(struct bplus_tree* tree, struct bplus_node* node,
                                           int remove) {
     assert(node->children >= 2);
     memmove(&key(node)[remove], &key(node)[remove + 1],
@@ -701,12 +703,12 @@ static inline void non_leaf_simple_remove(struct bplus_tree *tree, struct bplus_
     node->children--;
 }
 
-static void non_leaf_remove(struct bplus_tree *tree, struct bplus_node *node, int remove) {
+static void non_leaf_remove(struct bplus_tree* tree, struct bplus_node* node, int remove) {
     if (node->parent == INVALID_OFFSET) {
         /* node is the root */
         if (node->children == 2) {
             /* replace old root with the first sub-node */
-            struct bplus_node *root = node_fetch(tree, sub(node)[0]);
+            struct bplus_node* root = node_fetch(tree, sub(node)[0]);
             root->parent = INVALID_OFFSET;
             tree->root = root->self;
             tree->level--;
@@ -717,9 +719,9 @@ static void non_leaf_remove(struct bplus_tree *tree, struct bplus_node *node, in
             node_flush(tree, node);
         }
     } else if (node->children <= (_max_order + 1) / 2) {
-        struct bplus_node *l_sib = node_fetch(tree, node->prev);
-        struct bplus_node *r_sib = node_fetch(tree, node->next);
-        struct bplus_node *parent = node_fetch(tree, node->parent);
+        struct bplus_node* l_sib = node_fetch(tree, node->prev);
+        struct bplus_node* r_sib = node_fetch(tree, node->next);
+        struct bplus_node* parent = node_fetch(tree, node->parent);
 
         int i = parent_key_index(parent, key(node)[0]);
 
@@ -753,7 +755,7 @@ static void non_leaf_remove(struct bplus_tree *tree, struct bplus_node *node, in
             } else {
                 non_leaf_merge_from_right(tree, node, r_sib, parent, i + 1);
                 /* delete empty right sibling and flush */
-                struct bplus_node *rr_sib = node_fetch(tree, r_sib->next);
+                struct bplus_node* rr_sib = node_fetch(tree, r_sib->next);
                 node_delete(tree, r_sib, node, rr_sib);
                 node_flush(tree, l_sib);
                 /* trace upwards */
@@ -766,8 +768,8 @@ static void non_leaf_remove(struct bplus_tree *tree, struct bplus_node *node, in
     }
 }
 
-static void leaf_shift_from_left(struct bplus_tree *tree, struct bplus_node *leaf,
-                                 struct bplus_node *left, struct bplus_node *parent,
+static void leaf_shift_from_left(struct bplus_tree* tree, struct bplus_node* leaf,
+                                 struct bplus_node* left, struct bplus_node* parent,
                                  int parent_key_index, int remove) {
     /* right shift in leaf node */
     memmove(&key(leaf)[1], &key(leaf)[0], remove * sizeof(key_t));
@@ -782,8 +784,8 @@ static void leaf_shift_from_left(struct bplus_tree *tree, struct bplus_node *lea
     key(parent)[parent_key_index] = key(leaf)[0];
 }
 
-static void leaf_merge_into_left(struct bplus_tree *tree, struct bplus_node *leaf,
-                                 struct bplus_node *left, int parent_key_index, int remove) {
+static void leaf_merge_into_left(struct bplus_tree* tree, struct bplus_node* leaf,
+                                 struct bplus_node* left, int parent_key_index, int remove) {
     /* merge into left sibling, sum = leaf->children - 1*/
     memmove(&key(left)[left->children], &key(leaf)[0], remove * sizeof(key_t));
     memmove(&data(left)[left->children], &data(leaf)[0], remove * sizeof(off_t));
@@ -794,8 +796,8 @@ static void leaf_merge_into_left(struct bplus_tree *tree, struct bplus_node *lea
     left->children += leaf->children - 1;
 }
 
-static void leaf_shift_from_right(struct bplus_tree *tree, struct bplus_node *leaf,
-                                  struct bplus_node *right, struct bplus_node *parent,
+static void leaf_shift_from_right(struct bplus_tree* tree, struct bplus_node* leaf,
+                                  struct bplus_node* right, struct bplus_node* parent,
                                   int parent_key_index) {
     /* borrow the first element from right sibling */
     key(leaf)[leaf->children] = key(right)[0];
@@ -811,14 +813,14 @@ static void leaf_shift_from_right(struct bplus_tree *tree, struct bplus_node *le
     key(parent)[parent_key_index] = key(right)[0];
 }
 
-static inline void leaf_merge_from_right(struct bplus_tree *tree, struct bplus_node *leaf,
-                                         struct bplus_node *right) {
+static inline void leaf_merge_from_right(struct bplus_tree* tree, struct bplus_node* leaf,
+                                         struct bplus_node* right) {
     memmove(&key(leaf)[leaf->children], &key(right)[0], right->children * sizeof(key_t));
     memmove(&data(leaf)[leaf->children], &data(right)[0], right->children * sizeof(off_t));
     leaf->children += right->children;
 }
 
-static inline void leaf_simple_remove(struct bplus_tree *tree, struct bplus_node *leaf,
+static inline void leaf_simple_remove(struct bplus_tree* tree, struct bplus_node* leaf,
                                       int remove) {
     memmove(&key(leaf)[remove], &key(leaf)[remove + 1],
             (leaf->children - remove - 1) * sizeof(key_t));
@@ -827,7 +829,7 @@ static inline void leaf_simple_remove(struct bplus_tree *tree, struct bplus_node
     leaf->children--;
 }
 
-static int leaf_remove(struct bplus_tree *tree, struct bplus_node *leaf, key_t key) {
+static int leaf_remove(struct bplus_tree* tree, struct bplus_node* leaf, key_t key) {
     int remove = key_binary_search(leaf, key);
     if (remove < 0) {
         /* Not exist */
@@ -835,7 +837,7 @@ static int leaf_remove(struct bplus_tree *tree, struct bplus_node *leaf, key_t k
     }
 
     /* fetch from free node caches */
-    int i = ((char *)leaf - tree->caches) / _block_size;
+    int i = ((char*)leaf - tree->caches) / _block_size;
     tree->used[i] = 1;
 
     if (leaf->parent == INVALID_OFFSET) {
@@ -851,9 +853,9 @@ static int leaf_remove(struct bplus_tree *tree, struct bplus_node *leaf, key_t k
             node_flush(tree, leaf);
         }
     } else if (leaf->children <= (_max_entries + 1) / 2) {
-        struct bplus_node *l_sib = node_fetch(tree, leaf->prev);
-        struct bplus_node *r_sib = node_fetch(tree, leaf->next);
-        struct bplus_node *parent = node_fetch(tree, leaf->parent);
+        struct bplus_node* l_sib = node_fetch(tree, leaf->prev);
+        struct bplus_node* r_sib = node_fetch(tree, leaf->next);
+        struct bplus_node* parent = node_fetch(tree, leaf->parent);
 
         i = parent_key_index(parent, key(leaf)[0]);
 
@@ -887,7 +889,7 @@ static int leaf_remove(struct bplus_tree *tree, struct bplus_node *leaf, key_t k
             } else {
                 leaf_merge_from_right(tree, leaf, r_sib);
                 /* delete empty right sibling flush */
-                struct bplus_node *rr_sib = node_fetch(tree, r_sib->next);
+                struct bplus_node* rr_sib = node_fetch(tree, r_sib->next);
                 node_delete(tree, r_sib, leaf, rr_sib);
                 node_flush(tree, l_sib);
                 /* trace upwards */
@@ -902,8 +904,8 @@ static int leaf_remove(struct bplus_tree *tree, struct bplus_node *leaf, key_t k
     return 0;
 }
 
-static int bplus_tree_delete(struct bplus_tree *tree, key_t key) {
-    struct bplus_node *node = node_seek(tree, tree->root);
+static int bplus_tree_delete(struct bplus_tree* tree, key_t key) {
+    struct bplus_node* node = node_seek(tree, tree->root);
     while (node != NULL) {
         if (is_leaf(node)) {
             return leaf_remove(tree, node, key);
@@ -920,9 +922,11 @@ static int bplus_tree_delete(struct bplus_tree *tree, key_t key) {
     return -1;
 }
 
-long bplus_tree_get(struct bplus_tree *tree, key_t key) { return bplus_tree_search(tree, key); }
+long bplus_tree_get(struct bplus_tree* tree, key_t key) {
+    return bplus_tree_search(tree, key);
+}
 
-int bplus_tree_put(struct bplus_tree *tree, key_t key, long data) {
+int bplus_tree_put(struct bplus_tree* tree, key_t key, long data) {
     if (data) {
         return bplus_tree_insert(tree, key, data);
     } else {
@@ -930,12 +934,12 @@ int bplus_tree_put(struct bplus_tree *tree, key_t key, long data) {
     }
 }
 
-long bplus_tree_get_range(struct bplus_tree *tree, key_t key1, key_t key2) {
+long bplus_tree_get_range(struct bplus_tree* tree, key_t key1, key_t key2) {
     long start = -1;
     key_t min = key1 <= key2 ? key1 : key2;
     key_t max = min == key1 ? key2 : key1;
 
-    struct bplus_node *node = node_seek(tree, tree->root);
+    struct bplus_node* node = node_seek(tree, tree->root);
     while (node != NULL) {
         int i = key_binary_search(node, min);
         if (is_leaf(node)) {
@@ -966,14 +970,16 @@ long bplus_tree_get_range(struct bplus_tree *tree, key_t key1, key_t key2) {
     return start;
 }
 
-int bplus_open(char *filename) { return open(filename, O_CREAT | O_RDWR, 0644); }
+int bplus_open(char* filename) {
+    return open(filename, O_CREAT | O_RDWR, 0644);
+}
 
 void bplus_close(int fd) {
     fsync(fd);
     close(fd);
 }
 
-static off_t str_to_hex(char *c, int len) {
+static off_t str_to_hex(char* c, int len) {
     off_t offset = 0;
     while (len-- > 0) {
         if (isdigit(*c)) {
@@ -990,8 +996,8 @@ static off_t str_to_hex(char *c, int len) {
     return offset;
 }
 
-static inline void hex_to_str(off_t offset, char *buf, int len) {
-    const static char *hex = "0123456789ABCDEF";
+static inline void hex_to_str(off_t offset, char* buf, int len) {
+    const static char* hex = "0123456789ABCDEF";
     while (len-- > 0) {
         buf[len] = hex[offset & 0xf];
         offset >>= 4;
@@ -1010,7 +1016,7 @@ static inline ssize_t offset_store(int fd, off_t offset) {
     return write(fd, buf, sizeof(buf));
 }
 
-struct bplus_tree *bplus_tree_init(char *filename, int block_size) {
+struct bplus_tree* bplus_tree_init(char* filename, int block_size) {
     int i;
     struct bplus_node node;
 
@@ -1037,7 +1043,7 @@ struct bplus_tree *bplus_tree_init(char *filename, int block_size) {
         return NULL;
     }
 
-    struct bplus_tree *tree = (bplus_tree*)calloc(1, sizeof(*tree));
+    struct bplus_tree* tree = (bplus_tree*)calloc(1, sizeof(*tree));
     assert(tree != NULL);
     list_init(&tree->free_blocks);
     strcpy(tree->filename, filename);
@@ -1050,7 +1056,7 @@ struct bplus_tree *bplus_tree_init(char *filename, int block_size) {
         tree->file_size = offset_load(fd);
         /* load free blocks */
         while ((i = offset_load(fd)) != INVALID_OFFSET) {
-            struct free_block *block = (free_block*)malloc(sizeof(*block));
+            struct free_block* block = (free_block*)malloc(sizeof(*block));
             assert(block != NULL);
             block->offset = i;
             list_add(&block->link, &tree->free_blocks);
@@ -1077,7 +1083,7 @@ struct bplus_tree *bplus_tree_init(char *filename, int block_size) {
     return tree;
 }
 
-void bplus_tree_deinit(struct bplus_tree *tree) {
+void bplus_tree_deinit(struct bplus_tree* tree) {
     int fd = open(tree->filename, O_CREAT | O_RDWR, 0644);
     assert(fd >= 0);
     assert(offset_store(fd, tree->root) == ADDR_STR_WIDTH);
@@ -1088,7 +1094,7 @@ void bplus_tree_deinit(struct bplus_tree *tree) {
     struct list_head *pos, *n;
     list_for_each_safe(pos, n, &tree->free_blocks) {
         list_del(pos);
-        struct free_block *block = list_entry(pos, struct free_block, link);
+        struct free_block* block = list_entry(pos, struct free_block, link);
         assert(offset_store(fd, block->offset) == ADDR_STR_WIDTH);
         free(block);
     }
@@ -1111,12 +1117,12 @@ struct node_backlog {
     int next_sub_idx;
 };
 
-static inline int children(struct bplus_node *node) {
+static inline int children(struct bplus_node* node) {
     assert(!is_leaf(node));
     return node->children;
 }
 
-static void node_key_dump(struct bplus_node *node) {
+static void node_key_dump(struct bplus_node* node) {
     int i;
     if (is_leaf(node)) {
         printf("leaf:");
@@ -1132,7 +1138,7 @@ static void node_key_dump(struct bplus_node *node) {
     printf("\n");
 }
 
-static void draw(struct bplus_tree *tree, struct bplus_node *node, struct node_backlog *stack,
+static void draw(struct bplus_tree* tree, struct bplus_node* node, struct node_backlog* stack,
                  int level) {
     int i;
     for (i = 1; i < level; i++) {
@@ -1149,12 +1155,12 @@ static void draw(struct bplus_tree *tree, struct bplus_node *node, struct node_b
     node_key_dump(node);
 }
 
-void bplus_tree_dump(struct bplus_tree *tree) {
+void bplus_tree_dump(struct bplus_tree* tree) {
     int level = 0;
-    struct bplus_node *node = node_seek(tree, tree->root);
-    struct node_backlog *p_nbl = NULL;
+    struct bplus_node* node = node_seek(tree, tree->root);
+    struct node_backlog* p_nbl = NULL;
     struct node_backlog nbl_stack[MAX_LEVEL];
-    struct node_backlog *top = nbl_stack;
+    struct node_backlog* top = nbl_stack;
 
     for (;;) {
         if (node != NULL) {

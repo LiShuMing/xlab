@@ -65,5 +65,7 @@ def test_incremental_equijoin_delta_direct_bilinear_identity() -> None:
     dr = ZSet([((1, "r2"), 1), ((2, "r3"), 1)])
     ds = ZSet([((1, "s2"), 1), ((2, "s3"), 1)])
     delta = incremental_equijoin_delta(r0, s0, dr, ds, _key0, _key0)
-    expected = equijoin(r0.merge(dr), s0.merge(ds), _key0, _key0).sub(equijoin(r0, s0, _key0, _key0))
+    expected = equijoin(r0.merge(dr), s0.merge(ds), _key0, _key0).sub(
+        equijoin(r0, s0, _key0, _key0)
+    )
     assert delta == expected

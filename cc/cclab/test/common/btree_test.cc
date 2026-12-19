@@ -1,3 +1,5 @@
+#include "common/btree/btree.h"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -7,20 +9,19 @@
 #include <list>
 #include <map>
 #include <queue>
-#include <string>
 #include <shared_mutex>
+#include <string>
 #include <vector>
 
-#include "common/btree/btree.h"
-#include "common/btree/set.h"
 #include "common/btree/map.h"
+#include "common/btree/set.h"
 
 using namespace std;
 
 namespace test {
 
 // Basic Test
-class BTreeTest: public testing::Test {};
+class BTreeTest : public testing::Test {};
 
 TEST_F(BTreeTest, TestSet) {
     btree::set<int32_t> s;

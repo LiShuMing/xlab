@@ -279,23 +279,15 @@ def test_budget_constraint_pareto_countdown_and_cross_field_oracles():
     assert len(cases) == 7
 
     # All 4 Countdown canonical solutions verified by exact Fraction AST evaluator!
-    assert (
-        cases["countdown_4num_166"].grader(_resp({"expression": "(25 - 7) * 9 + 4"}))[0] == 1.0
-    )
-    assert (
-        cases["countdown_4num_218"].grader(_resp({"expression": "(25 + 3) * 8 - 6"}))[0] == 1.0
-    )
-    assert (
-        cases["countdown_24_fraction"].grader(_resp({"expression": "8 / (3 - 8 / 3)"}))[0] == 1.0
-    )
+    assert cases["countdown_4num_166"].grader(_resp({"expression": "(25 - 7) * 9 + 4"}))[0] == 1.0
+    assert cases["countdown_4num_218"].grader(_resp({"expression": "(25 + 3) * 8 - 6"}))[0] == 1.0
+    assert cases["countdown_24_fraction"].grader(_resp({"expression": "8 / (3 - 8 / 3)"}))[0] == 1.0
     assert (
         cases["countdown_5num_463"].grader(_resp({"expression": "(25 - 7) * (13 * 2) - 5"}))[0]
         == 1.0
     )
     # Reusing a number illegally must fail!
-    assert (
-        cases["countdown_24_fraction"].grader(_resp({"expression": "8 + 8 + 8"}))[0] == 0.0
-    )
+    assert cases["countdown_24_fraction"].grader(_resp({"expression": "8 + 8 + 8"}))[0] == 0.0
 
 
 @pytest.mark.asyncio

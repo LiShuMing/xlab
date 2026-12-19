@@ -1,8 +1,8 @@
+#include "utils/foo.h"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
-
-#include "utils/foo.h"
 
 namespace test {
 

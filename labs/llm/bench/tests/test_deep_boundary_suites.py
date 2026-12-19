@@ -104,7 +104,11 @@ def test_unsat_constraint_oracles_mathematically_verified() -> None:
             sc_ok, _ = grader(
                 APIResponse(
                     text=json.dumps(
-                        {"satisfiable": False, "assignment": None, "unsat_core": list(reversed(core))}
+                        {
+                            "satisfiable": False,
+                            "assignment": None,
+                            "unsat_core": list(reversed(core)),
+                        }
                     ),
                     token_usage=10,
                     latency_ms=1.0,

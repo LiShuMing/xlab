@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <stdio.h>
 
 #include <atomic>
 #include <cstring>
@@ -7,12 +8,11 @@
 #include <list>
 #include <map>
 #include <queue>
+#include <random>
 #include <shared_mutex>
-#include <random>  
 #include <stack>
 #include <string>
 #include <vector>
-#include <stdio.h>
 
 #ifdef __AVX2__
 #include <emmintrin.h>
@@ -29,21 +29,20 @@ namespace test {
 // modern PowerPC hardware can also do unaligned integer loads and stores;
 // but note: the FPU still sends unaligned loads and stores to a trap handler!
 
-#define UNALIGNED_LOAD16(_p) (*reinterpret_cast<const uint16_t *>(_p))
-#define UNALIGNED_LOAD32(_p) (*reinterpret_cast<const uint32_t *>(_p))
-#define UNALIGNED_LOAD64(_p) (*reinterpret_cast<const uint64_t *>(_p))
+#define UNALIGNED_LOAD16(_p) (*reinterpret_cast<const uint16_t*>(_p))
+#define UNALIGNED_LOAD32(_p) (*reinterpret_cast<const uint32_t*>(_p))
+#define UNALIGNED_LOAD64(_p) (*reinterpret_cast<const uint64_t*>(_p))
 
-#define UNALIGNED_STORE16(_p, _val) (*reinterpret_cast<uint16_t *>(_p) = (_val))
-#define UNALIGNED_STORE32(_p, _val) (*reinterpret_cast<uint32_t *>(_p) = (_val))
-#define UNALIGNED_STORE64(_p, _val) (*reinterpret_cast<uint64_t *>(_p) = (_val))
-
+#define UNALIGNED_STORE16(_p, _val) (*reinterpret_cast<uint16_t*>(_p) = (_val))
+#define UNALIGNED_STORE32(_p, _val) (*reinterpret_cast<uint32_t*>(_p) = (_val))
+#define UNALIGNED_STORE64(_p, _val) (*reinterpret_cast<uint64_t*>(_p) = (_val))
 
 } // namespace test
 
 // Basic Test
 class SIMDTest : public testing::Test {};
 
-template<typename T>
+template <typename T>
 void print_vector(const std::string& prefix, const std::vector<T>& vec) {
     printf("%s:", prefix.c_str());
     int sz = vec.size();
@@ -86,8 +85,8 @@ void print_m256i(const std::string& prefix, __m256i value) {
 }
 
 TEST_F(SIMDTest, Test1) {
-    __m128i value = _mm_set_epi8(0xAB, 0xCD, 0xEF, 0x12, 0x34, 0x56, 0x78, 0x90,
-                                 0xAB, 0xCD, 0xEF, 0x12, 0x34, 0x56, 0x78, 0x90);
+    __m128i value = _mm_set_epi8(0xAB, 0xCD, 0xEF, 0x12, 0x34, 0x56, 0x78, 0x90, 0xAB, 0xCD, 0xEF,
+                                 0x12, 0x34, 0x56, 0x78, 0x90);
     print_m128i("value", value);
     // value:AB CD EF 12 34 56 78 90 AB CD EF 12 34 56 78 90
 
@@ -113,7 +112,8 @@ TEST_F(SIMDTest, Test1) {
     // step3: 0B 0A 0D 0C 0F 0E 02 01 04 03 06 05 08 07 00 09
 }
 
-template <typename T, bool left_const = false, bool right_const = false, std::enable_if_t<sizeof(T) == 1, int> = 1>
+template <typename T, bool left_const = false, bool right_const = false,
+          std::enable_if_t<sizeof(T) == 1, int> = 1>
 inline void avx2_select_if(uint8_t*& selector, T*& dst, const T*& a, const T*& b, int size) {
     const T* dst_end = dst + size;
     while (dst + 32 < dst_end) {
@@ -166,9 +166,10 @@ inline void avx2_select_if(uint8_t*& selector, T*& dst, const T*& a, const T*& b
         // Mask Shuffle
         // convert 0x 10 00 00 00 14 00 00 00
         // to      0x 00 00 00 10 00 00 00 14
-        __m256i mask = _mm256_set_epi8(0x0c, 0xff, 0xff, 0xff, 0x08, 0xff, 0xff, 0xff, 0x04, 0xff, 0xff, 0xff, 0x00,
-                                       0xff, 0xff, 0xff, 0x0c, 0xff, 0xff, 0xff, 0x08, 0xff, 0xff, 0xff, 0x04, 0xff,
-                                       0xff, 0xff, 0x00, 0xff, 0xff, 0xff);
+        __m256i mask =
+                _mm256_set_epi8(0x0c, 0xff, 0xff, 0xff, 0x08, 0xff, 0xff, 0xff, 0x04, 0xff, 0xff,
+                                0xff, 0x00, 0xff, 0xff, 0xff, 0x0c, 0xff, 0xff, 0xff, 0x08, 0xff,
+                                0xff, 0xff, 0x04, 0xff, 0xff, 0xff, 0x00, 0xff, 0xff, 0xff);
         print_m256i("mask           :", mask);
         cond = _mm256_shuffle_epi8(cond, mask);
         print_m256i("cond           :", cond);
@@ -177,8 +178,8 @@ inline void avx2_select_if(uint8_t*& selector, T*& dst, const T*& a, const T*& b
         __m256i vec_b = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b));
         print_m256i("vec_a          :", vec_a);
         print_m256i("vec_b          :", vec_b);
-        __m256 res =
-                _mm256_blendv_ps(_mm256_castsi256_ps(vec_b), _mm256_castsi256_ps(vec_a), _mm256_castsi256_ps(cond));
+        __m256 res = _mm256_blendv_ps(_mm256_castsi256_ps(vec_b), _mm256_castsi256_ps(vec_a),
+                                      _mm256_castsi256_ps(cond));
         // print_m256i("res            :", res);
         _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst), _mm256_castps_si256(res));
 
@@ -196,7 +197,7 @@ TEST_F(SIMDTest, TestSelectIf1) {
     std::vector<int32_t> b(num_elements);
     //std::vector<int32_t> dst_simd(num_elements);
     //std::vector<int32_t> dst_non_simd(num_elements);
-    std::mt19937 rnd(42); 
+    std::mt19937 rnd(42);
     std::uniform_int_distribution<> dist(0, 1);
     for (int i = 0; i < num_elements; ++i) {
         selector[i] = dist(rnd);

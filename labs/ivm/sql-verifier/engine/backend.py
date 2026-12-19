@@ -105,7 +105,7 @@ def aggregate_value(aggregate, members, argument):
     if argument is None:
         return sum(members.values())
     if aggregate.function == "single_value":
-        if sum(members.values())>1:
+        if sum(members.values()) > 1:
             raise ValueError("scalar subquery returned more than one row")
         return argument(next(iter(members))) if members else None
     counts = {}
@@ -152,13 +152,23 @@ def ordering_key(orders, schema, evaluator=eval_expr):
 class Executable:
     """A compiled circuit with a separate legal rendering of root SQL order."""
 
-    def __init__(self, plan, catalog, evaluator=eval_expr, checked_aggregates=False,
-                 source_types=None, incremental_aggregates=False, aggregate_algorithms=None):
+    def __init__(
+        self,
+        plan,
+        catalog,
+        evaluator=eval_expr,
+        checked_aggregates=False,
+        source_types=None,
+        incremental_aggregates=False,
+        aggregate_algorithms=None,
+    ):
         self.evaluator = evaluator
         self.checked_aggregates = checked_aggregates
         self.source_types = source_types
         self.incremental_aggregates = incremental_aggregates
-        self.aggregate_algorithms = dict(aggregate_algorithms) if aggregate_algorithms is not None else None
+        self.aggregate_algorithms = (
+            dict(aggregate_algorithms) if aggregate_algorithms is not None else None
+        )
         self.plan = plan
         self.schema = plan.schema
         self.catalog = catalog
@@ -167,7 +177,11 @@ class Executable:
         self.physical_nodes = []
         node = self._compile(plan)
         self.circuit = ivm.Circuit({"result": node})
-        self.order_key = ordering_key(plan.orders, plan.schema, self.evaluator) if isinstance(plan, Sort) else None
+        self.order_key = (
+            ordering_key(plan.orders, plan.schema, self.evaluator)
+            if isinstance(plan, Sort)
+            else None
+        )
 
     def _compile(self, plan):
         binder = partial(bind, evaluator=self.evaluator)
@@ -188,7 +202,9 @@ class Executable:
             node = ivm.Filter(self._compile(plan.child), lambda row: predicate(row) is True)
         elif isinstance(plan, Project):
             expressions = tuple(binder(expr, plan.child.schema) for _, expr in plan.items)
-            node = ivm.Map(self._compile(plan.child), lambda row: tuple(e(row) for e in expressions))
+            node = ivm.Map(
+                self._compile(plan.child), lambda row: tuple(e(row) for e in expressions)
+            )
         elif isinstance(plan, Join):
             left, right = self._compile(plan.left), self._compile(plan.right)
             keys, residual = equality_keys(plan)
@@ -196,12 +212,20 @@ class Executable:
             if algorithm == "logical":
                 algorithm = "indexed" if keys else "nested_loop"
             lw, rw = len(plan.left.schema), len(plan.right.schema)
+
             def project(a, b):
                 if plan.kind in {"semi", "anti"}:
                     return a
-                return (a if a is not None else (None,) * lw) + (b if b is not None else (None,) * rw)
+                return (a if a is not None else (None,) * lw) + (
+                    b if b is not None else (None,) * rw
+                )
+
             if algorithm == "nested_loop" and plan.kind == "inner":
-                node = NestedLoopDeltaJoin(left, right, predicate_binder(plan.condition, plan.left.schema + plan.right.schema))
+                node = NestedLoopDeltaJoin(
+                    left,
+                    right,
+                    predicate_binder(plan.condition, plan.left.schema + plan.right.schema),
+                )
             else:
                 if __package__:
                     from .join_nodes import PredicateJoin
@@ -209,21 +233,48 @@ class Executable:
                     from join_nodes import PredicateJoin
                 if algorithm == "indexed" and not keys:
                     raise ValueError("indexed joins require crossing equality keys")
-                left_keys = tuple(binder(a, plan.left.schema) for a, _ in keys) if algorithm == "indexed" else ()
-                right_keys = tuple(binder(b, plan.right.schema) for _, b in keys) if algorithm == "indexed" else ()
-                node = PredicateJoin(left, right, lambda row: tuple(e(row) for e in left_keys),
-                                     lambda row: tuple(e(row) for e in right_keys),
-                                     predicate_binder(plan.condition, plan.left.schema + plan.right.schema), plan.kind, project)
-            self.physical_nodes.append({"operator": "join", "algorithm": algorithm,
-                                        "kind": plan.kind, "schema": plan.schema})
+                left_keys = (
+                    tuple(binder(a, plan.left.schema) for a, _ in keys)
+                    if algorithm == "indexed"
+                    else ()
+                )
+                right_keys = (
+                    tuple(binder(b, plan.right.schema) for _, b in keys)
+                    if algorithm == "indexed"
+                    else ()
+                )
+                node = PredicateJoin(
+                    left,
+                    right,
+                    lambda row: tuple(e(row) for e in left_keys),
+                    lambda row: tuple(e(row) for e in right_keys),
+                    predicate_binder(plan.condition, plan.left.schema + plan.right.schema),
+                    plan.kind,
+                    project,
+                )
+            self.physical_nodes.append(
+                {
+                    "operator": "join",
+                    "algorithm": algorithm,
+                    "kind": plan.kind,
+                    "schema": plan.schema,
+                }
+            )
         elif isinstance(plan, Aggregate):
             group_expressions = tuple(binder(expr, plan.child.schema) for _, expr in plan.groups)
-            arguments = tuple(None if agg.argument is None else binder(agg.argument, plan.child.schema)
-                              for agg in plan.aggregates)
+            arguments = tuple(
+                None if agg.argument is None else binder(agg.argument, plan.child.schema)
+                for agg in plan.aggregates
+            )
 
             def transform(key, members):
-                return {key + tuple(self._aggregate_value(agg, members, argument)
-                                    for agg, argument in zip(plan.aggregates, arguments)): 1}
+                return {
+                    key
+                    + tuple(
+                        self._aggregate_value(agg, members, argument)
+                        for agg, argument in zip(plan.aggregates, arguments)
+                    ): 1
+                }
 
             def grouping_key(row):
                 return tuple(e(row) for e in group_expressions)
@@ -231,16 +282,27 @@ class Executable:
             retractable = self._retractable_algorithm(plan)
             if retractable is not None:
                 from .aggregate_nodes import RetractableAggregate
-                node = RetractableAggregate(self._compile(plan.child), grouping_key, plan.aggregates,
-                                            arguments, self._check_aggregate_result,
-                                            global_group=not plan.groups)
+
+                node = RetractableAggregate(
+                    self._compile(plan.child),
+                    grouping_key,
+                    plan.aggregates,
+                    arguments,
+                    self._check_aggregate_result,
+                    global_group=not plan.groups,
+                )
                 algorithm = retractable
             else:
-                node = ivm.Group(self._compile(plan.child), grouping_key, transform,
-                                 empty_key=() if not plan.groups else None)
+                node = ivm.Group(
+                    self._compile(plan.child),
+                    grouping_key,
+                    transform,
+                    empty_key=() if not plan.groups else None,
+                )
                 algorithm = "group_rescan"
-            self.physical_nodes.append({"operator": "aggregate", "algorithm": algorithm,
-                                        "schema": plan.schema})
+            self.physical_nodes.append(
+                {"operator": "aggregate", "algorithm": algorithm, "schema": plan.schema}
+            )
         elif isinstance(plan, Window):
             if __package__:
                 from .window_nodes import window_node
@@ -248,12 +310,28 @@ class Executable:
                 from window_nodes import window_node
             node = self._compile(plan.child)
             for window in plan.windows:
-                partitions = tuple(binder(e,plan.child.schema) for e in window.partitions)
-                argument = binder(window.argument,plan.child.schema) if window.argument else None
-                order = ordering_key(window.orders,plan.child.schema,self.evaluator) if window.orders else None
-                aggregate = Agg(window.function,window.argument,window.alias) if window.function not in {"rank","dense_rank","row_number"} else None
-                calculate = partial(self._aggregate_value,aggregate) if aggregate else None
-                node = window_node(node,lambda row,exprs=partitions:tuple(e(row) for e in exprs),order,window.function,argument,calculate,window.frame)
+                partitions = tuple(binder(e, plan.child.schema) for e in window.partitions)
+                argument = binder(window.argument, plan.child.schema) if window.argument else None
+                order = (
+                    ordering_key(window.orders, plan.child.schema, self.evaluator)
+                    if window.orders
+                    else None
+                )
+                aggregate = (
+                    Agg(window.function, window.argument, window.alias)
+                    if window.function not in {"rank", "dense_rank", "row_number"}
+                    else None
+                )
+                calculate = partial(self._aggregate_value, aggregate) if aggregate else None
+                node = window_node(
+                    node,
+                    lambda row, exprs=partitions: tuple(e(row) for e in exprs),
+                    order,
+                    window.function,
+                    argument,
+                    calculate,
+                    window.frame,
+                )
         elif isinstance(plan, Distinct):
             node = ivm.Distinct(self._compile(plan.child))
         elif isinstance(plan, Union):
@@ -262,7 +340,11 @@ class Executable:
                 if not plan.all:
                     node = ivm.Distinct(node)
             else:
-                node = ivm.SetOp(self._compile(plan.left), self._compile(plan.right), plan.operation + ("_all" if plan.all else ""))
+                node = ivm.SetOp(
+                    self._compile(plan.left),
+                    self._compile(plan.right),
+                    plan.operation + ("_all" if plan.all else ""),
+                )
         elif isinstance(plan, Sort):
             child = self._compile(plan.child)
             if plan.limit is None and not plan.offset:
@@ -295,6 +377,7 @@ class Executable:
         if not self.incremental_aggregates or self.source_types is None:
             return None
         from .aggregate_nodes import classify_retractable_aggregate
+
         eligible = classify_retractable_aggregate(plan, self.source_types)
         if self.aggregate_algorithms is not None and plan in self.aggregate_algorithms:
             selected = self.aggregate_algorithms[plan]
@@ -320,6 +403,7 @@ class Executable:
         if self.checked_aggregates and value is not None:
             if isinstance(value, Decimal):
                 from ..core.typed_values import decimal_value
+
                 value = decimal_value(value, f"DECIMAL(38,{max(0, -value.as_tuple().exponent)})")
             bits = 64 if aggregate.function == "count" else 128
             if isinstance(value, int) and not -(2 ** (bits - 1)) <= value < 2 ** (bits - 1):
@@ -339,7 +423,9 @@ class Executable:
         if unknown:
             raise ValueError("unknown tables: " + ", ".join(sorted(unknown)))
         for name, delta in changes.items():
-            if any(not isinstance(row, tuple) or len(row) != len(self.catalog[name]) for row in delta):
+            if any(
+                not isinstance(row, tuple) or len(row) != len(self.catalog[name]) for row in delta
+            ):
                 raise ValueError("input row does not match source schema: " + name)
         relevant = {name: delta for name, delta in changes.items() if name in self.circuit.sources}
         return self.circuit.step(relevant)["result"]

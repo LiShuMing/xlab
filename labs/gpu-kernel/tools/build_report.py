@@ -612,7 +612,7 @@ footer {{ color: var(--muted); font-size: 12px; text-align: center; padding: 12p
     <ul>
       <li><strong>数值对拍：</strong>CUDA C++ 与 Triton 均覆盖 <code>cols = 127..8192</code>（含非 2 次幂与 Softmax <code>±50</code> 极值），FP32 RMSNorm 最大误差 <code>≤ 3.58e-7</code>，BF16 RMSNorm <code>≤ 1.33e-2</code>，BF16 Softmax <code>≤ 2.35e-3</code>。</li>
       <li><strong>内存安全与竞态：</strong><code>compute-sanitizer --tool memcheck</code> 输出 <code>0 errors</code>；<code>--tool racecheck</code> 输出 <code>0 hazards (0 errors, 0 warnings)</code>。</li>
-      <li><strong>数据来源：</strong>Roofline <code>{html.escape(roofline_src)}</code>；Fused Ops <code>{html.escape(fused_src or 'N/A')}</code>；CUDA Graph <code>{html.escape(graph_src or 'N/A')}</code>。</li>
+      <li><strong>数据来源：</strong>Roofline <code>{html.escape(roofline_src)}</code>；Fused Ops <code>{html.escape(fused_src or "N/A")}</code>；CUDA Graph <code>{html.escape(graph_src or "N/A")}</code>。</li>
       <li><strong>边界声明：</strong>全部数字为单张本地 {device_name} 在 WSL2 下的实测结果，用于指导单卡算子与单机推理优化，不可直接外推多卡 NVLink/NCCL 通信或硬件 MIG 场景。</li>
     </ul>
   </section>

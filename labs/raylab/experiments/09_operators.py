@@ -1,4 +1,5 @@
 """Ray 把一串 UDF 变成算子图：读四段计划、找融合边界、量算子级并行度与流水线重叠。"""
+
 import argparse
 import random
 import re
@@ -26,6 +27,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Deterministic RNG seed for experiment reproducibility (default: 42).",
     )
     return parser.parse_args(argv)
+
 
 # 两种 stats 行格式：
 #   Operator 1 ReadRange: 8 tasks executed, 8 blocks produced in 0.94s
@@ -67,27 +69,33 @@ def parse_stats(text):
     for line in text.splitlines():
         match = STATS_LINE.match(line.strip())
         if match:
-            rows.append({
-                "operator": match.group(2),
-                "tasks": int(match.group("tasks")) if match.group("tasks") else None,
-                "blocks": int(match.group("blocks")) if match.group("blocks") else None,
-                "seconds": float(match.group("seconds")),
-            })
+            rows.append(
+                {
+                    "operator": match.group(2),
+                    "tasks": int(match.group("tasks")) if match.group("tasks") else None,
+                    "blocks": int(match.group("blocks")) if match.group("blocks") else None,
+                    "seconds": float(match.group("seconds")),
+                }
+            )
     return rows
 
 
 def section_four_stage_plan():
     """一个 filter + map 的链，在四段计划里分别长什么样。"""
-    ds = ray.data.range(256, override_num_blocks=8).filter(
-        lambda row: row["id"] % 2 == 0
-    ).map(lambda row: {"id": row["id"] * 3, "parity": "even"})
+    ds = (
+        ray.data.range(256, override_num_blocks=8)
+        .filter(lambda row: row["id"] % 2 == 0)
+        .map(lambda row: {"id": row["id"] * 3, "parity": "even"})
+    )
 
     text = explain_plan(ds._logical_plan)
     (RUN_DIR / "plans_four_stage.txt").write_text(text)
     plans = parse_plans(text)
     assert set(plans) == {
-        "Logical Plan", "Logical Plan (Optimized)",
-        "Physical Plan", "Physical Plan (Optimized)",
+        "Logical Plan",
+        "Logical Plan (Optimized)",
+        "Physical Plan",
+        "Physical Plan (Optimized)",
     }, sorted(plans)
 
     logical = operator_types(plans["Logical Plan"])
@@ -102,7 +110,8 @@ def section_four_stage_plan():
     # 优化后 3 个 map 被融合成 1 个：融合写在物理计划里，不是运行期内联。
     assert len(optimized) == 2, optimized
     fused_name = [
-        line for line in plans["Physical Plan (Optimized)"]
+        line
+        for line in plans["Physical Plan (Optimized)"]
         if OP_LINE.match(line) and line.startswith("TaskPoolMapOperator")
     ][0]
     assert fused_name.count("->") == 2, fused_name
@@ -117,10 +126,11 @@ def section_four_stage_plan():
 
 def section_fusion_boundary():
     """中间插一个按 key 的重分区，融合必须在此断开。"""
-    ds = ray.data.range(256, override_num_blocks=8).map(
-        lambda row: {"id": row["id"], "group": row["id"] % 4}
-    ).repartition(4, keys=["group"]).map(
-        lambda row: {"id": row["id"], "bucket": row["id"] % 2}
+    ds = (
+        ray.data.range(256, override_num_blocks=8)
+        .map(lambda row: {"id": row["id"], "group": row["id"] % 4})
+        .repartition(4, keys=["group"])
+        .map(lambda row: {"id": row["id"], "bucket": row["id"] % 2})
     )
     text = explain_plan(ds._logical_plan)
     (RUN_DIR / "plans_fusion_boundary.txt").write_text(text)
@@ -135,9 +145,7 @@ def section_fusion_boundary():
     materialized = ds.materialize()
     (RUN_DIR / "stats_fusion_boundary.txt").write_text(materialized.stats())
     optimized_lines = plans["Physical Plan (Optimized)"]
-    shuffle_line = next(
-        line for line in optimized_lines if line.startswith("HashShuffleOperator")
-    )
+    shuffle_line = next(line for line in optimized_lines if line.startswith("HashShuffleOperator"))
     return {
         "optimized_ops": optimized,
         "shuffle_operator": shuffle_line,
@@ -149,21 +157,22 @@ def section_operator_level_parallelism():
     """并行度是算子级的：重分区后下游 task 数跟着分区数变，不跟上游块数走。"""
     observations = {}
     for num_blocks, partitions in ((8, 2), (8, 4)):
-        ds = ray.data.range(256, override_num_blocks=num_blocks).repartition(
-            partitions
-        ).map_batches(lambda batch: {"id": batch["id"] + 1}, batch_size=None)
+        ds = (
+            ray.data.range(256, override_num_blocks=num_blocks)
+            .repartition(partitions)
+            .map_batches(lambda batch: {"id": batch["id"] + 1}, batch_size=None)
+        )
         materialized = ds.materialize()
         stats = materialized.stats()
         (RUN_DIR / f"stats_parallelism_{num_blocks}_{partitions}.txt").write_text(stats)
         rows = {row["operator"]: row for row in parse_stats(stats)}
         read = next(v for k, v in rows.items() if k.startswith("ReadRange"))
-        downstream = next(
-            v for k, v in rows.items() if k.startswith("MapBatches")
-        )
+        downstream = next(v for k, v in rows.items() if k.startswith("MapBatches"))
         assert read["tasks"] == num_blocks, (read, num_blocks)
         assert downstream["tasks"] == partitions, (downstream, partitions)
         observations[f"blocks_{num_blocks}_partitions_{partitions}"] = {
-            "read_tasks": read["tasks"], "downstream_tasks": downstream["tasks"],
+            "read_tasks": read["tasks"],
+            "downstream_tasks": downstream["tasks"],
         }
     return observations
 
@@ -200,8 +209,12 @@ def section_taskpool_vs_actorpool():
         ("actor_pool", Stateful, ray.data.ActorPoolStrategy(size=2)),
     ):
         ds = ray.data.range(256, override_num_blocks=4).map_batches(
-            udf, batch_size=8, batch_format="numpy", num_cpus=1,
-            udf_modifying_row_count=False, compute=compute,
+            udf,
+            batch_size=8,
+            batch_format="numpy",
+            num_cpus=1,
+            udf_modifying_row_count=False,
+            compute=compute,
         )
         # 必须先取计划：materialize() 之后逻辑计划会塌缩成 InputData。
         plans = parse_plans(explain_plan(ds._logical_plan))
@@ -224,9 +237,7 @@ def section_taskpool_vs_actorpool():
 
     # 函数走 TaskPool，类走 ActorPool —— 这是 MapOperator.create 的分流结果。
     assert any("TaskPoolMapOperator" in t for t in results["task_pool"]["operator_types"])
-    assert any(
-        "ActorPoolMapOperator" in t for t in results["actor_pool"]["operator_types"]
-    )
+    assert any("ActorPoolMapOperator" in t for t in results["actor_pool"]["operator_types"])
     # TaskPool：进程被复用（一个进程接多批），但函数无状态，counter 恒为 1。
     assert results["task_pool"]["max_batches_per_process"] > 1
     assert results["task_pool"]["max_counter"] == 1
@@ -270,15 +281,27 @@ def section_pipeline_overlap():
             "consumed_end": np.full(n, end),
         }
 
-    ds = ray.data.range(64, override_num_blocks=8).map_batches(
-        Producer, batch_size=8, batch_format="numpy", num_cpus=1,
-        udf_modifying_row_count=False,
-        compute=ray.data.ActorPoolStrategy(
-            size=1, max_tasks_in_flight_per_actor=1, max_concurrent_calls_per_actor=1,
-        ),
-    ).map_batches(
-        consumer, batch_size=8, batch_format="numpy", num_cpus=1,
-        udf_modifying_row_count=False,
+    ds = (
+        ray.data.range(64, override_num_blocks=8)
+        .map_batches(
+            Producer,
+            batch_size=8,
+            batch_format="numpy",
+            num_cpus=1,
+            udf_modifying_row_count=False,
+            compute=ray.data.ActorPoolStrategy(
+                size=1,
+                max_tasks_in_flight_per_actor=1,
+                max_concurrent_calls_per_actor=1,
+            ),
+        )
+        .map_batches(
+            consumer,
+            batch_size=8,
+            batch_format="numpy",
+            num_cpus=1,
+            udf_modifying_row_count=False,
+        )
     )
     text = explain_plan(ds._logical_plan)
     (RUN_DIR / "plans_pipeline_overlap.txt").write_text(text)
@@ -293,22 +316,21 @@ def section_pipeline_overlap():
     (RUN_DIR / "stats_pipeline_overlap.txt").write_text(stats)
     rows = materialized.take_all()
 
-    produced = sorted({(round(r["produced_start"], 6), round(r["produced_end"], 6))
-                       for r in rows})
-    consumed = sorted({(round(r["consumed_start"], 6), round(r["consumed_end"], 6))
-                       for r in rows})
-    overlapped = [
-        (p, c) for p in produced for c in consumed
-        if c[0] < p[1] and p[0] < c[1]
-    ]
+    produced = sorted({(round(r["produced_start"], 6), round(r["produced_end"], 6)) for r in rows})
+    consumed = sorted({(round(r["consumed_start"], 6), round(r["consumed_end"], 6)) for r in rows})
+    overlapped = [(p, c) for p in produced for c in consumed if c[0] < p[1] and p[0] < c[1]]
     wall = max(c[1] for c in consumed) - min(p[0] for p in produced)
     serial_bound = 0.10 * (len(produced) + len(consumed))
     assert overlapped, "没有观察到算子间时间重叠，流水线假设不成立"
     (RUN_DIR / "overlap.json").write_text(
         __import__("json").dumps(
-            {"produced": produced, "consumed": consumed,
-             "overlapping_pairs": len(overlapped), "wall_s": round(wall, 3),
-             "serial_bound_s": round(serial_bound, 3)},
+            {
+                "produced": produced,
+                "consumed": consumed,
+                "overlapping_pairs": len(overlapped),
+                "wall_s": round(wall, 3),
+                "serial_bound_s": round(serial_bound, 3),
+            },
             indent=2,
         )
     )

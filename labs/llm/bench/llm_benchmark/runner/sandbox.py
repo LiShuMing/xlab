@@ -14,11 +14,22 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # Modules that are blocked in the sandbox
-BLOCKED_MODULES = frozenset({
-    "os", "subprocess", "socket", "shutil", "sys",
-    "ctypes", "multiprocessing", "threading", "signal",
-    "importlib", "pkgutil", "pathlib",
-})
+BLOCKED_MODULES = frozenset(
+    {
+        "os",
+        "subprocess",
+        "socket",
+        "shutil",
+        "sys",
+        "ctypes",
+        "multiprocessing",
+        "threading",
+        "signal",
+        "importlib",
+        "pkgutil",
+        "pathlib",
+    }
+)
 
 
 def _has_blocked_imports(code: str) -> str | None:

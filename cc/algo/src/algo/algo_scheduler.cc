@@ -69,9 +69,8 @@ struct SlotSubQueue {
 
 class SmoothWeightedRoundRobinScheduler {
 public:
-    explicit SmoothWeightedRoundRobinScheduler(size_t num_sub_queues,
-                                               int lastSubQueueLog2Bound = 8)
-        : total_weight_(0.0) {
+    explicit SmoothWeightedRoundRobinScheduler(size_t num_sub_queues, int lastSubQueueLog2Bound = 8)
+            : total_weight_(0.0) {
         if (num_sub_queues == 0) {
             throw std::invalid_argument("num_sub_queues must be > 0");
         }
@@ -80,8 +79,7 @@ public:
 
         // Construct queues according to the description in the comment.
         for (size_t i = 0; i < NUM_SUB_QUEUES; ++i) {
-            size_t exp = static_cast<size_t>(
-                lastSubQueueLog2Bound - (NUM_SUB_QUEUES - 1 - i));
+            size_t exp = static_cast<size_t>(lastSubQueueLog2Bound - (NUM_SUB_QUEUES - 1 - i));
             size_t min_slots = static_cast<size_t>(1u) << exp;
 
             double w_exp = static_cast<double>(NUM_SUB_QUEUES - 1 - i);
@@ -102,7 +100,7 @@ public:
     size_t size() const { return sub_queues_.size(); }
 
     /** Set weights for all sub-queues and recalculate total weight. */
-    void setWeights(const std::vector<double> &weights) {
+    void setWeights(const std::vector<double>& weights) {
         if (weights.size() != sub_queues_.size()) {
             throw std::invalid_argument("setWeights: size mismatch");
         }
@@ -123,7 +121,7 @@ public:
 
     // Whether all sub-queues are completely empty.
     bool empty() const {
-        for (const auto &q : sub_queues_) {
+        for (const auto& q : sub_queues_) {
             if (!q.tasks.empty()) return false;
         }
         return true;
@@ -139,12 +137,13 @@ public:
 
         // Debug trace for first 20 picks and picks around #100 (only when we have 3 queues)
         static int pick_call = 0;
-        bool trace = ((pick_call < 20 || (pick_call >= 95 && pick_call < 105)) && sub_queues_.size() == 3);
+        bool trace = ((pick_call < 20 || (pick_call >= 95 && pick_call < 105)) &&
+                      sub_queues_.size() == 3);
         if (trace) {
-            cout << "[pick#" << pick_call << "] BEFORE: c=[" << sub_queues_[0].current
-                 << "," << sub_queues_[1].current << "," << sub_queues_[2].current
-                 << "] w=[" << sub_queues_[0].weight << "," << sub_queues_[1].weight
-                 << "," << sub_queues_[2].weight << "]"
+            cout << "[pick#" << pick_call << "] BEFORE: c=[" << sub_queues_[0].current << ","
+                 << sub_queues_[1].current << "," << sub_queues_[2].current << "] w=["
+                 << sub_queues_[0].weight << "," << sub_queues_[1].weight << ","
+                 << sub_queues_[2].weight << "]"
                  << " total_w=" << total_weight_ << "]" << endl;
         }
 
@@ -159,7 +158,7 @@ public:
             double best_current = std::numeric_limits<double>::lowest();
 
             for (size_t i = 0; i < sub_queues_.size(); ++i) {
-                auto &q = sub_queues_[i];
+                auto& q = sub_queues_[i];
                 q.current += q.weight;
                 if (q.current > best_current) {
                     best_current = q.current;
@@ -168,18 +167,18 @@ public:
             }
 
             if (trace) {
-                cout << "[pick#" << pick_call << "] AFTER add: best=" << best_index
-                     << " c=[" << sub_queues_[0].current << "," << sub_queues_[1].current
-                     << "," << sub_queues_[2].current << "]" << endl;
+                cout << "[pick#" << pick_call << "] AFTER add: best=" << best_index << " c=["
+                     << sub_queues_[0].current << "," << sub_queues_[1].current << ","
+                     << sub_queues_[2].current << "]" << endl;
             }
 
-            auto &chosen = sub_queues_[best_index];
+            auto& chosen = sub_queues_[best_index];
             chosen.current -= total_weight_;
 
             if (trace) {
-                cout << "[pick#" << pick_call << "] AFTER sub: best=" << best_index
-                     << " c=[" << sub_queues_[0].current << "," << sub_queues_[1].current
-                     << "," << sub_queues_[2].current << "]" << endl;
+                cout << "[pick#" << pick_call << "] AFTER sub: best=" << best_index << " c=["
+                     << sub_queues_[0].current << "," << sub_queues_[1].current << ","
+                     << sub_queues_[2].current << "]" << endl;
             }
 
             if (!chosen.tasks.empty()) {
@@ -189,8 +188,8 @@ public:
                 if (chosen.skip_times > 0) {
                     if (trace) {
                         cout << "  [SKIP COMP: idx=" << best_index
-                             << " skip_times=" << chosen.skip_times << " add="
-                             << (chosen.skip_times * chosen.weight) << "]" << endl;
+                             << " skip_times=" << chosen.skip_times
+                             << " add=" << (chosen.skip_times * chosen.weight) << "]" << endl;
                     }
                     chosen.current += chosen.skip_times * chosen.weight;
                     chosen.skip_times = 0;
@@ -199,8 +198,8 @@ public:
                 int value = chosen.tasks.front();
                 chosen.tasks.pop();
                 if (trace) {
-                    cout << "[pick#" << pick_call << "] PICK idx=" << best_index
-                         << " val=" << value << endl;
+                    cout << "[pick#" << pick_call << "] PICK idx=" << best_index << " val=" << value
+                         << endl;
                 }
                 ++pick_call;
                 return {best_index, value};
@@ -217,7 +216,7 @@ public:
     }
 
     // Helper to expose the underlying queues for inspection in tests.
-    const std::vector<SlotSubQueue> &subQueues() const { return sub_queues_; }
+    const std::vector<SlotSubQueue>& subQueues() const { return sub_queues_; }
 
     double totalWeight() const { return total_weight_; }
 
@@ -237,19 +236,15 @@ void test_subqueue_layout() {
     int b = 10;
     SmoothWeightedRoundRobinScheduler scheduler(NUM, b);
 
-    const auto &qs = scheduler.subQueues();
+    const auto& qs = scheduler.subQueues();
     assert(qs.size() == NUM);
 
     for (size_t i = 0; i < NUM; ++i) {
-        size_t expected_slots =
-            static_cast<size_t>(1u)
-            << static_cast<size_t>(b - (NUM - 1 - i));
-        double expected_weight =
-            std::pow(2.5, static_cast<double>(NUM - 1 - i));
+        size_t expected_slots = static_cast<size_t>(1u) << static_cast<size_t>(b - (NUM - 1 - i));
+        double expected_weight = std::pow(2.5, static_cast<double>(NUM - 1 - i));
 
         cout << "subQueue[" << i << "]: "
-             << "min_slots=" << qs[i].min_slots
-             << ", weight=" << qs[i].weight << endl;
+             << "min_slots=" << qs[i].min_slots << ", weight=" << qs[i].weight << endl;
 
         assert(qs[i].min_slots == expected_slots);
         // Allow small floating‑point error.
@@ -268,7 +263,7 @@ void test_basic_smooth_wrr() {
     scheduler.setWeights({5.0, 2.0, 1.0});
 
     // Verify weights were set correctly
-    auto &qs = scheduler.subQueues();
+    auto& qs = scheduler.subQueues();
     cout << "Weights: " << qs[0].weight << " " << qs[1].weight << " " << qs[2].weight
          << " total=" << scheduler.totalWeight() << endl;
     assert(qs[0].weight == 5.0);
@@ -303,29 +298,27 @@ void test_basic_smooth_wrr() {
     bool mid_weights_printed = false;
     for (int i = 0; i < 80; ++i) {
         auto [idx, val] = scheduler.pick();
-        (void)val;  // unused
+        (void)val; // unused
         if (idx == 0) ++c0;
         if (idx == 1) ++c1;
         if (idx == 2) ++c2;
         if (!mid_weights_printed && i == 40) {
-            auto &qs = scheduler.subQueues();
+            auto& qs = scheduler.subQueues();
             cout << "[MID] Weights: " << qs[0].weight << " " << qs[1].weight << " " << qs[2].weight
                  << " total=" << scheduler.totalWeight() << endl;
             mid_weights_printed = true;
         }
     }
 
-    cout << "Dispatch counts: q0=" << c0
-         << " q1=" << c1
-         << " q2=" << c2 << endl;
+    cout << "Dispatch counts: q0=" << c0 << " q1=" << c1 << " q2=" << c2 << endl;
 
     // Weights 5 : 2 : 1 => expect c0/c1 ~ 2.5, c0/c2 ~ 5.
     double r01 = static_cast<double>(c0) / c1;
     double r02 = static_cast<double>(c0) / c2;
     cout << "ratios: c0/c1=" << r01 << " c0/c2=" << r02 << endl;
 
-    assert(r01 > 2.0 && r01 < 3.5);   // ~2.5
-    assert(r02 > 4.0 && r02 < 6.5);   // ~5.0
+    assert(r01 > 2.0 && r01 < 3.5); // ~2.5
+    assert(r02 > 4.0 && r02 < 6.5); // ~5.0
 
     cout << "OK: smooth WRR roughly matches expected ratios.\n" << endl;
 }
@@ -350,8 +343,7 @@ void test_skip_compensation() {
         (void)val;
         if (idx == 1) ++from_q1_before;
     }
-    cout << "Dispatched " << from_q1_before
-         << " tasks from q1 while q0 was empty." << endl;
+    cout << "Dispatched " << from_q1_before << " tasks from q1 while q0 was empty." << endl;
 
     // Now queue 0 becomes non-empty.
     for (int i = 0; i < 5; ++i) {
@@ -369,15 +361,13 @@ void test_skip_compensation() {
     }
 
     cout << "After q0 becomes non-empty, picks: "
-         << "q0=" << from_q0_after
-         << " q1=" << from_q1_after << endl;
+         << "q0=" << from_q0_after << " q1=" << from_q1_after << endl;
 
     // With compensation, q0 should get a majority of the next few picks
     // even though q1 still has more backlog.
     assert(from_q0_after > from_q1_after);
 
-    cout << "OK: skip compensation favours the once‑empty heavy queue.\n"
-         << endl;
+    cout << "OK: skip compensation favours the once‑empty heavy queue.\n" << endl;
 }
 
 // Simple smooth WRR verification (standalone, minimal)
@@ -385,13 +375,16 @@ void test_smooth_wrr_standalone() {
     cout << "== test_smooth_wrr_standalone ==" << endl;
 
     // Manually simulate smooth WRR with weights 5, 2, 1
-    struct Peer { double weight; double current; };
+    struct Peer {
+        double weight;
+        double current;
+    };
     Peer peers[] = {{5.0, 0.0}, {2.0, 0.0}, {1.0, 0.0}};
     const int n = 3;
     const double total = 8.0;
 
     size_t counts[] = {0, 0, 0};
-    const int iterations = 240;  // 80 per peer * 3
+    const int iterations = 240; // 80 per peer * 3
 
     for (int i = 0; i < iterations; ++i) {
         // Add weight to each peer
@@ -416,11 +409,12 @@ void test_smooth_wrr_standalone() {
     cout << endl;
 
     cout << "Counts: " << counts[0] << " " << counts[1] << " " << counts[2] << endl;
-    cout << "Ratios: " << (double)counts[0]/counts[1] << " " << (double)counts[0]/counts[2] << endl;
+    cout << "Ratios: " << (double)counts[0] / counts[1] << " " << (double)counts[0] / counts[2]
+         << endl;
 
     // With 240 iterations, expect ~150, ~60, ~30 (ratio 5:2:1)
-    assert((double)counts[0]/counts[1] > 2.0 && (double)counts[0]/counts[1] < 3.5);
-    assert((double)counts[0]/counts[2] > 4.0 && (double)counts[0]/counts[2] < 6.5);
+    assert((double)counts[0] / counts[1] > 2.0 && (double)counts[0] / counts[1] < 3.5);
+    assert((double)counts[0] / counts[2] > 4.0 && (double)counts[0] / counts[2] < 6.5);
     cout << "OK: standalone test passed" << endl;
 }
 
@@ -447,10 +441,11 @@ void test_scheduler_direct() {
     }
 
     cout << "Counts: " << counts[0] << " " << counts[1] << " " << counts[2] << endl;
-    cout << "Ratios: c0/c1=" << (double)counts[0]/counts[1] << " c0/c2=" << (double)counts[0]/counts[2] << endl;
+    cout << "Ratios: c0/c1=" << (double)counts[0] / counts[1]
+         << " c0/c2=" << (double)counts[0] / counts[2] << endl;
 
-    assert((double)counts[0]/counts[1] > 2.0 && (double)counts[0]/counts[1] < 3.5);
-    assert((double)counts[0]/counts[2] > 4.0 && (double)counts[0]/counts[2] < 6.5);
+    assert((double)counts[0] / counts[1] > 2.0 && (double)counts[0] / counts[1] < 3.5);
+    assert((double)counts[0] / counts[2] > 4.0 && (double)counts[0] / counts[2] < 6.5);
     cout << "OK: scheduler direct test passed" << endl;
 }
 

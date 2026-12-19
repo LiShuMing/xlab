@@ -15,9 +15,7 @@ def probe(device_index: int, require_bf16: bool) -> dict[str, object]:
     if torch.version.hip is not None or torch.version.cuda is None:
         raise RuntimeError(f"PyTorch {torch.__version__} is not an NVIDIA CUDA build")
     if not torch.cuda.is_available():
-        raise RuntimeError(
-            "No usable CUDA device; check the driver and device visibility"
-        )
+        raise RuntimeError("No usable CUDA device; check the driver and device visibility")
     if not 0 <= device_index < torch.cuda.device_count():
         raise ValueError(f"CUDA device index {device_index} is not visible to PyTorch")
 
@@ -37,9 +35,7 @@ def probe(device_index: int, require_bf16: bool) -> dict[str, object]:
         if bf16:
             query = torch.zeros((1, 2, 16, 32), dtype=torch.bfloat16, device=device)
             value = torch.ones_like(query)
-            attention = functional.scaled_dot_product_attention(
-                query, query, value, is_causal=True
-            )
+            attention = functional.scaled_dot_product_attention(query, query, value, is_causal=True)
             torch.testing.assert_close(attention, value)
         torch.cuda.synchronize(device)
         return {
@@ -58,12 +54,8 @@ def probe(device_index: int, require_bf16: bool) -> dict[str, object]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--device", type=int, default=0, help="Visible CUDA device index."
-    )
-    parser.add_argument(
-        "--require-bf16", action="store_true", help="Fail without native BF16."
-    )
+    parser.add_argument("--device", type=int, default=0, help="Visible CUDA device index.")
+    parser.add_argument("--require-bf16", action="store_true", help="Fail without native BF16.")
     args = parser.parse_args()
     try:
         result = probe(args.device, args.require_bf16)

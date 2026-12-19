@@ -1,17 +1,18 @@
 #pragma once
 
+#include <assert.h>
+#include <stdio.h>
+
 #include <deque>
 #include <string>
 #include <vector>
-#include <assert.h>
-#include <stdio.h>
 
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
 
-#include "wait_event_counter.h"
 #include "env.h"
+#include "wait_event_counter.h"
 
 namespace xlab {
 
@@ -20,12 +21,12 @@ namespace xlab {
  * Suitable for scenarios where tasks do not require strict sequential execution.
  */
 class ThreadPool {
-  public:
+public:
     typedef std::function<void()> task;
 
-  public:
+public:
     explicit ThreadPool(uint32_t num_of_thread,
-                        const std::string &thread_prefix_name = std::string());
+                        const std::string& thread_prefix_name = std::string());
 
     /**
      * - When destructing, it will wait for all background threads to finish, i.e., the tasks being executed need to be completed (of course), 
@@ -36,29 +37,29 @@ class ThreadPool {
      */
     ~ThreadPool();
 
-  public:
+public:
     // start the background thread pool, non-blocking function
     void start();
 
     // add an asynchronous task, non-blocking function
-    void add(const task &t);
+    void add(const task& t);
 
     // return the number of tasks that have not been executed yet
     uint64_t num_of_undone_task();
 
-  private:
+private:
     void run_in_thread_(int index);
     task take_();
 
-  private:
-    ThreadPool(const ThreadPool &);
-    ThreadPool &operator=(const ThreadPool &);
+private:
+    ThreadPool(const ThreadPool&);
+    ThreadPool& operator=(const ThreadPool&);
 
-  private:
+private:
     typedef std::vector<std::shread_ptr<xlab::thread>> thread_vector;
     typedef std::vector<std::shread_ptr<xlab::WaitEventCounter>> wait_event_vector;
 
-  private:
+private:
     // number of threads
     uint32_t num_of_thread_;
     // thread prefix name
@@ -83,12 +84,13 @@ class ThreadPool {
 
 } // namespace xlab
 
-
 namespace xlab {
 
-inline ThreadPool::ThreadPool(uint32_t num_of_thread, const std::string &thread_prefix_name)
-    : num_of_thread_(num_of_thread), thread_prefix_name_(thread_prefix_name), exit_flag_(false),
-      num_of_undone_task_(0) {
+inline ThreadPool::ThreadPool(uint32_t num_of_thread, const std::string& thread_prefix_name)
+        : num_of_thread_(num_of_thread),
+          thread_prefix_name_(thread_prefix_name),
+          exit_flag_(false),
+          num_of_undone_task_(0) {
     assert(num_of_thread > 0);
 }
 
@@ -113,7 +115,7 @@ inline void ThreadPool::start() {
     }
 }
 
-inline void ThreadPool::add(const task &t) {
+inline void ThreadPool::add(const task& t) {
     num_of_undone_task_++;
     std::unique_lock<std::mutex> lock(mutex_);
     tasks_.push_back(t);
@@ -121,7 +123,9 @@ inline void ThreadPool::add(const task &t) {
     cond_.notify_one();
 }
 
-inline uint64_t ThreadPool::num_of_undone_task() { return num_of_undone_task_.load(); }
+inline uint64_t ThreadPool::num_of_undone_task() {
+    return num_of_undone_task_.load();
+}
 
 inline void ThreadPool::run_in_thread_(int index) {
 #ifdef __linux__

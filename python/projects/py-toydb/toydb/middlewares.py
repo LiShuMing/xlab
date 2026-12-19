@@ -69,7 +69,7 @@ class Middleware:
         remain as transparent as possible.
         """
 
-        return getattr(self.__dict__['storage'], name)
+        return getattr(self.__dict__["storage"], name)
 
 
 class CachingMiddleware(Middleware):

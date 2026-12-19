@@ -20,35 +20,27 @@ private:
     atomic<int> flag = 0;
 
 public:
-    FooBar(int n) {
-        this->n = n;
-    }
+    FooBar(int n) { this->n = n; }
 
     void foo(function<void()> printFoo) {
-        
         for (int i = 0; i < n; i++) {
             unique_lock<mutex> l(m1);
-            cv.wait(l, [&] {
-                return flag == 0;
-            });
-            
-        	// printFoo() outputs "foo". Do not change or remove this line.
-        	printFoo();
+            cv.wait(l, [&] { return flag == 0; });
+
+            // printFoo() outputs "foo". Do not change or remove this line.
+            printFoo();
             flag = 1;
             cv.notify_all();
         }
     }
 
     void bar(function<void()> printBar) {
-        
         for (int i = 0; i < n; i++) {
             unique_lock<mutex> l(m1);
-            cv.wait(l, [&] {
-                return flag == 1;
-            });
-            
-        	// printBar() outputs "bar". Do not change or remove this line.
-        	printBar();
+            cv.wait(l, [&] { return flag == 1; });
+
+            // printBar() outputs "bar". Do not change or remove this line.
+            printBar();
             flag = 0;
             cv.notify_all();
         }
@@ -58,21 +50,13 @@ public:
 TEST_F(Leetcode1115Test, Test1) {
     FooBar fb(20);
     vector<string> res;
-    thread t1([&] {
-        fb.foo([&] {
-            res.push_back("foo");
-        });
-    });
-    thread t2([&] {
-        fb.bar([&] {
-            res.push_back("bar");
-        });
-    });
+    thread t1([&] { fb.foo([&] { res.push_back("foo"); }); });
+    thread t2([&] { fb.bar([&] { res.push_back("bar"); }); });
     t1.join();
     t2.join();
     // ASSERT_EQ(res[0], "foo");
     // ASSERT_EQ(res[1], "bar");
-    for (auto &s : res) {
+    for (auto& s : res) {
         cout << s << endl;
     }
 }

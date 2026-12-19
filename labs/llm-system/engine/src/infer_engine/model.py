@@ -352,7 +352,9 @@ class DecoderLayer(nn.Module):
     def _ffn(self, h2: torch.Tensor) -> torch.Tensor:
         if self.moe is not None:
             return self.moe(h2)
-        assert self.gate_proj is not None and self.up_proj is not None and self.down_proj is not None
+        assert (
+            self.gate_proj is not None and self.up_proj is not None and self.down_proj is not None
+        )
         return self.down_proj(F.silu(self.gate_proj(h2)) * self.up_proj(h2))
 
     def _sdpa(
@@ -509,8 +511,10 @@ class DecoderLayer(nn.Module):
             q_seq = q[s:e].transpose(0, 1).unsqueeze(0)
             k_seq, v_seq = paged_kv.gather_sequence_kv(layer_idx, item.seq_id)
             out_seq = self._sdpa(q_seq, k_seq, v_seq, past_len=item.past_len)
-            attn_out_flat[s:e] = out_seq.squeeze(0).transpose(0, 1).reshape(
-                item.num_new_tokens, self.cfg.hidden_size
+            attn_out_flat[s:e] = (
+                out_seq.squeeze(0)
+                .transpose(0, 1)
+                .reshape(item.num_new_tokens, self.cfg.hidden_size)
             )
 
         x_flat = x_flat + self.o_proj(attn_out_flat)

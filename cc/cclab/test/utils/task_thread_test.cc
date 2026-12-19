@@ -1,3 +1,5 @@
+#include "utils/task_thread.h"
+
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -11,8 +13,6 @@
 #include <string>
 #include <vector>
 
-#include "utils/task_thread.h"
-
 using namespace std;
 
 namespace test {
@@ -20,12 +20,16 @@ namespace test {
 // Basic Test
 class TaskThreadTest : public testing::Test {};
 
-void func1() { cout << "func1" << endl; }
+void func1() {
+    cout << "func1" << endl;
+}
 
-void func2(int a) { cout << "func2: " << a << endl; }
+void func2(int a) {
+    cout << "func2: " << a << endl;
+}
 
 class Foo {
-  public:
+public:
     void func3(int b) { cout << "func3: " << b << endl; }
 };
 

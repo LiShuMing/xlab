@@ -1,11 +1,11 @@
 #include <stdio.h>
-#include <time.h>
-#include <x86intrin.h>  // rdtsc 指令
-#include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
+#include <x86intrin.h> // rdtsc 指令
+
 #include <cstring>
 
-#define ALLOC_SIZE 1024 * 1 
+#define ALLOC_SIZE 1024 * 1
 
 #define ITERATIONS 10
 
@@ -13,9 +13,9 @@ int main() {
     struct timespec ts;
     unsigned long long start, end;
 
-    start = __rdtsc();  // 读取 CPU 时间戳
+    start = __rdtsc(); // 读取 CPU 时间戳
     for (int i = 0; i < ITERATIONS; i++) {
-        void *ptr = malloc(ALLOC_SIZE);
+        void* ptr = malloc(ALLOC_SIZE);
         if (!ptr) {
             printf("Memory allocation failed at iteration %d\n", i);
             return 1;

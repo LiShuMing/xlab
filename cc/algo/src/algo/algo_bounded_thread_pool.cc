@@ -1,4 +1,3 @@
-#include "../include/fwd.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -9,6 +8,8 @@
 #include <stdexcept>
 #include <thread>
 #include <utility>
+
+#include "../include/fwd.h"
 
 /**
 有界线程池 —— 面试版（核心 60 行，其余全是自验证）。
@@ -36,7 +37,7 @@
 class BoundedThreadPool {
 public:
     BoundedThreadPool(size_t workers, size_t capacity)
-        : capacity_(capacity == 0 ? 1 : capacity), stop_(false) {
+            : capacity_(capacity == 0 ? 1 : capacity), stop_(false) {
         if (workers == 0) workers = 1;
         for (size_t i = 0; i < workers; ++i) {
             workers_.emplace_back([this] { workerLoop(); });
@@ -52,11 +53,11 @@ public:
     bool submit(std::function<void()> task) {
         if (!task) return false;
         {
-            std::lock_guard<std::mutex> lock(mu_);  // 锁内只做「检查 + 入队」，很短
+            std::lock_guard<std::mutex> lock(mu_); // 锁内只做「检查 + 入队」，很短
             if (stop_) return false;
-            if (tasks_.size() >= capacity_) return false;  // 有界的检查点就在这里
+            if (tasks_.size() >= capacity_) return false; // 有界的检查点就在这里
             tasks_.push_back(std::move(task));
-        }  // 先放锁再唤醒：否则被唤醒的线程会立刻撞在还没释放的锁上，白做一次上下文切换
+        } // 先放锁再唤醒：否则被唤醒的线程会立刻撞在还没释放的锁上，白做一次上下文切换
         cv_.notify_one();
         return true;
     }
@@ -66,7 +67,7 @@ public:
     auto submitFuture(F&& f, Args&&... args) -> std::future<std::invoke_result_t<F, Args...>> {
         using ReturnType = std::invoke_result_t<F, Args...>;
         auto task = std::make_shared<std::packaged_task<ReturnType()>>(
-            std::bind(std::forward<F>(f), std::forward<Args>(args)...));
+                std::bind(std::forward<F>(f), std::forward<Args>(args)...));
         auto future = task->get_future();
         if (!submit([task] { (*task)(); })) {
             throw std::runtime_error("BoundedThreadPool: queue is full");
@@ -81,14 +82,14 @@ public:
             if (stop_) return;
             stop_ = true;
         }
-        cv_.notify_all();  // 必须 all：所有 worker 都得醒来看到 stop_
+        cv_.notify_all(); // 必须 all：所有 worker 都得醒来看到 stop_
         for (auto& worker : workers_) {
             if (worker.joinable()) worker.join();
         }
     }
 
     size_t pending() const {
-        std::lock_guard<std::mutex> lock(mu_);  // mu_ 声明为 mutable，const 方法也能加锁
+        std::lock_guard<std::mutex> lock(mu_); // mu_ 声明为 mutable，const 方法也能加锁
         return tasks_.size();
     }
 
@@ -101,12 +102,12 @@ private:
                 // 谓词版 wait：醒来先复查条件，虚假唤醒时自动继续睡
                 cv_.wait(lock, [this] { return stop_ || !tasks_.empty(); });
                 if (tasks_.empty()) {
-                    if (stop_) return;  // 只有「已关闭 且 已排空」才退出 → 不丢任务
+                    if (stop_) return; // 只有「已关闭 且 已排空」才退出 → 不丢任务
                     continue;
                 }
-                task = std::move(tasks_.front());  // 先取再 pop，顺序不能反
+                task = std::move(tasks_.front()); // 先取再 pop，顺序不能反
                 tasks_.pop_front();
-            }  // 锁已释放，下面是真正的并行执行
+            } // 锁已释放，下面是真正的并行执行
             try {
                 task();
             } catch (...) {
@@ -144,7 +145,7 @@ int main() {
     // 1) 每个任务要么被执行、要么被明确拒绝 —— 不存在「静默丢任务」
     {
         BoundedThreadPool pool(4, 1024);
-        std::atomic<int> ran{0};
+        std::atomic<int> ran {0};
         int accepted = 0;
         int rejected = 0;
         const int kTasks = 2000;
@@ -158,7 +159,7 @@ int main() {
         const bool all_ran = waitUntil(ran, accepted);
         check(all_ran && accepted + rejected == kTasks,
               "提交 " + to_string(kTasks) + " 个：执行 " + to_string(ran.load()) + " + 拒绝 " +
-                  to_string(rejected) + " = 全部有交代");
+                      to_string(rejected) + " = 全部有交代");
     }
 
     // 2) 有界性 + 背压可见：队列压到 4，狂提交必然被拒
@@ -166,7 +167,7 @@ int main() {
         BoundedThreadPool pool(2, 4);
         int accepted = 0;
         int rejected = 0;
-        std::atomic<int> ran{0};
+        std::atomic<int> ran {0};
         for (int i = 0; i < 5000; ++i) {
             if (pool.submit([&ran] {
                     ran.fetch_add(1);
@@ -178,18 +179,18 @@ int main() {
             }
         }
         pool.shutdown();
-        check(rejected > 0, "队列满时 submit 立即返回 false（背压可见），被拒 " + to_string(rejected) +
-                                " 次");
-        check(ran.load() == accepted, "shutdown 会排空：接受 " + to_string(accepted) + " 个，执行 " +
-                                          to_string(ran.load()) + " 个");
+        check(rejected > 0,
+              "队列满时 submit 立即返回 false（背压可见），被拒 " + to_string(rejected) + " 次");
+        check(ran.load() == accepted, "shutdown 会排空：接受 " + to_string(accepted) +
+                                              " 个，执行 " + to_string(ran.load()) + " 个");
         check(pool.pending() == 0, "shutdown 返回后队列已空");
         check(!pool.submit([] {}), "shutdown 之后再 submit 返回 false（不会凭空复活）");
     }
 
     // 3) 立即 shutdown 也必须把已接受的任务跑完（优雅关闭的语义）
     {
-        BoundedThreadPool pool(1, 512);  // 只给 1 个 worker，任务一定在排队
-        std::atomic<int> ran{0};
+        BoundedThreadPool pool(1, 512); // 只给 1 个 worker，任务一定在排队
+        std::atomic<int> ran {0};
         int accepted = 0;
         for (int i = 0; i < 100; ++i) {
             if (pool.submit([&ran] {
@@ -199,7 +200,7 @@ int main() {
                 ++accepted;
             }
         }
-        pool.shutdown();  // 不等，直接关
+        pool.shutdown(); // 不等，直接关
         check(ran.load() == accepted,
               "提交后立刻 shutdown：已接受的 " + to_string(accepted) + " 个全部执行完才退出");
     }
@@ -207,7 +208,7 @@ int main() {
     // 4) 任务抛异常不杀死 worker
     {
         BoundedThreadPool pool(2, 16);
-        std::atomic<bool> after{false};
+        std::atomic<bool> after {false};
         pool.submit([] { throw std::runtime_error("boom"); });
         pool.submit([&after] { after.store(true); });
         for (int i = 0; i < 3000 && !after.load(); ++i) {
@@ -235,9 +236,9 @@ int main() {
 
     // 6) 空任务、0 线程/0 容量等边界不崩
     {
-        BoundedThreadPool pool(0, 0);  // 内部各自兜底成 1
+        BoundedThreadPool pool(0, 0); // 内部各自兜底成 1
         check(!pool.submit(std::function<void()>()), "提交空 std::function 返回 false");
-        std::atomic<int> ran{0};
+        std::atomic<int> ran {0};
         const bool ok = pool.submit([&ran] { ran.fetch_add(1); }) && waitUntil(ran, 1);
         check(ok, "workers=0 / capacity=0 时仍能正常跑一个任务");
     }

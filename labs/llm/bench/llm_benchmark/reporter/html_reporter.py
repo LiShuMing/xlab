@@ -299,7 +299,7 @@ def generate_html_report(result: dict[str, Any]) -> str:
         total_tokens=results.get("total_tokens", 0),
         metric_scores=results["metric_scores"],
         has_per_repeat=len(results.get("per_repeat", [])) > 1,
-        per_repeat_labels=[f"Run {i+1}" for i in range(len(results.get("per_repeat", [])))],
+        per_repeat_labels=[f"Run {i + 1}" for i in range(len(results.get("per_repeat", [])))],
         per_repeat_values=results.get("per_repeat", []),
         accent="#2563eb",
         accent_2="#7c3aed",

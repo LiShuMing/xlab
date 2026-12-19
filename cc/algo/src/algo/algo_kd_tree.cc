@@ -48,7 +48,7 @@ public:
     KdPoint nearest(double x, double y) const {
         KdPoint best;
         double bestDist = kInf;
-        nearest(root_, KdPoint{x, y}, best, bestDist);
+        nearest(root_, KdPoint {x, y}, best, bestDist);
         return best;
     }
 
@@ -57,18 +57,18 @@ private:
 
     struct Node {
         KdPoint point;
-        int axis = 0;        // 该节点是按哪个维度切的：0 = x，1 = y
-        int left = -1;       // -1 表示空
+        int axis = 0;  // 该节点是按哪个维度切的：0 = x，1 = y
+        int left = -1; // -1 表示空
         int right = -1;
-        int count = 0;       // 子树内的点数
-        double minX = 0.0, maxX = 0.0, minY = 0.0, maxY = 0.0;  // 子树包围盒
+        int count = 0;                                         // 子树内的点数
+        double minX = 0.0, maxX = 0.0, minY = 0.0, maxY = 0.0; // 子树包围盒
     };
 
     // 递归建树：每一层按 axis 维取中位数切成两半
     int build(int lo, int hi, int depth) {
         if (lo > hi) return -1;
         int mid = (lo + hi) / 2;
-        int axis = depth % 2;  // 轮流按 x、y 切
+        int axis = depth % 2; // 轮流按 x、y 切
 
         // nth_element 保证 pts_[mid] 就是这一维的中位数，且左边都比它小、右边都比它大
         // 平均 O(n)，整体建树 O(n log n)；比每层都 sort 一遍省一半以上
@@ -170,7 +170,8 @@ int main() {
     // 用确定性的点集，避免每次运行结果不同
     vector<KdPoint> points;
     for (int i = 0; i < 10; ++i) {
-        for (int j = 0; j < 10; ++j) points.push_back(KdPoint{static_cast<double>(i), static_cast<double>(j)});
+        for (int j = 0; j < 10; ++j)
+            points.push_back(KdPoint {static_cast<double>(i), static_cast<double>(j)});
     }
     KdTree tree(points);
 
@@ -181,7 +182,7 @@ int main() {
     const vector<Rect> rects = {{0, 4, 0, 4}, {3, 7, 2, 8}, {-5, 15, -5, 15}, {100, 200, 100, 200}};
     for (const Rect& r : rects) {
         int got = tree.rangeCount(r.x1, r.x2, r.y1, r.y2);
-        int expect = 0;  // 暴力对照
+        int expect = 0; // 暴力对照
         for (const KdPoint& p : points) {
             if (p.x >= r.x1 && p.x <= r.x2 && p.y >= r.y1 && p.y <= r.y2) ++expect;
         }
@@ -194,7 +195,7 @@ int main() {
     const vector<KdPoint> queries = {{0.2, 0.3}, {5.5, 5.4}, {9.9, 9.9}, {-3.0, 4.0}};
     for (const KdPoint& q : queries) {
         KdPoint got = tree.nearest(q.x, q.y);
-        KdPoint expect;  // 暴力对照：线性扫描求最近
+        KdPoint expect; // 暴力对照：线性扫描求最近
         double bestDist = 1e300;
         for (const KdPoint& p : points) {
             double d = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y);

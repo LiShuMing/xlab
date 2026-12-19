@@ -35,10 +35,10 @@ public:
         if (n < m) return nullptr;
 
         const char* end = text + n;
-        const char* last_start = text + n - m;  // Last valid starting position
-        
+        const char* last_start = text + n - m; // Last valid starting position
+
         const char* current = text + m - 2;
-        const char* hash_end = end - 1;  // Need at least 2 bytes for hash
+        const char* hash_end = end - 1; // Need at least 2 bytes for hash
 
         while (current <= hash_end) {
             // Check the fingerprint (2-byte) at the current position
@@ -48,7 +48,8 @@ public:
             if (offset != -1) {
                 // Potential match found, verify the full string
                 const char* start = current - offset;
-                if (start >= text && start <= last_start && memcmp(start, pattern_.data(), m) == 0) {
+                if (start >= text && start <= last_start &&
+                    memcmp(start, pattern_.data(), m) == 0) {
                     return start;
                 }
             }

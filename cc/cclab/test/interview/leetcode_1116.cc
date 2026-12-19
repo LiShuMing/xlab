@@ -13,14 +13,14 @@ using namespace std;
 class Leetcode1116Test : public testing::Test {};
 
 class ZeroEvenOdd {
-  private:
+private:
     int n;
     condition_variable cv;
     mutex m1;
     // atomic<bool> flag = true;
     atomic<int> flag = 0;
 
-  public:
+public:
     ZeroEvenOdd(int n) { this->n = n; }
 
     // printNumber(x) outputs "x", where x is an integer.
@@ -71,7 +71,7 @@ TEST_F(Leetcode1116Test, Test1) {
     threads.emplace_back([&] { zeo.zero([](int x) { cout << x; }); });
     threads.emplace_back([&] { zeo.even([](int x) { cout << x; }); });
     threads.emplace_back([&] { zeo.odd([](int x) { cout << x; }); });
-    for (auto &t : threads) {
+    for (auto& t : threads) {
         t.join();
     }
     cout << endl;

@@ -217,15 +217,15 @@ def test_six_layer_request_verifier_all_verdicts() -> None:
     v, _ = verify_request_trace(
         _base_trace(),
         response_text='{"ok": false}',
-        contract=VerificationContract(expect_json=True, semantic_score=0.0, semantic_detail="wrong"),
+        contract=VerificationContract(
+            expect_json=True, semantic_score=0.0, semantic_detail="wrong"
+        ),
     )
     assert v == VERDICT_SEMANTIC_FAIL
 
 
 @pytest.mark.asyncio
-async def test_client_retry_attempts_headers_and_jsonl_sink(
-    httpx_mock, tmp_path: Path
-) -> None:
+async def test_client_retry_attempts_headers_and_jsonl_sink(httpx_mock, tmp_path: Path) -> None:
     trace_file = tmp_path / "trace.jsonl"
     fake_api_key = "sk-" + "z" * 20
     cfg = ModelConfig(
@@ -305,9 +305,7 @@ async def test_client_retry_attempts_headers_and_jsonl_sink(
 
 
 @pytest.mark.asyncio
-async def test_client_streaming_sse_reasoning_and_tool_calls(
-    httpx_mock, tmp_path: Path
-) -> None:
+async def test_client_streaming_sse_reasoning_and_tool_calls(httpx_mock, tmp_path: Path) -> None:
     trace_file = tmp_path / "stream_trace.jsonl"
     cfg = ModelConfig(
         name="qwen4-max",

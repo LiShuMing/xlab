@@ -49,7 +49,9 @@ def inspect_python_file(base: pathlib.Path, rel: str) -> ModuleStats | None:
 def git_rev(repo: pathlib.Path) -> str:
     if not (repo / ".git").exists():
         return "MISSING"
-    out = subprocess.check_output(["git", "-C", str(repo), "log", "-1", "--oneline"], text=True).strip()
+    out = subprocess.check_output(
+        ["git", "-C", str(repo), "log", "-1", "--oneline"], text=True
+    ).strip()
     return out
 
 
@@ -91,8 +93,12 @@ def run_openvla_tokenizer_check(openvla_dir: pathlib.Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Inspect OpenVLA vs LeRobot VLA architectures")
-    parser.add_argument("--openvla-dir", type=pathlib.Path, default=pathlib.Path.home() / "xwork/openvla")
-    parser.add_argument("--lerobot-dir", type=pathlib.Path, default=pathlib.Path.home() / "xwork/lerobot")
+    parser.add_argument(
+        "--openvla-dir", type=pathlib.Path, default=pathlib.Path.home() / "xwork/openvla"
+    )
+    parser.add_argument(
+        "--lerobot-dir", type=pathlib.Path, default=pathlib.Path.home() / "xwork/lerobot"
+    )
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(".local/vla-compare.md"))
     args = parser.parse_args()
 
@@ -149,13 +155,15 @@ def main() -> None:
             f"{', '.join(f'`{f}`' for f in s.functions[:5]) or '—'} |"
         )
 
-    lines.extend([
-        "",
-        "### LeRobot（新一代：Flow Matching / Action Chunking / 标准化数据集）",
-        "",
-        "| 文件 | 行数 | 关键类 | 顶层函数 |",
-        "| :--- | ---: | :--- | :--- |",
-    ])
+    lines.extend(
+        [
+            "",
+            "### LeRobot（新一代：Flow Matching / Action Chunking / 标准化数据集）",
+            "",
+            "| 文件 | 行数 | 关键类 | 顶层函数 |",
+            "| :--- | ---: | :--- | :--- |",
+        ]
+    )
     for s in lr_stats:
         lines.append(
             f"| `{s.rel_path}` | {s.lines} | {', '.join(f'`{c}`' for c in s.classes[:5]) or '—'} | "

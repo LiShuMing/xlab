@@ -10,12 +10,12 @@ namespace xlab {
 // the timing of event sending and receiving, atomic counting, spurious wakeups, etc.)
 
 class WaitEventCounter {
-  public:
+public:
     // param nc notify how many times to pass
     explicit WaitEventCounter(int nc = 1);
     ~WaitEventCounter();
 
-  public:
+public:
     // non-blocking, notify calls occur before or during wait execution
     void notify();
 
@@ -27,18 +27,18 @@ class WaitEventCounter {
      */
     bool wait_for(uint32_t timeout_ms);
 
-  public:
+public:
     int need_count() const { return need_count_; }
     int counted() const { return counted_; }
 
-  private:
+private:
     bool check_();
 
-  private:
-    WaitEventCounter(const WaitEventCounter &);
-    WaitEventCounter operator=(const WaitEventCounter &);
+private:
+    WaitEventCounter(const WaitEventCounter&);
+    WaitEventCounter operator=(const WaitEventCounter&);
 
-  private:
+private:
     const int need_count_;
     std::atomic<int> counted_;
     std::mutex mutex_;
@@ -77,6 +77,8 @@ inline bool WaitEventCounter::wait_for(uint32_t timeout_ms) {
                           std::bind(&WaitEventCounter::check_, this));
 }
 
-inline bool WaitEventCounter::check_() { return this->counted_.load() >= need_count_; }
+inline bool WaitEventCounter::check_() {
+    return this->counted_.load() >= need_count_;
+}
 
 } // namespace xlab

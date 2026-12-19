@@ -29,7 +29,7 @@
 // 队列里存的是「下标」而不是值，因为要靠下标判断队首是否已经滑出窗口。
 vector<int> slidingWindowMax(const vector<int>& a, int k) {
     vector<int> result;
-    deque<int> dq;  // 队首 = 当前窗口最大值的下标；内部值单调递减
+    deque<int> dq; // 队首 = 当前窗口最大值的下标；内部值单调递减
     for (int i = 0; i < static_cast<int>(a.size()); ++i) {
         // 1. 队尾比当前元素小的，以后都不可能成为最大值，直接弹出
         while (!dq.empty() && a[dq.back()] <= a[i]) dq.pop_back();
@@ -46,7 +46,7 @@ vector<int> slidingWindowMax(const vector<int>& a, int k) {
 
 vector<int> slidingWindowMin(const vector<int>& a, int k) {
     vector<int> result;
-    deque<int> dq;  // 结构完全对称，只是比较方向反过来：内部值单调递增
+    deque<int> dq; // 结构完全对称，只是比较方向反过来：内部值单调递增
     for (int i = 0; i < static_cast<int>(a.size()); ++i) {
         while (!dq.empty() && a[dq.back()] >= a[i]) dq.pop_back();
         dq.push_back(i);
@@ -63,7 +63,7 @@ vector<int> slidingWindowMin(const vector<int>& a, int k) {
 vector<int> nextGreaterElement(const vector<int>& a) {
     int n = static_cast<int>(a.size());
     vector<int> nextGreater(n, -1);
-    stack<int> mono;  // 存下标，对应的值单调递减
+    stack<int> mono; // 存下标，对应的值单调递减
     for (int i = 0; i < n; ++i) {
         // 当前元素 a[i] 就是所有比它小的栈顶元素的「下一个更大元素」
         while (!mono.empty() && a[mono.top()] < a[i]) {
@@ -72,7 +72,7 @@ vector<int> nextGreaterElement(const vector<int>& a) {
         }
         mono.push(i);
     }
-    return nextGreater;  // 栈里剩下的元素右边没有更大的，保持 -1
+    return nextGreater; // 栈里剩下的元素右边没有更大的，保持 -1
 }
 
 int main() {
@@ -88,8 +88,8 @@ int main() {
     cout << "[单调队列] 窗口 " << k << " 最小值: ";
     printVector(minWin);
 
-    assert((maxWin == vector<int>{3, 3, 5, 5, 6, 7}));
-    assert((minWin == vector<int>{-1, -3, -3, -3, 3, 3}));
+    assert((maxWin == vector<int> {3, 3, 5, 5, 6, 7}));
+    assert((minWin == vector<int> {-1, -3, -3, -3, 3, 3}));
 
     // 暴力对照：每个窗口都重新扫一遍，验证上面的 O(n) 写法
     for (int i = 0; i + k <= static_cast<int>(a.size()); ++i) {
@@ -105,7 +105,7 @@ int main() {
     vector<int> nge = nextGreaterElement(a);
     cout << "[单调栈] 下一个更大元素: ";
     printVector(nge);
-    assert((nge == vector<int>{3, 5, 5, 5, 6, 6, 7, -1}));
+    assert((nge == vector<int> {3, 5, 5, 5, 6, 6, 7, -1}));
 
     cout << "algo_monotonic_queue: all checks passed" << endl;
     return 0;

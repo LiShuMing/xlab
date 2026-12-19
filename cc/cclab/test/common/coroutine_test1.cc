@@ -11,10 +11,9 @@
 #include "common/coroutine.h"
 
 // Thread Test
-class CoroutineTest : public testing::Test {
-};
+class CoroutineTest : public testing::Test {};
 
-int ascending (ccrContParam) {
+int ascending(ccrContParam) {
     ccrBeginContext;
     int i;
     ccrEndContext(foo);
@@ -42,7 +41,6 @@ TEST_F(CoroutineTest, TestAscendingWithStatic) {
         printf("got number %d\n", ascending(&z));
     } while (z);
 }
-
 
 TEST_F(CoroutineTest, TestAscendingWithReeenrant) {
     ccrContext z = 0;
