@@ -14,12 +14,12 @@ class Solution {
 public:
     int maximalRectangle(vector<vector<char>>& matrix) {
         if (matrix.empty() || matrix[0].empty()) return 0;
-        
+
         int n = matrix.size();
         int m = matrix[0].size();
         vector<int> heights(m, 0);
         int maxArea = 0;
-        
+
         for (int i = 0; i < n; i++) {
             // Update heights for current row
             for (int j = 0; j < m; j++) {
@@ -32,23 +32,23 @@ public:
             // Calculate max rectangle for this histogram
             maxArea = max(maxArea, largestRectangleArea(heights));
         }
-        
+
         return maxArea;
     }
-    
+
 private:
     // Largest Rectangle in Histogram (leetcode_84 solution)
     int largestRectangleArea(const vector<int>& h) {
         int n = h.size();
         if (n == 0) return 0;
-        
-        vector<int> heights = h;  // Copy to add sentinels
+
+        vector<int> heights = h; // Copy to add sentinels
         heights.insert(heights.begin(), 0);
         heights.push_back(0);
-        
+
         stack<int> st;
         int ans = 0;
-        
+
         for (int i = 0; i < heights.size(); i++) {
             while (!st.empty() && heights[i] < heights[st.top()]) {
                 int height = heights[st.top()];
@@ -58,7 +58,7 @@ private:
             }
             st.push(i);
         }
-        
+
         return ans;
     }
 };

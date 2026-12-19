@@ -3,7 +3,8 @@ Value interface defining the contract for scalar values with automatic different
 """
 
 from abc import ABC, abstractmethod
-from typing import Set, Tuple, Callable, Optional, Union
+from collections.abc import Callable
+from typing import Union
 
 
 class ValueInterface(ABC):
@@ -18,7 +19,7 @@ class ValueInterface(ABC):
     data: float
     grad: float
     _backward: Callable[[], None]
-    _prev: Set["ValueInterface"]
+    _prev: set["ValueInterface"]
     _op: str
     label: str
 
@@ -26,9 +27,9 @@ class ValueInterface(ABC):
     def __init__(
         self,
         data: float,
-        _children: Tuple["ValueInterface", ...] = (),
+        _children: tuple["ValueInterface", ...] = (),
         _op: str = "",
-        label: str = ""
+        label: str = "",
     ) -> None:
         """
         Initialize a Value.
@@ -52,7 +53,7 @@ class ValueInterface(ABC):
         pass
 
     @abstractmethod
-    def __pow__(self, other: Union[int, float]) -> "ValueInterface":
+    def __pow__(self, other: int | float) -> "ValueInterface":
         """Raise to a power."""
         pass
 

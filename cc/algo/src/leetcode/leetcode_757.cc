@@ -32,7 +32,7 @@ int main() {
     Solution solution;
     // case 1
     // vector<vector<int>> intervals = {{1,3}, {3,7}, {4,9}, {8,9}};
-    vector<vector<int>> intervals = {{1,3}, {3,7}, {5, 7}, {7, 8}};
+    vector<vector<int>> intervals = {{1, 3}, {3, 7}, {5, 7}, {7, 8}};
     int ans = solution.intersectionSizeTwo(intervals);
     cout << ans << endl;
     return 0;

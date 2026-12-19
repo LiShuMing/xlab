@@ -214,7 +214,7 @@ void BM_MemoryUsage(benchmark::State& state) {
 }
 BENCHMARK(BM_MemoryUsage)->Arg(1000)->Arg(10000);
 
-}  // namespace
-}  // namespace tinykv
+} // namespace
+} // namespace tinykv
 
 BENCHMARK_MAIN();

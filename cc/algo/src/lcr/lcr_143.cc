@@ -4,7 +4,8 @@ class Solution {
 public:
     bool isSubStructure(TreeNode* root1, TreeNode* root2) {
         if (!root1 || !root2) return false;
-        return dfs(root1, root2) || isSubStructure(root1->left, root2) || isSubStructure(root1->right, root2);
+        return dfs(root1, root2) || isSubStructure(root1->left, root2) ||
+               isSubStructure(root1->right, root2);
     }
 
     bool dfs(TreeNode* root1, TreeNode* root2) {

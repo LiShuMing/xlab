@@ -11,7 +11,7 @@ namespace tinykv {
 namespace {
 
 class MemTableTest : public testing::Test {
-   protected:
+protected:
     void SetUp() override { memtable_ = std::make_unique<MemTable>(); }
 
     std::unique_ptr<MemTable> memtable_;
@@ -55,7 +55,7 @@ TEST_F(MemTableTest, Update) {
     std::string value;
     EXPECT_TRUE(memtable_->Get("key", &value));
     EXPECT_EQ(value, "value2");
-    EXPECT_EQ(memtable_->Size(), 1);  // Size unchanged
+    EXPECT_EQ(memtable_->Size(), 1); // Size unchanged
 }
 
 // Delete
@@ -70,9 +70,9 @@ TEST_F(MemTableTest, Delete) {
 // Delete non-existent
 TEST_F(MemTableTest, DeleteNonExistent) {
     memtable_->Put("key1", "value1");
-    memtable_->Delete("key2");  // key2 doesn't exist
+    memtable_->Delete("key2"); // key2 doesn't exist
 
-    EXPECT_TRUE(memtable_->Contains("key1"));  // key1 still exists
+    EXPECT_TRUE(memtable_->Contains("key1")); // key1 still exists
     EXPECT_EQ(memtable_->Size(), 1);
 }
 
@@ -167,11 +167,11 @@ TEST_F(MemTableTest, StressTest) {
         int op = dist(rng);
         std::string key = "key" + std::to_string(dist(rng) % 100);
 
-        if (op <= 50) {  // 50% Put
+        if (op <= 50) { // 50% Put
             std::string value = "value" + std::to_string(dist(rng));
             memtable_->Put(key, value);
             ref_map[key] = value;
-        } else if (op <= 80) {  // 30% Get
+        } else if (op <= 80) { // 30% Get
             std::string value;
             bool found_memtable = memtable_->Get(key, &value);
             auto it = ref_map.find(key);
@@ -180,7 +180,7 @@ TEST_F(MemTableTest, StressTest) {
             if (found_memtable) {
                 EXPECT_EQ(value, it->second);
             }
-        } else {  // 20% Delete
+        } else { // 20% Delete
             memtable_->Delete(key);
             ref_map.erase(key);
             EXPECT_FALSE(memtable_->Contains(key));
@@ -197,7 +197,7 @@ TEST_F(MemTableTest, StressTest) {
 
 // Large value
 TEST_F(MemTableTest, LargeValue) {
-    std::string large_value(10000, 'x');  // 10KB
+    std::string large_value(10000, 'x'); // 10KB
 
     memtable_->Put("key", large_value);
 
@@ -239,5 +239,5 @@ TEST_F(MemTableTest, ApproximateSizeOf) {
     EXPECT_GE(size, 4 + 5 + MemTable::kEntryOverhead - 1);
 }
 
-}  // namespace
-}  // namespace tinykv
+} // namespace
+} // namespace tinykv

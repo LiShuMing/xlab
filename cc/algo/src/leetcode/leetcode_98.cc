@@ -2,9 +2,7 @@
 
 class Solution {
 public:
-    bool isValidBST(TreeNode* root) {
-        return isValidBST(root, LLONG_MIN, LLONG_MAX);
-    }
+    bool isValidBST(TreeNode* root) { return isValidBST(root, LLONG_MIN, LLONG_MAX); }
     bool isValidBST(TreeNode* root, long long min, long long max) {
         if (!root) return true;
         if (root->val <= min || root->val >= max) return false;

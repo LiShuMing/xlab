@@ -9,13 +9,13 @@ import java.util.concurrent.TimeUnit;
  * 使用newScheduledThreadPool来模拟心跳机制
  */
 public class HeartBeat {
-	public static void main(String[] args) {
-		ScheduledExecutorService executor = Executors.newScheduledThreadPool(5);
-		Runnable task = new Runnable() {
-			public void run() {
-				System.out.println("HeartBeat.........................");
-			}
-		};
-		executor.scheduleAtFixedRate(task, 5, 3, TimeUnit.SECONDS);
-	}
+    public static void main(String[] args) {
+        ScheduledExecutorService executor = Executors.newScheduledThreadPool(5);
+        Runnable task = new Runnable() {
+            public void run() {
+                System.out.println("HeartBeat.........................");
+            }
+        };
+        executor.scheduleAtFixedRate(task, 5, 3, TimeUnit.SECONDS);
+    }
 }

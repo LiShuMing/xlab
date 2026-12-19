@@ -1,4 +1,6 @@
 import duckdb
+
+
 def test_basic():
     with duckdb.connect(":memory:") as conn:
         r1 = conn.sql("SELECT 42 AS i")

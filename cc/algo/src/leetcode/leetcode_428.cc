@@ -41,29 +41,29 @@ public:
         }
         return ans;
     }
-    
+
     NaryTreeNode* deserialize(string data) {
         if (data.empty()) return nullptr;
         vector<string> tokens = split(data, ",");
         if (tokens.empty()) return nullptr;
-        
+
         int idx = 0;
         if (idx + 1 >= tokens.size()) return nullptr;
-        
+
         // Read root: value and children count
         int rootVal = stoi(tokens[idx++]);
         int rootNumChildren = stoi(tokens[idx++]);
         NaryTreeNode* root = new NaryTreeNode(rootVal);
-        
+
         // Use queue to store (node, numChildren) pairs
         queue<pair<NaryTreeNode*, int> > q;
         q.push(make_pair(root, rootNumChildren));
-        
+
         while (!q.empty() && idx < tokens.size()) {
             NaryTreeNode* node = q.front().first;
             int numChildren = q.front().second;
             q.pop();
-            
+
             // Read all children for this node
             for (int i = 0; i < numChildren; i++) {
                 if (idx + 1 >= tokens.size()) break;
@@ -74,10 +74,10 @@ public:
                 q.push(make_pair(child, childNumChildren));
             }
         }
-        
+
         return root;
     }
-    
+
 private:
     vector<string> split(string data, string delimiter) {
         vector<string> tokens;
@@ -95,7 +95,7 @@ private:
 
 int main() {
     Solution solution;
-    
+
     // Test case: Create the tree from the example
     //       1
     //     / | \
@@ -108,29 +108,30 @@ int main() {
     NaryTreeNode* node4 = new NaryTreeNode(4);
     NaryTreeNode* node5 = new NaryTreeNode(5);
     NaryTreeNode* node6 = new NaryTreeNode(6);
-    
+
     root->children = {node3, node2, node4};
     node3->children = {node5, node6};
-    
+
     // Serialize
     string serialized = solution.serialize(root);
     cout << "Serialized: " << serialized << endl;
-    
+
     // Deserialize
     NaryTreeNode* deserialized = solution.deserialize(serialized);
-    
+
     // Verify by serializing again
     if (deserialized) {
         string reserialized = solution.serialize(deserialized);
         cout << "Reserialized: " << reserialized << endl;
         cout << "Match: " << (serialized == reserialized ? "Yes" : "No") << endl;
     }
-    
+
     // Test empty tree
     string empty = solution.serialize(nullptr);
     cout << "Empty tree serialized: '" << empty << "'" << endl;
     NaryTreeNode* emptyDeserialized = solution.deserialize(empty);
-    cout << "Empty tree deserialized: " << (emptyDeserialized == nullptr ? "nullptr" : "not nullptr") << endl;
-    
+    cout << "Empty tree deserialized: "
+         << (emptyDeserialized == nullptr ? "nullptr" : "not nullptr") << endl;
+
     return 0;
 }

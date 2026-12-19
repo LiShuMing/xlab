@@ -161,12 +161,18 @@ int main(int argc, char** argv) {
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        if (arg == "--test-only") test_only = true;
-        else if (arg == "--json" && i + 1 < argc) json_out = argv[++i];
-        else if (arg == "--git-sha" && i + 1 < argc) git_sha = argv[++i];
-        else if (arg == "--cpu" && i + 1 < argc) cpu_model = argv[++i];
-        else if (arg == "--os" && i + 1 < argc) os_label = argv[++i];
-        else if (arg == "--host-fp" && i + 1 < argc) host_fp = argv[++i];
+        if (arg == "--test-only")
+            test_only = true;
+        else if (arg == "--json" && i + 1 < argc)
+            json_out = argv[++i];
+        else if (arg == "--git-sha" && i + 1 < argc)
+            git_sha = argv[++i];
+        else if (arg == "--cpu" && i + 1 < argc)
+            cpu_model = argv[++i];
+        else if (arg == "--os" && i + 1 < argc)
+            os_label = argv[++i];
+        else if (arg == "--host-fp" && i + 1 < argc)
+            host_fp = argv[++i];
     }
 
     run_correctness_suite();
@@ -201,8 +207,9 @@ int main(int argc, char** argv) {
     }
 
     if (!json_out.empty()) {
-        xlab::bench::Report rep("runtime", "WSTP ThreadPool Fork-Join Scaling (Global vs MutexWS vs Chase-Lev)",
-                                20261219, "1.1");
+        xlab::bench::Report rep(
+                "runtime", "WSTP ThreadPool Fork-Join Scaling (Global vs MutexWS vs Chase-Lev)",
+                20261219, "1.1");
         rep.set_env(os_label, cpu_model, git_sha);
         if (!host_fp.empty()) rep.add_env("host_fingerprint", host_fp);
         rep.set_suite("pool-scaling");
@@ -210,7 +217,8 @@ int main(int argc, char** argv) {
         rep.add_summary("children_per_root", kChildren);
         rep.add_summary("repeats", kRepeats);
         rep.add_note(
-                "Steady-state pools outside timed loop; internal worker submission hits thread_local deque.");
+                "Steady-state pools outside timed loop; internal worker submission hits "
+                "thread_local deque.");
         rep.add_metric_spec("ns_per_task", {"lower_is_better", "ns", 5.0, 15.0});
         rep.add_metric_spec("kops_s", {"higher_is_better", "kops/s", 5.0, 15.0});
 
@@ -219,13 +227,13 @@ int main(int argc, char** argv) {
             for (const auto& r : rows) {
                 if (r.threads != t) continue;
                 sec.add_row(r.mode_name)
-                    .set("median_ms", std::round(r.median_ms * 100.0) / 100.0)
-                    .set("ns_per_task", std::round(r.ns_per_task * 10.0) / 10.0)
-                    .set("kops_s", std::round(r.kops_s * 10.0) / 10.0)
-                    .set("local_pops", static_cast<int64_t>(r.local_pops))
-                    .set("successful_steals", static_cast<int64_t>(r.successful_steals))
-                    .set("steal_attempts", static_cast<int64_t>(r.steal_attempts))
-                    .set("failed_cas", static_cast<int64_t>(r.failed_cas));
+                        .set("median_ms", std::round(r.median_ms * 100.0) / 100.0)
+                        .set("ns_per_task", std::round(r.ns_per_task * 10.0) / 10.0)
+                        .set("kops_s", std::round(r.kops_s * 10.0) / 10.0)
+                        .set("local_pops", static_cast<int64_t>(r.local_pops))
+                        .set("successful_steals", static_cast<int64_t>(r.successful_steals))
+                        .set("steal_attempts", static_cast<int64_t>(r.steal_attempts))
+                        .set("failed_cas", static_cast<int64_t>(r.failed_cas));
             }
         }
         rep.write_atomic(json_out);

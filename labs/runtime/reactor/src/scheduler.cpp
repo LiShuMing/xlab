@@ -2,6 +2,7 @@
 // Phase 1: Coroutine runtime without I/O
 
 #include "miniseastar/scheduler.hpp"
+
 #include "miniseastar/task.hpp"
 
 namespace miniseastar {
@@ -10,7 +11,7 @@ namespace miniseastar {
 // Template implementations that need to be in .cpp
 // ---------------------------------------------------------------------------
 
-template<typename T>
+template <typename T>
 void Scheduler::schedule(Task<T>& task) {
     if (task.handle()) {
         schedule(task.handle());
@@ -59,8 +60,8 @@ std::size_t Scheduler::run() {
             if (sleep_duration > std::chrono::milliseconds(0)) {
                 // Simple spin wait for now (Phase 1)
                 // In Phase 2, this would block on kqueue
-                auto sleep_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                    sleep_duration);
+                auto sleep_ms =
+                        std::chrono::duration_cast<std::chrono::milliseconds>(sleep_duration);
                 // Cap at 10ms to avoid long blocking during testing
                 if (sleep_ms.count() > 10) {
                     sleep_ms = std::chrono::milliseconds(10);
@@ -124,4 +125,4 @@ void Scheduler::add_timer(const TimerEntry& entry) {
 template void Scheduler::schedule(Task<void>& task);
 template void Scheduler::schedule(Task<int>& task);
 
-}  // namespace miniseastar
+} // namespace miniseastar

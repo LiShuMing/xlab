@@ -242,8 +242,8 @@ public:
             }
             const std::uint32_t empty = group.MatchEmpty();
             if (empty) {
-                std::size_t target =
-                        (first_deleted != capacity_) ? first_deleted : ((offset + Ctz(empty)) & mask);
+                std::size_t target = (first_deleted != capacity_) ? first_deleted
+                                                                  : ((offset + Ctz(empty)) & mask);
                 if (ctrl_[target] == kEmpty) {
                     if (occupied_ + 1 > max_occupied_) {
                         const std::size_t next_cap =
@@ -286,8 +286,8 @@ public:
                     const std::uint32_t mask_after = Group(ctrl_.data() + idx).MatchEmpty();
                     const bool can_elide =
                             mask_before != 0 && mask_after != 0 &&
-                            (kGroupWidth - (31U - static_cast<std::uint32_t>(
-                                                          __builtin_clz(mask_before)))) +
+                            (kGroupWidth -
+                             (31U - static_cast<std::uint32_t>(__builtin_clz(mask_before)))) +
                                             static_cast<std::uint32_t>(__builtin_ctz(mask_after)) <=
                                     kGroupWidth;
                     if (can_elide) {
@@ -393,7 +393,9 @@ private:
 
     static std::size_t H1(std::size_t hash) { return hash >> 7; }
     static std::int8_t H2(std::size_t hash) { return static_cast<std::int8_t>(hash & 0x7F); }
-    static std::size_t Ctz(std::uint32_t mask) { return static_cast<std::size_t>(__builtin_ctz(mask)); }
+    static std::size_t Ctz(std::uint32_t mask) {
+        return static_cast<std::size_t>(__builtin_ctz(mask));
+    }
 
     void SetCtrl(std::size_t idx, std::int8_t val) {
         ctrl_[idx] = val;

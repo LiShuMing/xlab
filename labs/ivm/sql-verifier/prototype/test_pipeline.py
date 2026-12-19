@@ -13,8 +13,11 @@ from sql_frontend import parse_sql
 
 class GenericPipelineTests(unittest.TestCase):
     def test_seeded_unseen_queries_and_multitable_epochs(self):
-        catalog = {"events": ("id", "account_id", "amount"), "accounts": ("id", "region_id", "active"),
-                   "regions": ("id", "label")}
+        catalog = {
+            "events": ("id", "account_id", "amount"),
+            "accounts": ("id", "region_id", "active"),
+            "regions": ("id", "label"),
+        }
         sqls = (
             """SELECT r.label, SUM(e.amount) AS revenue, COUNT(*) AS n
                FROM events e INNER JOIN accounts a ON e.account_id=a.id
@@ -29,25 +32,35 @@ class GenericPipelineTests(unittest.TestCase):
             """SELECT id,-id/2 AS half FROM accounts
                WHERE active IS NOT NULL ORDER BY id,half LIMIT 8""",
         )
-        stats = {name: TableStats(30, {column: 5 for column in columns}) for name, columns in catalog.items()}
+        stats = {
+            name: TableStats(30, {column: 5 for column in columns})
+            for name, columns in catalog.items()
+        }
         pairs = []
         for sql in sqls:
             original = parse_sql(sql, catalog)
             selected = Optimizer(stats).optimize(original)
             self.assertEqual(original.schema, selected.plan.schema)
-            pairs.append((sql, compile_plan(original, catalog), compile_plan(selected.plan, catalog)))
+            pairs.append(
+                (sql, compile_plan(original, catalog), compile_plan(selected.plan, catalog))
+            )
         domains = {
-            "events": [(i, None if i % 7 == 0 else i % 5, None if i % 6 == 0 else float(i - 8)) for i in range(16)],
+            "events": [
+                (i, None if i % 7 == 0 else i % 5, None if i % 6 == 0 else float(i - 8))
+                for i in range(16)
+            ],
             "accounts": [(i, None if i % 7 == 0 else i % 4, i % 2) for i in range(-2, 9)],
             "regions": [(i, None if i == 0 else "region" + str(i)) for i in range(5)],
         }
         conn = sqlite3.connect(":memory:")
-        conn.executescript("CREATE TABLE events(id INTEGER,account_id INTEGER,amount REAL);"
-                           "CREATE TABLE accounts(id INTEGER,region_id INTEGER,active INTEGER);"
-                           "CREATE TABLE regions(id INTEGER,label TEXT)")
+        conn.executescript(
+            "CREATE TABLE events(id INTEGER,account_id INTEGER,amount REAL);"
+            "CREATE TABLE accounts(id INTEGER,region_id INTEGER,active INTEGER);"
+            "CREATE TABLE regions(id INTEGER,label TEXT)"
+        )
         tables = {name: {} for name in catalog}
         previous = [oracle_bag(conn.execute(sql).fetchall()) for sql in sqls]
-        for (sql, before, after), expected in zip(pairs, previous):
+        for (_sql, before, after), expected in zip(pairs, previous, strict=True):
             assert_bags(before.state, expected, "initial original")
             assert_bags(after.state, expected, "initial selected")
         rng = random.Random(20261029)
@@ -63,7 +76,9 @@ class GenericPipelineTests(unittest.TestCase):
             for name, columns in catalog.items():
                 conn.execute(f'DELETE FROM "{name}"')
                 rows = [row for row, count in tables[name].items() for _ in range(count)]
-                conn.executemany(f'INSERT INTO "{name}" VALUES ({",".join("?" for _ in columns)})', rows)
+                conn.executemany(
+                    f'INSERT INTO "{name}" VALUES ({",".join("?" for _ in columns)})', rows
+                )
             for index, (sql, before, after) in enumerate(pairs):
                 expected_rows = conn.execute(sql).fetchall()
                 expected = oracle_bag(expected_rows)

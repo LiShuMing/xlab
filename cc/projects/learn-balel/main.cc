@@ -1,7 +1,8 @@
 // main.cc
 #include <iostream>
-#include "math_util.h"
+
 #include "fmt/core.h"
+#include "math_util.h"
 
 int main() {
     int a = 10;

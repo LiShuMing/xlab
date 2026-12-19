@@ -18,7 +18,7 @@ import sys
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from multiprocessing.connection import wait
 from pathlib import Path
 
@@ -622,7 +622,7 @@ def main(argv=None) -> int:
         local = Path(__file__).resolve().parent / ".local"
         if local.is_symlink() or (local / "kmeans").is_symlink():
             parser.error("default output parent must not be a symlink")
-        name = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
+        name = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
         args.output = local / "kmeans" / name
     try:
         args.output.mkdir(parents=True, exist_ok=False)

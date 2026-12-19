@@ -1,11 +1,11 @@
 #include <cstdlib>
-#include <iostream>
-#include <iomanip>
-#include <sstream>
 #include <ctime>
+#include <iomanip>
+#include <iostream>
+#include <sstream>
 
-#include "SkipList.h"
 #include "RollingMedian.h"
-int main(int /* argc */, const char *[] /* argv[] */) {
+#include "SkipList.h"
+int main(int /* argc */, const char*[] /* argv[] */) {
     return 0;
 }

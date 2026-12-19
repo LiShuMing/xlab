@@ -20,9 +20,35 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 if __package__:
-    from .relational import Agg, Aggregate, Distinct, Filter, Join, Order, Project, Scan, Sort, call, col, lit
+    from .relational import (
+        Agg,
+        Aggregate,
+        Distinct,
+        Filter,
+        Join,
+        Order,
+        Project,
+        Scan,
+        Sort,
+        call,
+        col,
+        lit,
+    )
 else:
-    from relational import Agg, Aggregate, Distinct, Filter, Join, Order, Project, Scan, Sort, call, col, lit
+    from relational import (
+        Agg,
+        Aggregate,
+        Distinct,
+        Filter,
+        Join,
+        Order,
+        Project,
+        Scan,
+        Sort,
+        call,
+        col,
+        lit,
+    )
 
 
 class SQLParseError(ValueError):
@@ -43,9 +69,89 @@ class _Expression:
     value: object = None
 
 
-_LEX = re.compile(r"(?P<space>\s+)|(?P<comment>--[^\n]*|/\*.*?\*/)|(?P<string>'(?:''|[^'])*')|(?P<number>(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)|(?P<quoted>\"(?:\"\"|[^\"])*\")|(?P<word>[A-Za-z_][A-Za-z_0-9$]*)|(?P<symbol><=|>=|<>|!=|[-+*/=<>.,();])", re.S | re.ASCII)
-_RESERVED = set("SELECT FROM WHERE GROUP BY ORDER LIMIT OFFSET ASC DESC NULLS FIRST LAST INNER JOIN ON AS DISTINCT HAVING UNION ALL LEFT RIGHT FULL OUTER CROSS NATURAL USING WITH OVER PARTITION WINDOW EXISTS CASE WHEN THEN ELSE END AND OR NOT IS ISNULL NOTNULL NULL TRUE FALSE DATE INTERVAL DAY DAYS MONTH MONTHS YEAR YEARS IN LIKE BETWEEN FETCH FOR".split())
-_BINARY = {"OR": (10, "or"), "AND": (20, "and"), "=": (30, "eq"), "!=": (30, "ne"), "<>": (30, "ne"), "<": (30, "lt"), "<=": (30, "le"), ">": (30, "gt"), ">=": (30, "ge"), "+": (40, "add"), "-": (40, "sub"), "*": (50, "mul"), "/": (50, "div")}
+_LEX = re.compile(
+    r"(?P<space>\s+)|(?P<comment>--[^\n]*|/\*.*?\*/)|(?P<string>'(?:''|[^'])*')|(?P<number>(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)|(?P<quoted>\"(?:\"\"|[^\"])*\")|(?P<word>[A-Za-z_][A-Za-z_0-9$]*)|(?P<symbol><=|>=|<>|!=|[-+*/=<>.,();])",
+    re.S | re.ASCII,
+)
+_RESERVED = set(
+    [
+        "SELECT",
+        "FROM",
+        "WHERE",
+        "GROUP",
+        "BY",
+        "ORDER",
+        "LIMIT",
+        "OFFSET",
+        "ASC",
+        "DESC",
+        "NULLS",
+        "FIRST",
+        "LAST",
+        "INNER",
+        "JOIN",
+        "ON",
+        "AS",
+        "DISTINCT",
+        "HAVING",
+        "UNION",
+        "ALL",
+        "LEFT",
+        "RIGHT",
+        "FULL",
+        "OUTER",
+        "CROSS",
+        "NATURAL",
+        "USING",
+        "WITH",
+        "OVER",
+        "PARTITION",
+        "WINDOW",
+        "EXISTS",
+        "CASE",
+        "WHEN",
+        "THEN",
+        "ELSE",
+        "END",
+        "AND",
+        "OR",
+        "NOT",
+        "IS",
+        "ISNULL",
+        "NOTNULL",
+        "NULL",
+        "TRUE",
+        "FALSE",
+        "DATE",
+        "INTERVAL",
+        "DAY",
+        "DAYS",
+        "MONTH",
+        "MONTHS",
+        "YEAR",
+        "YEARS",
+        "IN",
+        "LIKE",
+        "BETWEEN",
+        "FETCH",
+        "FOR",
+    ]
+)
+_BINARY = {
+    "OR": (10, "or"),
+    "AND": (20, "and"),
+    "=": (30, "eq"),
+    "!=": (30, "ne"),
+    "<>": (30, "ne"),
+    "<": (30, "lt"),
+    "<=": (30, "le"),
+    ">": (30, "gt"),
+    ">=": (30, "ge"),
+    "+": (40, "add"),
+    "-": (40, "sub"),
+    "*": (50, "mul"),
+    "/": (50, "div"),
+}
 
 
 def _tokens(sql):
@@ -54,7 +160,9 @@ def _tokens(sql):
     while position < len(sql):
         match = _LEX.match(sql, position)
         if match is None:
-            raise SQLParseError("unsupported token at offset %d: %r" % (position, sql[position:position + 16]))
+            raise SQLParseError(
+                f"unsupported token at offset {position:d}: {sql[position : position + 16]!r}"
+            )
         kind, value = match.lastgroup, match.group()
         if kind not in ("space", "comment"):
             if kind == "quoted":
@@ -100,10 +208,14 @@ class _Parser:
             self.fail("expected " + value)
 
     def fail(self, message):
-        raise SQLParseError("%s at offset %d near %r" % (message, self.current.position, self.current.value))
+        raise SQLParseError(
+            f"{message} at offset {self.current.position:d} near {self.current.value!r}"
+        )
 
     def identifier(self):
-        if self.current.kind not in ("word", "quoted") or (self.current.kind == "word" and self.current.value.upper() in _RESERVED):
+        if self.current.kind not in ("word", "quoted") or (
+            self.current.kind == "word" and self.current.value.upper() in _RESERVED
+        ):
             self.fail("expected identifier")
         value = self.current.value.lower()
         self.index += 1
@@ -117,9 +229,11 @@ class _Parser:
             self.fail("unknown table " + name)
         actual, columns = self.catalog[name]
         alias = name
-        if self.accept("AS"):
-            alias = self.identifier()
-        elif self.current.kind == "quoted" or (self.current.kind == "word" and self.current.value.upper() not in _RESERVED):
+        if (
+            self.accept("AS")
+            or self.current.kind == "quoted"
+            or (self.current.kind == "word" and self.current.value.upper() not in _RESERVED)
+        ):
             alias = self.identifier()
         return Scan(actual, columns, alias)
 
@@ -167,9 +281,17 @@ class _Parser:
             result = _Expression("interval", value=(amount, unit))
         elif token.kind in ("number", "string"):
             self.index += 1
-            value = token.value[1:-1].replace("''", "'") if token.kind == "string" else float(token.value) if any(c in token.value.lower() for c in ".e") else int(token.value)
+            value = (
+                token.value[1:-1].replace("''", "'")
+                if token.kind == "string"
+                else float(token.value)
+                if any(c in token.value.lower() for c in ".e")
+                else int(token.value)
+            )
             result = _Expression("lit", value=value)
-        elif token.kind == "quoted" or (token.kind == "word" and token.value.upper() not in _RESERVED):
+        elif token.kind == "quoted" or (
+            token.kind == "word" and token.value.upper() not in _RESERVED
+        ):
             name = self.identifier()
             if self.accept("("):
                 if name not in {"sum", "count", "avg", "min", "max"}:
@@ -204,7 +326,9 @@ class _Parser:
                 self.expect("NULL")
                 result = _Expression("is_not_null" if negated else "is_null", (result,))
                 continue
-            binary = None if self.current.kind == "quoted" else _BINARY.get(self.current.value.upper())
+            binary = (
+                None if self.current.kind == "quoted" else _BINARY.get(self.current.value.upper())
+            )
             if binary is None or binary[0] < minimum:
                 break
             self.index += 1
@@ -224,9 +348,13 @@ class _Parser:
             if unit == "DAY":
                 value = original + timedelta(days=amount)
             else:
-                month = original.year * 12 + original.month - 1 + amount * (12 if unit == "YEAR" else 1)
+                month = (
+                    original.year * 12 + original.month - 1 + amount * (12 if unit == "YEAR" else 1)
+                )
                 year, month = divmod(month, 12)
-                value = date(year, month + 1, min(original.day, calendar.monthrange(year, month + 1)[1]))
+                value = date(
+                    year, month + 1, min(original.day, calendar.monthrange(year, month + 1)[1])
+                )
         except (ValueError, OverflowError) as error:
             raise SQLParseError("invalid constant date arithmetic") from error
         return _Expression("lit", value=value.isoformat())
@@ -240,7 +368,12 @@ class _Parser:
     def bind(self, expression):
         if expression.op == "col":
             name = expression.value.lower()
-            matches = [column for column in self.scope if column.lower() == name or ("." not in name and column.rsplit(".", 1)[-1].lower() == name)]
+            matches = [
+                column
+                for column in self.scope
+                if column.lower() == name
+                or ("." not in name and column.rsplit(".", 1)[-1].lower() == name)
+            ]
             if not matches:
                 self.fail("unknown column " + name)
             if len(matches) != 1:
@@ -258,7 +391,9 @@ class _Parser:
             argument = self.bind(expression.args[0]) if expression.args else None
             key = (function, argument, distinct)
             if key not in self.aggregates:
-                self.aggregates[key] = Agg(function, argument, "__aggregate_%d" % len(self.aggregates), distinct)
+                self.aggregates[key] = Agg(
+                    function, argument, f"__aggregate_{len(self.aggregates):d}", distinct
+                )
             return col(self.aggregates[key].alias)
         if not _contains_aggregate(expression):
             bound = self.bind(expression)
@@ -278,16 +413,20 @@ class _Parser:
         def select_item():
             expression = self.expression()
             alias = None
-            if self.accept("AS"):
-                alias = self.identifier()
-            elif self.current.kind == "quoted" or (self.current.kind == "word" and self.current.value.upper() not in _RESERVED):
+            if (
+                self.accept("AS")
+                or self.current.kind == "quoted"
+                or (self.current.kind == "word" and self.current.value.upper() not in _RESERVED)
+            ):
                 alias = self.identifier()
             return expression, alias
 
         selected = self.comma_list(select_item)
         self.expect("FROM")
         relation = self.table()
-        while self.current.value == "," or (self.current.kind == "word" and self.current.value.upper() in ("INNER", "JOIN")):
+        while self.current.value == "," or (
+            self.current.kind == "word" and self.current.value.upper() in ("INNER", "JOIN")
+        ):
             comma = self.accept(",")
             if not comma:
                 self.accept("INNER")
@@ -304,7 +443,10 @@ class _Parser:
         groups = []
         if self.accept("GROUP"):
             self.expect("BY")
-            groups = [("__group_%d" % index, self.bind(expression)) for index, expression in enumerate(self.comma_list(self.expression))]
+            groups = [
+                (f"__group_{index:d}", self.bind(expression))
+                for index, expression in enumerate(self.comma_list(self.expression))
+            ]
         expanded = []
         for expression, alias in selected:
             if expression.op != "star":
@@ -312,7 +454,11 @@ class _Parser:
                 continue
             if alias:
                 self.fail("star projection cannot have an alias")
-            matches = [column for column in self.scope if expression.value is None or column.split(".", 1)[0].lower() == expression.value]
+            matches = [
+                column
+                for column in self.scope
+                if expression.value is None or column.split(".", 1)[0].lower() == expression.value
+            ]
             if not matches:
                 self.fail("unknown star qualifier")
             expanded.extend((_Expression("col", value=column), None) for column in matches)
@@ -320,8 +466,16 @@ class _Parser:
         has_aggregates = any(_contains_aggregate(expression) for expression, _ in selected)
         projected = []
         for index, (expression, alias) in enumerate(selected):
-            bound = self.grouped(expression, groups) if has_aggregates or groups else self.bind(expression)
-            name = alias or (expression.value.rsplit(".", 1)[-1] if expression.op == "col" else "expr_%d" % (index + 1))
+            bound = (
+                self.grouped(expression, groups)
+                if has_aggregates or groups
+                else self.bind(expression)
+            )
+            name = alias or (
+                expression.value.rsplit(".", 1)[-1]
+                if expression.op == "col"
+                else f"expr_{index + 1:d}"
+            )
             projected.append((name, bound))
         if len({name.lower() for name, _ in projected}) != len(projected):
             self.fail("duplicate output names require explicit unique aliases")
@@ -333,24 +487,44 @@ class _Parser:
 
         def output_expression(expression, top_level=True):
             if top_level and expression.op == "col" and "." not in expression.value:
-                matches = [name for name, _ in projected if name.lower() == expression.value.lower()]
+                matches = [
+                    name for name, _ in projected if name.lower() == expression.value.lower()
+                ]
                 if matches:
                     return col(matches[0])
-            if top_level and expression.op == "lit" and isinstance(expression.value, int) and not isinstance(expression.value, bool):
+            if (
+                top_level
+                and expression.op == "lit"
+                and isinstance(expression.value, int)
+                and not isinstance(expression.value, bool)
+            ):
                 if not 1 <= expression.value <= len(projected):
                     self.fail("ORDER BY ordinal is out of range")
                 return col(projected[expression.value - 1][0])
-            if top_level and expression.op == "neg" and expression.args[0].op == "lit" and isinstance(expression.args[0].value, int):
+            if (
+                top_level
+                and expression.op == "neg"
+                and expression.args[0].op == "lit"
+                and isinstance(expression.args[0].value, int)
+            ):
                 self.fail("ORDER BY ordinal is out of range")
             try:
-                bound = self.grouped(expression, groups) if has_aggregates or groups else self.bind(expression)
+                bound = (
+                    self.grouped(expression, groups)
+                    if has_aggregates or groups
+                    else self.bind(expression)
+                )
             except SQLParseError:
                 # A compound output expression may contain aliases that do
                 # not exist in the input scope; resolve its operands below.
                 if expression.op == "col" and not top_level and "." not in expression.value:
-                    matches = [name for name, _ in projected if name.lower() == expression.value.lower()]
-                    input_exists = any(column.rsplit(".", 1)[-1].lower() == expression.value.lower()
-                                       for column in self.scope)
+                    matches = [
+                        name for name, _ in projected if name.lower() == expression.value.lower()
+                    ]
+                    input_exists = any(
+                        column.rsplit(".", 1)[-1].lower() == expression.value.lower()
+                        for column in self.scope
+                    )
                     if matches and not input_exists:
                         return col(matches[0])
                 if expression.op in ("col", "aggregate"):

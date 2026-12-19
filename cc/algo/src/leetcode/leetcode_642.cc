@@ -41,13 +41,13 @@ private:
     struct TrieNode {
         unordered_map<char, TrieNode*> children;
         int count;
-        string sentence;  // Store the complete sentence at the end node
+        string sentence; // Store the complete sentence at the end node
         TrieNode() : count(0) {}
     };
-    
+
     TrieNode* root;
     string currentSentence;
-    
+
     void insert(const string& sentence, int time) {
         TrieNode* node = root;
         for (size_t i = 0; i < sentence.size(); i++) {
@@ -60,17 +60,18 @@ private:
         node->count += time;
         node->sentence = sentence;
     }
-    
+
     void dfs(TrieNode* node, vector<pair<int, string> >& candidates) {
         if (node->count > 0) {
-            candidates.push_back(make_pair(-node->count, node->sentence));  // Negative for descending order
+            candidates.push_back(
+                    make_pair(-node->count, node->sentence)); // Negative for descending order
         }
-        for (unordered_map<char, TrieNode*>::iterator it = node->children.begin(); 
+        for (unordered_map<char, TrieNode*>::iterator it = node->children.begin();
              it != node->children.end(); ++it) {
             dfs(it->second, candidates);
         }
     }
-    
+
     vector<string> getTop3(const string& prefix) {
         TrieNode* node = root;
         // Navigate to the prefix node
@@ -80,14 +81,14 @@ private:
             }
             node = node->children[ch];
         }
-        
+
         // Collect all candidates with their counts
         vector<pair<int, string> > candidates;
         dfs(node, candidates);
-        
+
         // Sort: first by count (ascending, since we used negative), then by string (ascending)
         sort(candidates.begin(), candidates.end());
-        
+
         // Get top 3
         vector<string> result;
         for (int i = 0; i < min(3, (int)candidates.size()); i++) {
@@ -95,7 +96,7 @@ private:
         }
         return result;
     }
-    
+
 public:
     AutocompleteSystem(vector<string>& sentences, vector<int>& times) {
         root = new TrieNode();
@@ -104,7 +105,7 @@ public:
             insert(sentences[i], times[i]);
         }
     }
-    
+
     vector<string> input(char c) {
         if (c == '#') {
             // Save the current sentence
@@ -114,10 +115,10 @@ public:
             currentSentence = "";
             return vector<string>();
         }
-        
+
         // Append character to current sentence
         currentSentence += c;
-        
+
         // Return top 3 suggestions
         return getTop3(currentSentence);
     }
@@ -129,38 +130,38 @@ int main() {
     sentences.push_back("island");
     sentences.push_back("iroman");
     sentences.push_back("i love leetcode");
-    
+
     vector<int> times;
     times.push_back(5);
     times.push_back(3);
     times.push_back(2);
     times.push_back(2);
-    
+
     AutocompleteSystem* obj = new AutocompleteSystem(sentences, times);
-    
+
     vector<string> result1 = obj->input('i');
     cout << "Input 'i': ";
     for (size_t i = 0; i < result1.size(); i++) {
         cout << result1[i] << " ";
     }
     cout << endl;
-    
+
     vector<string> result2 = obj->input(' ');
     cout << "Input ' ': ";
     for (size_t i = 0; i < result2.size(); i++) {
         cout << result2[i] << " ";
     }
     cout << endl;
-    
+
     vector<string> result3 = obj->input('a');
     cout << "Input 'a': ";
     for (size_t i = 0; i < result3.size(); i++) {
         cout << result3[i] << " ";
     }
     cout << endl;
-    
+
     vector<string> result4 = obj->input('#');
     cout << "Input '#': (empty)" << endl;
-    
+
     return 0;
 }

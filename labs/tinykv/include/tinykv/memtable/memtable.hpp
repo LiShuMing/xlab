@@ -13,7 +13,7 @@ namespace tinykv {
 
 // MemTable: an in-memory key-value store with ordered iteration.
 class MemTable {
-   public:
+public:
     static constexpr size_t kEntryOverhead = 32;
 
     explicit MemTable();
@@ -40,13 +40,13 @@ class MemTable {
     using Iterator = SkipList<Slice, Slice>::Iterator;
     auto NewIterator() const -> Iterator;
 
-   private:
+private:
     // The SkipList constructor allocates from the arena; initialize it first.
     Arena arena_;
     std::unique_ptr<SkipList<Slice, Slice>> list_;
     mutable std::shared_mutex mutex_;
 };
 
-}  // namespace tinykv
+} // namespace tinykv
 
-#endif  // TINYKV_MEMTABLE_MEMTABLE_HPP_
+#endif // TINYKV_MEMTABLE_MEMTABLE_HPP_

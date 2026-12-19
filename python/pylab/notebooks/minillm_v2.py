@@ -39,17 +39,17 @@ import numpy as np
 class Config:
     vocab_size: int
     d_model: int = 64
-    n_heads: int = 4          # query 头数
-    n_kv_heads: int = 2       # GQA：KV 头数（必须整除 n_heads）
+    n_heads: int = 4  # query 头数
+    n_kv_heads: int = 2  # GQA：KV 头数（必须整除 n_heads）
     n_layers: int = 2
     block_size: int = 32
-    ffn_mult: float = 8.0 / 3.0   # SwiGLU 惯例宽度；d_ff 向上取到 16 的倍数
+    ffn_mult: float = 8.0 / 3.0  # SwiGLU 惯例宽度；d_ff 向上取到 16 的倍数
     rope_theta: float = 10000.0
     lora_r: int = 4
     lora_alpha: float = 8.0
     weight_decay: float = 0.01
     warmup_steps: int = 40
-    final_lr_scale: float = 0.1   # cosine 终点 lr = base_lr * scale
+    final_lr_scale: float = 0.1  # cosine 终点 lr = base_lr * scale
 
     @property
     def d_head(self) -> int:
@@ -124,9 +124,9 @@ def init_params(cfg: Config, rng: np.random.Generator) -> dict:
         p[f"{pre}_wk"] = rng.normal(0, std, size=(d, cfg.d_kv))
         p[f"{pre}_wv"] = rng.normal(0, std, size=(d, cfg.d_kv))
         p[f"{pre}_wo"] = rng.normal(0, std, size=(d, d))
-        p[f"{pre}_w1"] = rng.normal(0, std, size=(d, cfg.d_ff))   # SwiGLU gate
-        p[f"{pre}_w3"] = rng.normal(0, std, size=(d, cfg.d_ff))   # SwiGLU up
-        p[f"{pre}_w2"] = rng.normal(0, std, size=(cfg.d_ff, d))   # SwiGLU down
+        p[f"{pre}_w1"] = rng.normal(0, std, size=(d, cfg.d_ff))  # SwiGLU gate
+        p[f"{pre}_w3"] = rng.normal(0, std, size=(d, cfg.d_ff))  # SwiGLU up
+        p[f"{pre}_w2"] = rng.normal(0, std, size=(cfg.d_ff, d))  # SwiGLU down
     p["lnf_g"] = np.ones(d)
     p["wout"] = rng.normal(0, std, size=(d, cfg.vocab_size))
     return p
@@ -210,10 +210,10 @@ def check_rope_relative_property(cfg: Config, rng: np.random.Generator) -> float
 
 def swiglu_forward(x, w1, w2, w3):
     """silu(z) = z * sigmoid(z)；gate 支路控制 up 支路每个维度的通断。"""
-    a = x @ w1            # gate 支路预激活
+    a = x @ w1  # gate 支路预激活
     sg = sigmoid(a)
-    s = a * sg            # silu
-    b = x @ w3            # up 支路
+    s = a * sg  # silu
+    b = x @ w3  # up 支路
     h = s * b
     return h @ w2, (x, a, sg, b, h)
 
@@ -229,9 +229,9 @@ def swiglu_backward(cfg: Config, params, layer: str, grads: dict, dy, cache):
 
     dh = dy @ params[f"{layer}_w2"].T
     grads[f"{layer}_w2"] += h.reshape(N, -1).T @ dyf
-    ds = dh * b                                   # ∂h/∂s = b
-    db = dh * s                                   # ∂h/∂b = s
-    dsilu = sg * (1.0 + a * (1.0 - sg))           # silu'(a) = sg * (1 + a(1-sg))
+    ds = dh * b  # ∂h/∂s = b
+    db = dh * s  # ∂h/∂b = s
+    dsilu = sg * (1.0 + a * (1.0 - sg))  # silu'(a) = sg * (1 + a(1-sg))
     da = ds * dsilu
     grads[f"{layer}_w1"] += xf.T @ da.reshape(N, -1)
     grads[f"{layer}_w3"] += xf.T @ db.reshape(N, -1)
@@ -253,8 +253,8 @@ def lora_forward(params, cfg: Config, layer: str, name: str, x, base_out):
     if ka not in params:
         return base_out, None
     A, B = params[ka], params[kb]
-    xa = x @ A            # (B,T,r) 降维
-    side = xa @ B         # (B,T,d_out) 升维（wq 为 d，wv 为 n_kv*dh）
+    xa = x @ A  # (B,T,r) 降维
+    side = xa @ B  # (B,T,d_out) 升维（wq 为 d，wv 为 n_kv*dh）
     return base_out + cfg.lora_scale * side, (x, xa)
 
 
@@ -287,28 +287,38 @@ def attention_forward(cfg: Config, params, layer: str, x, cos, sin):
 
     q = x @ params[f"{layer}_wq"]
     q, lq = lora_forward(params, cfg, layer, "wq", x, q)
-    k = x @ params[f"{layer}_wk"]          # (B,T,KH*dh)
+    k = x @ params[f"{layer}_wk"]  # (B,T,KH*dh)
     v = x @ params[f"{layer}_wv"]
     v, lv = lora_forward(params, cfg, layer, "wv", x, v)
 
-    qh = rope_forward(split_heads(q, B, T, H, dh), cos, sin)    # (B,H,T,dh)
-    kh = rope_forward(split_heads(k, B, T, KH, dh), cos, sin)   # (B,KH,T,dh)
+    qh = rope_forward(split_heads(q, B, T, H, dh), cos, sin)  # (B,H,T,dh)
+    kh = rope_forward(split_heads(k, B, T, KH, dh), cos, sin)  # (B,KH,T,dh)
     vh = split_heads(v, B, T, KH, dh)
 
     # GQA：每 1 个 KV 头服务 g 个连续 query 头（repeat_interleave 语义）
-    kh_f = np.repeat(kh, g, axis=1)        # (B,H,T,dh)
+    kh_f = np.repeat(kh, g, axis=1)  # (B,H,T,dh)
     vh_f = np.repeat(vh, g, axis=1)
 
-    scores = np.matmul(qh, np.swapaxes(kh_f, -1, -2)) * s   # (B,H,T,T)
-    mask = np.triu(np.ones((T, T), dtype=bool), k=1)         # 严格上三角：只看过去
+    scores = np.matmul(qh, np.swapaxes(kh_f, -1, -2)) * s  # (B,H,T,T)
+    mask = np.triu(np.ones((T, T), dtype=bool), k=1)  # 严格上三角：只看过去
     scores = np.where(mask, -1e9, scores)
     p_attn = np.exp(scores - scores.max(axis=-1, keepdims=True))
     p_attn /= p_attn.sum(axis=-1, keepdims=True)
-    oh = np.matmul(p_attn, vh_f)                             # (B,H,T,dh)
+    oh = np.matmul(p_attn, vh_f)  # (B,H,T,dh)
     merged = merge_heads(oh, B, T, d)
     out = merged @ params[f"{layer}_wo"]
-    cache = dict(x=x, qh=qh, kh=kh, vh=vh, p_attn=p_attn, merged=merged,
-                 cos=cos, sin=sin, lora_wq=lq, lora_wv=lv)
+    cache = dict(
+        x=x,
+        qh=qh,
+        kh=kh,
+        vh=vh,
+        p_attn=p_attn,
+        merged=merged,
+        cos=cos,
+        sin=sin,
+        lora_wq=lq,
+        lora_wv=lv,
+    )
     return out, cache
 
 
@@ -324,14 +334,14 @@ def attention_backward(cfg: Config, params, grads, layer: str, dout, cache):
     dmerged = dout @ params[f"{layer}_wo"].T
     grads[f"{layer}_wo"] += cache["merged"].reshape(B * T, d).T @ dout.reshape(B * T, d)
 
-    doh = split_heads(dmerged, B, T, H, dh)                  # (B,H,T,dh)
+    doh = split_heads(dmerged, B, T, H, dh)  # (B,H,T,dh)
     kh_f = np.repeat(cache["kh"], g, axis=1)
     vh_f = np.repeat(cache["vh"], g, axis=1)
     dp_attn = np.matmul(doh, np.swapaxes(vh_f, -1, -2))
-    dv_f = np.matmul(np.swapaxes(cache["p_attn"], -1, -2), doh)   # (B,H,T,dh)
+    dv_f = np.matmul(np.swapaxes(cache["p_attn"], -1, -2), doh)  # (B,H,T,dh)
     # softmax 反向：mask 格子 p=0，梯度自然为 0
     dps = cache["p_attn"] * (dp_attn - (dp_attn * cache["p_attn"]).sum(-1, keepdims=True))
-    dqh_rot = np.matmul(dps, kh_f) * s        # 旋转后坐标系下的 dq
+    dqh_rot = np.matmul(dps, kh_f) * s  # 旋转后坐标系下的 dq
     dkh_f_rot = np.matmul(np.swapaxes(dps, -1, -2), cache["qh"]) * s  # 注意：用旋转后的 q，非 doh
 
     # RoPE 反向 = 反向旋转；K/V 头先按 group 求和折回 n_kv，再反向旋转
@@ -362,10 +372,10 @@ def attention_backward(cfg: Config, params, grads, layer: str, dout, cache):
         ka, kb = lora_keys(layer, name)
         A_mat, B_mat = params[ka], params[kb]
         dside = (cfg.lora_scale * dout_pv).reshape(B * T, -1)
-        dxa = dside @ B_mat.T                                  # (B*T, r)
-        grads[ka] += xf.T @ dxa                                # (d,r)
-        grads[kb] += xa.reshape(B * T, -1).T @ dside           # (r,d_out)
-        dnormed += dxa.reshape(B, T, -1) @ A_mat.T             # (B,T,d)
+        dxa = dside @ B_mat.T  # (B*T, r)
+        grads[ka] += xf.T @ dxa  # (d,r)
+        grads[kb] += xa.reshape(B * T, -1).T @ dside  # (r,d_out)
+        dnormed += dxa.reshape(B, T, -1) @ A_mat.T  # (B,T,d)
     return dnormed
 
 
@@ -391,11 +401,18 @@ def forward(params, cfg: Config, idx: np.ndarray, targets=None):
         x_mid = x
         normed2, inv2 = rmsnorm_forward(x, params[f"{pre}_ln2_g"])
         ffn_out, ffn_cache = swiglu_forward(
-            normed2, params[f"{pre}_w1"], params[f"{pre}_w2"], params[f"{pre}_w3"])
+            normed2, params[f"{pre}_w1"], params[f"{pre}_w2"], params[f"{pre}_w3"]
+        )
         x = x_mid + ffn_out  # 残差 2
-        cache[f"l{i}"] = dict(x_in=x_in, inv1=inv1, attn=attn_cache,
-                              x_mid=x_mid, inv2=inv2, normed2=normed2,
-                              ffn=ffn_cache)
+        cache[f"l{i}"] = dict(
+            x_in=x_in,
+            inv1=inv1,
+            attn=attn_cache,
+            x_mid=x_mid,
+            inv2=inv2,
+            normed2=normed2,
+            ffn=ffn_cache,
+        )
 
     x_last = x
     normed_f, invf = rmsnorm_forward(x, params["lnf_g"])
@@ -442,15 +459,13 @@ def backward(cfg: Config, params, cache, targets) -> dict:
         # --- FFN: x = x_mid + swiglu(normed2) ---
         dh2 = dx  # 残差直通
         dnormed2 = swiglu_backward(cfg, params, pre, grads, dx, c["ffn"])
-        dx_mid, dg2 = rmsnorm_backward(dnormed2, c["x_mid"],
-                                       params[f"{pre}_ln2_g"], c["inv2"])
+        dx_mid, dg2 = rmsnorm_backward(dnormed2, c["x_mid"], params[f"{pre}_ln2_g"], c["inv2"])
         grads[f"{pre}_ln2_g"] += dg2
         dh2 = dh2 + dx_mid
 
         # --- attention: x = x_in + attn(ln1(x_in)) ---
         dnormed1 = attention_backward(cfg, params, grads, pre, dh2, c["attn"])
-        dx_in, dg1 = rmsnorm_backward(dnormed1, c["x_in"],
-                                      params[f"{pre}_ln1_g"], c["inv1"])
+        dx_in, dg1 = rmsnorm_backward(dnormed1, c["x_in"], params[f"{pre}_ln1_g"], c["inv1"])
         grads[f"{pre}_ln1_g"] += dg1
         dx = dh2 + dx_in
 
@@ -474,8 +489,15 @@ def decay_keys_of(params) -> set:
 class AdamW:
     """Adam + 解耦权重衰减（AdamW）：衰减项不进动量，直接缩参数。"""
 
-    def __init__(self, keys, wd_keys=frozenset(), weight_decay: float = 0.01,
-                 beta1: float = 0.9, beta2: float = 0.999, eps: float = 1e-8):
+    def __init__(
+        self,
+        keys,
+        wd_keys=frozenset(),
+        weight_decay: float = 0.01,
+        beta1: float = 0.9,
+        beta2: float = 0.999,
+        eps: float = 1e-8,
+    ):
         self.keys = list(keys)
         self.wd_keys = set(wd_keys)
         self.wd = weight_decay
@@ -502,8 +524,7 @@ class AdamW:
                 params[k] -= lr * self.wd * params[k]
 
 
-def cosine_lr(step: int, total: int, base_lr: float, warmup: int,
-              final_scale: float) -> float:
+def cosine_lr(step: int, total: int, base_lr: float, warmup: int, final_scale: float) -> float:
     """线性 warmup → cosine 退火到 base_lr * final_scale。"""
     if step <= warmup:
         return base_lr * step / max(1, warmup)
@@ -527,13 +548,14 @@ def clip_grad_global(grads, keys, max_norm: float):
 
 def sample_batch(data: np.ndarray, block: int, batch: int, rng):
     ix = rng.integers(0, len(data) - block - 1, size=batch)
-    x = np.stack([data[i:i + block] for i in ix])
-    y = np.stack([data[i + 1:i + block + 1] for i in ix])
+    x = np.stack([data[i : i + block] for i in ix])
+    y = np.stack([data[i + 1 : i + block + 1] for i in ix])
     return x, y
 
 
-def numerical_grad_check(cfg: Config, params, data: np.ndarray, rng,
-                         keys, n_checks: int = 4, eps: float = 1e-5):
+def numerical_grad_check(
+    cfg: Config, params, data: np.ndarray, rng, keys, n_checks: int = 4, eps: float = 1e-5
+):
     """中心差分 vs 解析梯度；float64 下相对误差应 < 1e-5。"""
     xb, yb = sample_batch(data, cfg.block_size, 2, rng)
     _, loss0, cache = forward(params, cfg, xb, yb)
@@ -559,9 +581,20 @@ def numerical_grad_check(cfg: Config, params, data: np.ndarray, rng,
     return worst
 
 
-def train(params, cfg: Config, data: np.ndarray, rng, keys, steps: int,
-          lr: float, batch: int, log_every: int, tag: str,
-          wd_keys=frozenset(), schedule: str = "cosine"):
+def train(
+    params,
+    cfg: Config,
+    data: np.ndarray,
+    rng,
+    keys,
+    steps: int,
+    lr: float,
+    batch: int,
+    log_every: int,
+    tag: str,
+    wd_keys=frozenset(),
+    schedule: str = "cosine",
+):
     """keys 决定训练哪些参数：预训练为全部参数，LoRA 阶段只有 A/B（主干冻结）。"""
     opt = AdamW(keys, wd_keys=wd_keys, weight_decay=cfg.weight_decay)
     for step in range(1, steps + 1):
@@ -575,8 +608,10 @@ def train(params, cfg: Config, data: np.ndarray, rng, keys, steps: int,
             lr_eff = lr * min(1.0, step / 20.0)
         opt.step(params, grads, lr_eff)
         if step == 1 or step % log_every == 0:
-            print(f"  [{tag}] step {step:4d}  loss {loss:.4f}  "
-                  f"ppl {np.exp(loss):7.2f}  lr {lr_eff:.2e}")
+            print(
+                f"  [{tag}] step {step:4d}  loss {loss:.4f}  "
+                f"ppl {np.exp(loss):7.2f}  lr {lr_eff:.2e}"
+            )
     return params
 
 
@@ -611,7 +646,7 @@ def prefill(params, cfg: Config, ids: np.ndarray):
     kv = KVCache(cfg)
     for i in range(cfg.n_layers):
         attn = cache[f"l{i}"]["attn"]
-        kv.k[i, :, :T] = attn["kh"][0]   # 已旋转的 K（post-RoPE、pre-repeat）
+        kv.k[i, :, :T] = attn["kh"][0]  # 已旋转的 K（post-RoPE、pre-repeat）
         kv.v[i, :, :T] = attn["vh"][0]
     return logits[0, -1], kv
 
@@ -634,29 +669,31 @@ def decode_step(params, cfg: Config, tok: int, kv: KVCache, pos: int):
         qh = rope_forward(split_heads(q, 1, 1, H, dh), cos, sin)
         kh = rope_forward(split_heads(k, 1, 1, KH, dh), cos, sin)
         vh = split_heads(v, 1, 1, KH, dh)
-        kv.k[i, :, pos:pos + 1] = kh[0]   # O(1) 原地写：(KH,1,dh)
-        kv.v[i, :, pos:pos + 1] = vh[0]
-        K = kv.k[i, :, :pos + 1][None]          # (1,KH,Tk,dh)
-        V = kv.v[i, :, :pos + 1][None]
+        kv.k[i, :, pos : pos + 1] = kh[0]  # O(1) 原地写：(KH,1,dh)
+        kv.v[i, :, pos : pos + 1] = vh[0]
+        K = kv.k[i, :, : pos + 1][None]  # (1,KH,Tk,dh)
+        V = kv.v[i, :, : pos + 1][None]
         kh_f = np.repeat(K, g, axis=1)
         vh_f = np.repeat(V, g, axis=1)
-        scores = np.matmul(qh, np.swapaxes(kh_f, -1, -2)) * s   # (1,H,1,Tk)
+        scores = np.matmul(qh, np.swapaxes(kh_f, -1, -2)) * s  # (1,H,1,Tk)
         p_attn = np.exp(scores - scores.max(axis=-1, keepdims=True))
         p_attn /= p_attn.sum(axis=-1, keepdims=True)
         oh = np.matmul(p_attn, vh_f)
         x = x + merge_heads(oh, 1, 1, d) @ params[f"{pre}_wo"]
 
         normed2, _ = rmsnorm_forward(x, params[f"{pre}_ln2_g"])
-        ffn_out, _ = swiglu_forward(normed2, params[f"{pre}_w1"],
-                                    params[f"{pre}_w2"], params[f"{pre}_w3"])
+        ffn_out, _ = swiglu_forward(
+            normed2, params[f"{pre}_w1"], params[f"{pre}_w2"], params[f"{pre}_w3"]
+        )
         x = x + ffn_out
 
     normed_f, _ = rmsnorm_forward(x, params["lnf_g"])
     return (normed_f @ params["wout"])[0, 0], kv
 
 
-def sample_token(logits: np.ndarray, temperature: float, top_k: int,
-                 rng: np.random.Generator) -> int:
+def sample_token(
+    logits: np.ndarray, temperature: float, top_k: int, rng: np.random.Generator
+) -> int:
     z = logits.astype(np.float64) / temperature
     if top_k and top_k < z.size:
         keep = np.argpartition(z, -top_k)[-top_k:]
@@ -668,8 +705,16 @@ def sample_token(logits: np.ndarray, temperature: float, top_k: int,
     return int(rng.choice(z.size, p=p))
 
 
-def generate(params, cfg: Config, tokenizer, prompt: str, n_new: int,
-             temperature: float = 0.8, top_k: int = 5, rng=None) -> str:
+def generate(
+    params,
+    cfg: Config,
+    tokenizer,
+    prompt: str,
+    n_new: int,
+    temperature: float = 0.8,
+    top_k: int = 5,
+    rng=None,
+) -> str:
     rng = rng or np.random.default_rng(0)
     ids = tokenizer.encode(prompt).tolist()
     logits, kv = prefill(params, cfg, np.array(ids))
@@ -687,11 +732,10 @@ def verify_kv_equivalence(params, cfg: Config, text: str, tokenizer) -> float:
     split = cfg.block_size // 2
     prefix = np.array([ids[:split]])
     logits, kv = prefill(params, cfg, prefix)
-    worst = float(np.abs(
-        forward(params, cfg, prefix)[0][0, -1] - logits).max())
+    worst = float(np.abs(forward(params, cfg, prefix)[0][0, -1] - logits).max())
     for t in range(split, len(ids)):
         logits, kv = decode_step(params, cfg, int(ids[t]), kv, t)
-        full = forward(params, cfg, np.array([ids[:t + 1]]))[0][0, -1]
+        full = forward(params, cfg, np.array([ids[: t + 1]]))[0][0, -1]
         worst = max(worst, float(np.abs(full - logits).max()))
     return worst
 
@@ -778,17 +822,23 @@ def main():
     data_lora = tokenizer.encode(LORA_TEXT)
     projections = [(f"l{i}", n) for i in range(cfg.n_layers) for n in ("wq", "wv")]
 
-    print(f"vocab={cfg.vocab_size} d={cfg.d_model} q_heads={cfg.n_heads} "
-          f"kv_heads={cfg.n_kv_heads} (GQA {cfg.n_heads // cfg.n_kv_heads}:1) "
-          f"layers={cfg.n_layers} block={cfg.block_size} "
-          f"d_ff={cfg.d_ff} (SwiGLU) rope_theta={cfg.rope_theta:g} "
-          f"corpus={len(data_pre)}+{len(data_lora)} chars")
+    print(
+        f"vocab={cfg.vocab_size} d={cfg.d_model} q_heads={cfg.n_heads} "
+        f"kv_heads={cfg.n_kv_heads} (GQA {cfg.n_heads // cfg.n_kv_heads}:1) "
+        f"layers={cfg.n_layers} block={cfg.block_size} "
+        f"d_ff={cfg.d_ff} (SwiGLU) rope_theta={cfg.rope_theta:g} "
+        f"corpus={len(data_pre)}+{len(data_lora)} chars"
+    )
 
     # ---- Stage 0: 数值梯度校验（RoPE/SwiGLU/GQA 全路径）----
     params = init_params(cfg, rng)
-    worst = numerical_grad_check(cfg, params, data_pre, rng,
-                                 keys=["emb", "l0_wq", "l0_wk", "l0_wv",
-                                       "l1_w1", "l1_w2", "l1_w3", "lnf_g", "wout"])
+    worst = numerical_grad_check(
+        cfg,
+        params,
+        data_pre,
+        rng,
+        keys=["emb", "l0_wq", "l0_wk", "l0_wv", "l1_w1", "l1_w2", "l1_w3", "lnf_g", "wout"],
+    )
     print(f"[stage 0] grad check OK: worst rel err = {worst:.2e}")
 
     # ---- Stage 0b: RoPE 相对位置性质 ----
@@ -798,9 +848,20 @@ def main():
 
     # ---- Stage 1: 预训练（AdamW + warmup + cosine 退火）----
     print("[stage 1] pretraining ...")
-    train(params, cfg, data_pre, rng, keys=list(params.keys()),
-          steps=400, lr=3e-3, batch=16, log_every=80, tag="pretrain",
-          wd_keys=decay_keys_of(params), schedule="cosine")
+    train(
+        params,
+        cfg,
+        data_pre,
+        rng,
+        keys=list(params.keys()),
+        steps=400,
+        lr=3e-3,
+        batch=16,
+        log_every=80,
+        tag="pretrain",
+        wd_keys=decay_keys_of(params),
+        schedule="cosine",
+    )
     n_params = sum(p.size for p in params.values())
     print(f"[stage 1] done, {n_params} params (float64, no pos table)")
 
@@ -819,9 +880,11 @@ def main():
     kv0 = KVCache(cfg)
     mha_bytes = kv0.nbytes * (cfg.n_heads // cfg.n_kv_heads)
     print(f"[stage 3] KV cache equivalence OK: max|full - decode| = {worst_kv:.2e}")
-    print(f"[stage 3] preallocated cache = {kv0.nbytes} B "
-          f"(MHA would be {mha_bytes} B, GQA saves "
-          f"{1 - kv0.nbytes / mha_bytes:.0%})")
+    print(
+        f"[stage 3] preallocated cache = {kv0.nbytes} B "
+        f"(MHA would be {mha_bytes} B, GQA saves "
+        f"{1 - kv0.nbytes / mha_bytes:.0%})"
+    )
 
     # ---- Stage 4: INT8 weight-only 量化 ----
     qp = quantized_params(params, cfg)
@@ -832,38 +895,55 @@ def main():
     assert diff < 1.0, f"int8 logit drift too large: {diff:.3f}"
     out_q = generate(qp, cfg, tokenizer, prompt, n_gen, rng=rng, **gen_kw)
     fp_total, int8_total, _ = quant_memory_report(params, cfg)
-    print(f"[stage 4] INT8 quantization: max|Δlogit| = {diff:.2e} "
-          f"(rel {diff / max(1e-9, float(np.abs(logits_fp).max())):.1e})")
-    print(f"[stage 4] greedy generation fp64 vs int8: "
-          f"{'一致' if out_q == out_base else '分歧'} -> {out_q!r}")
-    print(f"[stage 4] memory: {fp_total / 1024:.1f} KB (fp64) -> "
-          f"{int8_total / 1024:.1f} KB, {fp_total / int8_total:.1f}x")
+    print(
+        f"[stage 4] INT8 quantization: max|Δlogit| = {diff:.2e} "
+        f"(rel {diff / max(1e-9, float(np.abs(logits_fp).max())):.1e})"
+    )
+    print(
+        f"[stage 4] greedy generation fp64 vs int8: "
+        f"{'一致' if out_q == out_base else '分歧'} -> {out_q!r}"
+    )
+    print(
+        f"[stage 4] memory: {fp_total / 1024:.1f} KB (fp64) -> "
+        f"{int8_total / 1024:.1f} KB, {fp_total / int8_total:.1f}x"
+    )
 
     # ---- Stage 5: LoRA 注入（B=0 ⇒ 输出逐位不变）----
     inject_lora(params, cfg, rng, projections)
-    diff_init = float(np.abs(
-        forward(params, cfg, probe)[0] - forward(
-            {k: v for k, v in params.items() if ".lora_" not in k},
-            cfg, probe)[0]).max())
+    diff_init = float(
+        np.abs(
+            forward(params, cfg, probe)[0]
+            - forward({k: v for k, v in params.items() if ".lora_" not in k}, cfg, probe)[0]
+        ).max()
+    )
     assert diff_init == 0.0, f"LoRA init should be exact identity, got {diff_init:.2e}"
     print(f"[stage 5] LoRA injected; init identity OK: max|diff| = {diff_init:.1f}")
 
     # 给 B 一点更新再校验 LoRA 梯度：绕开 A=B=0 死锁点，检验的是有效状态
-    for (layer, name) in projections:
+    for layer, name in projections:
         ka, kb = lora_keys(layer, name)
         params[kb] += rng.normal(0, 0.02, size=params[kb].shape)
-    worst_lora = numerical_grad_check(cfg, params, data_lora, rng,
-                                      keys=lora_trainable_keys(params))
+    worst_lora = numerical_grad_check(cfg, params, data_lora, rng, keys=lora_trainable_keys(params))
     print(f"[stage 5] LoRA grad check OK: worst rel err = {worst_lora:.2e}")
 
     # ---- Stage 5: LoRA 微调（冻结主干，只训 A/B）+ 合并 + 行为转变 ----
     print("[stage 5] LoRA finetuning on 'gpu' corpus (base frozen) ...")
     base_backup = {k: params[k].copy() for k in params if ".lora_" not in k}
-    train(params, cfg, data_lora, rng, keys=lora_trainable_keys(params),
-          steps=1200, lr=3e-3, batch=16, log_every=300, tag="lora",
-          wd_keys=frozenset(), schedule="constant")
-    drifted = max(float(np.abs(params[k] - base_backup[k]).max())
-                  for k in base_backup)
+    train(
+        params,
+        cfg,
+        data_lora,
+        rng,
+        keys=lora_trainable_keys(params),
+        steps=1200,
+        lr=3e-3,
+        batch=16,
+        log_every=300,
+        tag="lora",
+        wd_keys=frozenset(),
+        schedule="constant",
+    )
+    drifted = max(float(np.abs(params[k] - base_backup[k]).max()) for k in base_backup)
     print(f"[stage 5] base drift = {drifted:.2e} (0.0 = frozen as expected)")
 
     out_lora = generate(params, cfg, tokenizer, prompt, n_gen, rng=rng, **gen_kw)

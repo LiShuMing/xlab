@@ -68,7 +68,7 @@ public:
             }
         }
 
-        int settled = 0;  // 已确定 best 的节点数，用于判环
+        int settled = 0; // 已确定 best 的节点数，用于判环
         int ans = 0;
 
         while (!ready.empty()) {
@@ -181,7 +181,7 @@ int brute(const string& colors, const vector<vector<int>>& edges) {
     return ans;
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     Solution sol;

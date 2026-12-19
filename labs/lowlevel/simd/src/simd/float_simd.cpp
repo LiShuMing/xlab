@@ -157,12 +157,11 @@ void step_sse_soa(ParticlesSoA& soa, const Centers& centers) {
             const __m128 dx = _mm_sub_ps(_mm_set1_ps(centers.cx[static_cast<size_t>(c)]), px);
             const __m128 dy = _mm_sub_ps(_mm_set1_ps(centers.cy[static_cast<size_t>(c)]), py);
             const __m128 dz = _mm_sub_ps(_mm_set1_ps(centers.cz[static_cast<size_t>(c)]), pz);
-            const __m128 sq = _mm_add_ps(
-                _mm_add_ps(_mm_mul_ps(dx, dx), _mm_mul_ps(dy, dy)),
-                _mm_add_ps(_mm_mul_ps(dz, dz), eps));
+            const __m128 sq = _mm_add_ps(_mm_add_ps(_mm_mul_ps(dx, dx), _mm_mul_ps(dy, dy)),
+                                         _mm_add_ps(_mm_mul_ps(dz, dz), eps));
             const __m128 dist = _mm_max_ps(_mm_sqrt_ps(sq), min_d);
-            const __m128 scale =
-                _mm_div_ps(_mm_set1_ps(centers.mass[static_cast<size_t>(c)]), _mm_mul_ps(sq, dist));
+            const __m128 scale = _mm_div_ps(_mm_set1_ps(centers.mass[static_cast<size_t>(c)]),
+                                            _mm_mul_ps(sq, dist));
             vx = _mm_add_ps(vx, _mm_mul_ps(dx, scale));
             vy = _mm_add_ps(vy, _mm_mul_ps(dy, scale));
             vz = _mm_add_ps(vz, _mm_mul_ps(dz, scale));
@@ -209,13 +208,13 @@ void step_avx2_soa(ParticlesSoA& soa, const Centers& centers) {
             sq = _mm256_fmadd_ps(dy, dy, sq);
             sq = _mm256_fmadd_ps(dz, dz, sq);
 #else
-            const __m256 sq = _mm256_add_ps(
-                _mm256_add_ps(_mm256_mul_ps(dx, dx), _mm256_mul_ps(dy, dy)),
-                _mm256_add_ps(_mm256_mul_ps(dz, dz), eps));
+            const __m256 sq =
+                    _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(dx, dx), _mm256_mul_ps(dy, dy)),
+                                  _mm256_add_ps(_mm256_mul_ps(dz, dz), eps));
 #endif
             const __m256 dist = _mm256_max_ps(_mm256_sqrt_ps(sq), min_d);
-            const __m256 scale = _mm256_div_ps(
-                _mm256_set1_ps(centers.mass[static_cast<size_t>(c)]), _mm256_mul_ps(sq, dist));
+            const __m256 scale = _mm256_div_ps(_mm256_set1_ps(centers.mass[static_cast<size_t>(c)]),
+                                               _mm256_mul_ps(sq, dist));
 #ifdef __FMA__
             vx = _mm256_fmadd_ps(dx, scale, vx);
             vy = _mm256_fmadd_ps(dy, scale, vy);
@@ -268,8 +267,8 @@ void step_avx512_soa(ParticlesSoA& soa, const Centers& centers) {
             sq = _mm512_fmadd_ps(dy, dy, sq);
             sq = _mm512_fmadd_ps(dz, dz, sq);
             const __m512 dist = _mm512_max_ps(_mm512_sqrt_ps(sq), min_d);
-            const __m512 scale = _mm512_div_ps(
-                _mm512_set1_ps(centers.mass[static_cast<size_t>(c)]), _mm512_mul_ps(sq, dist));
+            const __m512 scale = _mm512_div_ps(_mm512_set1_ps(centers.mass[static_cast<size_t>(c)]),
+                                               _mm512_mul_ps(sq, dist));
             vx = _mm512_fmadd_ps(dx, scale, vx);
             vy = _mm512_fmadd_ps(dy, scale, vy);
             vz = _mm512_fmadd_ps(dz, scale, vz);
@@ -308,21 +307,28 @@ struct VariantResult {
 template <class Fn>
 VariantResult run_variant(const std::string& name, int n_particles, int n_centers, int warmup,
                           int iters, const std::vector<ParticleAoS>& ref_vel, ParticlesSoA& soa,
-                          Fn&& fn, bool is_aos = false, std::vector<ParticleAoS>* aos_vel = nullptr) {
+                          Fn&& fn, bool is_aos = false,
+                          std::vector<ParticleAoS>* aos_vel = nullptr) {
     // 1) Equivalence verification on a single clean pass (must be finite and match scalar AoS).
     fn();
     double max_err = 0.0;
     for (int p = 0; p < n_particles; ++p) {
-        const float vx = is_aos ? (*aos_vel)[static_cast<size_t>(p)].x : soa.vx[static_cast<size_t>(p)];
-        const float vy = is_aos ? (*aos_vel)[static_cast<size_t>(p)].y : soa.vy[static_cast<size_t>(p)];
-        const float vz = is_aos ? (*aos_vel)[static_cast<size_t>(p)].z : soa.vz[static_cast<size_t>(p)];
+        const float vx =
+                is_aos ? (*aos_vel)[static_cast<size_t>(p)].x : soa.vx[static_cast<size_t>(p)];
+        const float vy =
+                is_aos ? (*aos_vel)[static_cast<size_t>(p)].y : soa.vy[static_cast<size_t>(p)];
+        const float vz =
+                is_aos ? (*aos_vel)[static_cast<size_t>(p)].z : soa.vz[static_cast<size_t>(p)];
         if (!std::isfinite(vx) || !std::isfinite(vy) || !std::isfinite(vz)) {
             std::cerr << "FAIL: non-finite velocity produced by " << name << " at p=" << p << "\n";
             std::exit(2);
         }
-        max_err = std::max(max_err, static_cast<double>(std::fabs(vx - ref_vel[static_cast<size_t>(p)].x)));
-        max_err = std::max(max_err, static_cast<double>(std::fabs(vy - ref_vel[static_cast<size_t>(p)].y)));
-        max_err = std::max(max_err, static_cast<double>(std::fabs(vz - ref_vel[static_cast<size_t>(p)].z)));
+        max_err = std::max(max_err,
+                           static_cast<double>(std::fabs(vx - ref_vel[static_cast<size_t>(p)].x)));
+        max_err = std::max(max_err,
+                           static_cast<double>(std::fabs(vy - ref_vel[static_cast<size_t>(p)].y)));
+        max_err = std::max(max_err,
+                           static_cast<double>(std::fabs(vz - ref_vel[static_cast<size_t>(p)].z)));
     }
     if (max_err > 1e-3) {
         std::cerr << "FAIL: numerical mismatch for " << name << " max_abs_err=" << max_err << "\n";
@@ -349,14 +355,14 @@ VariantResult run_variant(const std::string& name, int n_particles, int n_center
     r.median_us = pct(0.50);
     r.p95_us = pct(0.95);
     r.p99_us = pct(0.99);
-    const double total_flops =
-        static_cast<double>(n_particles) * static_cast<double>(n_centers) * kFlopsPerInteraction;
+    const double total_flops = static_cast<double>(n_particles) * static_cast<double>(n_centers) *
+                               kFlopsPerInteraction;
     r.gflops = r.median_us > 0.0 ? (total_flops / (r.median_us * 1e-6)) / 1e9 : 0.0;
     r.max_abs_err = max_err;
     return r;
 }
 
-}  // namespace
+} // namespace
 
 int main(int argc, char** argv) {
     // Non-multiple-of-16 default exercises SIMD tail handling as well.
@@ -372,15 +378,24 @@ int main(int argc, char** argv) {
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        if (arg == "--particles" && i + 1 < argc) n_particles = std::atoi(argv[++i]);
-        else if (arg == "--centers" && i + 1 < argc) n_centers = std::atoi(argv[++i]);
-        else if (arg == "--iters" && i + 1 < argc) iters = std::atoi(argv[++i]);
-        else if (arg == "--wait") wait_attach = true;
-        else if (arg == "--json" && i + 1 < argc) json_out = argv[++i];
-        else if (arg == "--git-sha" && i + 1 < argc) git_sha = argv[++i];
-        else if (arg == "--cpu" && i + 1 < argc) cpu_model = argv[++i];
-        else if (arg == "--os" && i + 1 < argc) os_label = argv[++i];
-        else if (arg == "--host-fp" && i + 1 < argc) host_fp = argv[++i];
+        if (arg == "--particles" && i + 1 < argc)
+            n_particles = std::atoi(argv[++i]);
+        else if (arg == "--centers" && i + 1 < argc)
+            n_centers = std::atoi(argv[++i]);
+        else if (arg == "--iters" && i + 1 < argc)
+            iters = std::atoi(argv[++i]);
+        else if (arg == "--wait")
+            wait_attach = true;
+        else if (arg == "--json" && i + 1 < argc)
+            json_out = argv[++i];
+        else if (arg == "--git-sha" && i + 1 < argc)
+            git_sha = argv[++i];
+        else if (arg == "--cpu" && i + 1 < argc)
+            cpu_model = argv[++i];
+        else if (arg == "--os" && i + 1 < argc)
+            os_label = argv[++i];
+        else if (arg == "--host-fp" && i + 1 < argc)
+            host_fp = argv[++i];
     }
 
     if (wait_attach) {
@@ -402,70 +417,70 @@ int main(int argc, char** argv) {
     {
         auto work_vel = vel_aos;
         results.push_back(run_variant(
-            "scalar_aos", n_particles, n_centers, 5, iters, ref_vel, base_soa,
-            [&]() { step_scalar_aos(pos_aos, work_vel, centers); }, true, &work_vel));
+                "scalar_aos", n_particles, n_centers, 5, iters, ref_vel, base_soa,
+                [&]() { step_scalar_aos(pos_aos, work_vel, centers); }, true, &work_vel));
     }
     {
         auto work_soa = base_soa;
-        results.push_back(run_variant(
-            "scalar_soa", n_particles, n_centers, 5, iters, ref_vel, work_soa,
-            [&]() { step_scalar_soa(work_soa, centers); }));
+        results.push_back(run_variant("scalar_soa", n_particles, n_centers, 5, iters, ref_vel,
+                                      work_soa, [&]() { step_scalar_soa(work_soa, centers); }));
     }
     {
         auto work_soa = base_soa;
-        results.push_back(run_variant(
-            "sse_soa", n_particles, n_centers, 5, iters, ref_vel, work_soa,
-            [&]() { step_sse_soa(work_soa, centers); }));
+        results.push_back(run_variant("sse_soa", n_particles, n_centers, 5, iters, ref_vel,
+                                      work_soa, [&]() { step_sse_soa(work_soa, centers); }));
     }
 #ifdef __AVX2__
     {
         auto work_soa = base_soa;
-        results.push_back(run_variant(
-            "avx2_fma_soa", n_particles, n_centers, 5, iters, ref_vel, work_soa,
-            [&]() { step_avx2_soa(work_soa, centers); }));
+        results.push_back(run_variant("avx2_fma_soa", n_particles, n_centers, 5, iters, ref_vel,
+                                      work_soa, [&]() { step_avx2_soa(work_soa, centers); }));
     }
 #endif
 #ifdef __AVX512F__
     {
         auto work_soa = base_soa;
-        results.push_back(run_variant(
-            "avx512_fma_soa", n_particles, n_centers, 5, iters, ref_vel, work_soa,
-            [&]() { step_avx512_soa(work_soa, centers); }));
+        results.push_back(run_variant("avx512_fma_soa", n_particles, n_centers, 5, iters, ref_vel,
+                                      work_soa, [&]() { step_avx512_soa(work_soa, centers); }));
     }
 #endif
 
     const double base_us = results.front().median_us;
-    std::printf("SIMD Particle-Force Benchmark (particles=%d, centers=%d, iters=%d)\n",
-                n_particles, n_centers, iters);
+    std::printf("SIMD Particle-Force Benchmark (particles=%d, centers=%d, iters=%d)\n", n_particles,
+                n_centers, iters);
     for (auto& r : results) {
         r.speedup = r.median_us > 0.0 ? base_us / r.median_us : 0.0;
         std::printf(
-            "%-16s median=%8.1f us  p95=%8.1f  p99=%8.1f  gflops=%6.2f  speedup=%5.2fx  max_err=%.2e\n",
-            r.name.c_str(), r.median_us, r.p95_us, r.p99_us, r.gflops, r.speedup, r.max_abs_err);
+                "%-16s median=%8.1f us  p95=%8.1f  p99=%8.1f  gflops=%6.2f  speedup=%5.2fx  "
+                "max_err=%.2e\n",
+                r.name.c_str(), r.median_us, r.p95_us, r.p99_us, r.gflops, r.speedup,
+                r.max_abs_err);
     }
 
     if (!json_out.empty()) {
-        xlab::bench::Report rep("lowlevel", "SIMD Particle-Force Benchmark (AoS/SoA/SSE/AVX2/AVX-512)",
-                                seed, "1.1");
+        xlab::bench::Report rep("lowlevel",
+                                "SIMD Particle-Force Benchmark (AoS/SoA/SSE/AVX2/AVX-512)", seed,
+                                "1.1");
         rep.set_env(os_label, cpu_model, git_sha);
         if (!host_fp.empty()) rep.add_env("host_fingerprint", host_fp);
         rep.set_suite("simd");
         rep.add_summary("particles", n_particles);
         rep.add_summary("centers", n_centers);
         rep.add_summary("iters", iters);
-        rep.add_note("Deterministic non-zero init + epsilon softening; verified against scalar_aos.");
+        rep.add_note(
+                "Deterministic non-zero init + epsilon softening; verified against scalar_aos.");
         rep.add_metric_spec("median_us", {"lower_is_better", "us", 5.0, 15.0});
         rep.add_metric_spec("gflops", {"higher_is_better", "GFLOP/s", 5.0, 15.0});
         rep.add_metric_spec("speedup_vs_scalar_aos", {"higher_is_better", "x", 5.0, 15.0});
         auto& sec = rep.add_section("Particle-Force SIMD Matrix");
         for (const auto& r : results) {
             sec.add_row(r.name)
-                .set("median_us", std::round(r.median_us * 10.0) / 10.0)
-                .set("p95_us", std::round(r.p95_us * 10.0) / 10.0)
-                .set("p99_us", std::round(r.p99_us * 10.0) / 10.0)
-                .set("gflops", std::round(r.gflops * 100.0) / 100.0)
-                .set("speedup_vs_scalar_aos", std::round(r.speedup * 100.0) / 100.0)
-                .set("max_abs_err", r.max_abs_err);
+                    .set("median_us", std::round(r.median_us * 10.0) / 10.0)
+                    .set("p95_us", std::round(r.p95_us * 10.0) / 10.0)
+                    .set("p99_us", std::round(r.p99_us * 10.0) / 10.0)
+                    .set("gflops", std::round(r.gflops * 100.0) / 100.0)
+                    .set("speedup_vs_scalar_aos", std::round(r.speedup * 100.0) / 100.0)
+                    .set("max_abs_err", r.max_abs_err);
         }
         rep.write_atomic(json_out);
         std::printf("BENCH_REPORT=%s\n", json_out.c_str());

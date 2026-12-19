@@ -35,8 +35,9 @@
 #ifndef __skiplist__cmpPyObject__
 #define __skiplist__cmpPyObject__
 
-#include "Python.h"
 #include <functional>
+
+#include "Python.h"
 
 /**
  * Python 3.8 changed how lambda refcounts were managed and our tests with
@@ -65,7 +66,7 @@ public:
      *
      * @param cmp The CPython comparison function.
      */
-    cmpPyObject(PyObject *cmp=NULL) : cmp_func(cmp) {
+    cmpPyObject(PyObject* cmp = NULL) : cmp_func(cmp) {
 #if SKIPLIST_TRACE_CMPPYOBJECT_REF_COUNTS
         printf("ctor this: %p cmp_func %p", this, cmp_func);
         if (cmp_func) {
@@ -82,7 +83,7 @@ public:
 #endif
     }
     // Compare two objects.
-    bool operator()(PyObject *a, PyObject *b) const;
+    bool operator()(PyObject* a, PyObject* b) const;
     /// Destructor.
     ~cmpPyObject() {
 #if SKIPLIST_TRACE_CMPPYOBJECT_REF_COUNTS
@@ -101,7 +102,7 @@ public:
 #endif
     }
     /// Copying needs to manage the refcount of the cmp_func.
-    cmpPyObject(const cmpPyObject &rhs) {
+    cmpPyObject(const cmpPyObject& rhs) {
         if (&rhs != this) {
             cmp_func = NULL;
 #if SKIPLIST_TRACE_CMPPYOBJECT_REF_COUNTS
@@ -110,16 +111,18 @@ public:
             copy_cmpPyObject(rhs);
         }
     }
+
 private:
     /** Not implemented. */
-    cmpPyObject &operator=(const cmpPyObject &rhs);
+    cmpPyObject& operator=(const cmpPyObject& rhs);
+
 private:
     /**
      * Make a copy managing the reference count.
      *
      * @param rhs
      */
-    void copy_cmpPyObject(const cmpPyObject &rhs) {
+    void copy_cmpPyObject(const cmpPyObject& rhs) {
 #if SKIPLIST_TRACE_CMPPYOBJECT_REF_COUNTS
         if (cmp_func) {
             printf(" ref count was=%ld ", cmp_func->ob_refcnt);
@@ -147,9 +150,10 @@ private:
         Py_XINCREF(cmp_func);
 #endif
     }
+
 private:
     /// The CPython comparison function.
-    PyObject *cmp_func;
+    PyObject* cmp_func;
 };
 
 #endif /* defined(__skiplist__cmpPyObject__) */

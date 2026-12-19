@@ -19,9 +19,7 @@ struct asmbuf {
     uint64_t count;
 };
 
-struct asmbuf *
-asmbuf_create(void)
-{
+struct asmbuf* asmbuf_create(void) {
 #ifdef __APPLE__
     mach_port_t task = mach_task_self();
     vm_address_t address = 0;
@@ -29,17 +27,15 @@ asmbuf_create(void)
     if (result != KERN_SUCCESS) {
         return NULL;
     }
-    return (struct asmbuf *)address;
+    return (struct asmbuf*)address;
 #else
     int prot = PROT_READ | PROT_WRITE;
     int flags = MAP_ANONYMOUS | MAP_PRIVATE;
-    return (struct asmbuf *)mmap(NULL, BUF_PAGE_SIZE, prot, flags, -1, 0);
+    return (struct asmbuf*)mmap(NULL, BUF_PAGE_SIZE, prot, flags, -1, 0);
 #endif
 }
 
-void
-asmbuf_free(struct asmbuf *buf)
-{
+void asmbuf_free(struct asmbuf* buf) {
 #ifdef __APPLE__
     mach_port_t task = mach_task_self();
     vm_deallocate(task, (vm_address_t)buf, BUF_PAGE_SIZE);
@@ -48,9 +44,7 @@ asmbuf_free(struct asmbuf *buf)
 #endif
 }
 
-void
-asmbuf_finalize(struct asmbuf *buf)
-{
+void asmbuf_finalize(struct asmbuf* buf) {
 #ifdef __APPLE__
     mach_port_t task = mach_task_self();
     vm_protect(task, (vm_address_t)buf, BUF_PAGE_SIZE, FALSE, VM_PROT_READ | VM_PROT_EXECUTE);
@@ -59,57 +53,50 @@ asmbuf_finalize(struct asmbuf *buf)
 #endif
 }
 
-void
-asmbuf_ins(struct asmbuf *buf, int size, uint64_t ins)
-{
-    for (int i = size - 1; i >= 0; i--)
-        buf->code[buf->count++] = (ins >> (i * 8)) & 0xff;
+void asmbuf_ins(struct asmbuf* buf, int size, uint64_t ins) {
+    for (int i = size - 1; i >= 0; i--) buf->code[buf->count++] = (ins >> (i * 8)) & 0xff;
 }
 
-void
-asmbuf_immediate(struct asmbuf *buf, int size, const void *value)
-{
+void asmbuf_immediate(struct asmbuf* buf, int size, const void* value) {
     memcpy(buf->code + buf->count, value, size);
     buf->count += size;
 }
 
-int main(void)
-{
+int main(void) {
     /* Compile input program */
-    struct asmbuf *buf = asmbuf_create();
+    struct asmbuf* buf = asmbuf_create();
     asmbuf_ins(buf, 3, 0x4889f8); // mov %rdi, %rax
     int c;
     while ((c = fgetc(stdin)) != '\n' && c != EOF) {
-        if (c == ' ')
-            continue;
+        if (c == ' ') continue;
         char op = c;
         long operand;
         scanf("%ld", &operand);
-        asmbuf_ins(buf, 2, 0x48bf);         // movq  operand, %rdi
+        asmbuf_ins(buf, 2, 0x48bf); // movq  operand, %rdi
         asmbuf_immediate(buf, 8, &operand);
         switch (op) {
         case '+':
-            asmbuf_ins(buf, 3, 0x4801f8);   // add   %rdi, %rax
+            asmbuf_ins(buf, 3, 0x4801f8); // add   %rdi, %rax
             break;
         case '-':
-            asmbuf_ins(buf, 3, 0x4829f8);   // sub   %rdi, %rax
+            asmbuf_ins(buf, 3, 0x4829f8); // sub   %rdi, %rax
             break;
         case '*':
             asmbuf_ins(buf, 4, 0x480fafc7); // imul  %rdi, %rax
             break;
         case '/':
-            asmbuf_ins(buf, 3, 0x4831d2);   // xor   %rdx, %rdx
-            asmbuf_ins(buf, 3, 0x48f7ff);   // idiv  %rdi
+            asmbuf_ins(buf, 3, 0x4831d2); // xor   %rdx, %rdx
+            asmbuf_ins(buf, 3, 0x48f7ff); // idiv  %rdi
             break;
         }
     }
-    asmbuf_ins(buf,  1, 0xc3); // retq
+    asmbuf_ins(buf, 1, 0xc3); // retq
     asmbuf_finalize(buf);
 
     long init;
     unsigned long term;
     scanf("%ld %lu", &init, &term);
-    long (*recurrence)(long) = (long (*)(long))(void *)buf->code;
+    long (*recurrence)(long) = (long (*)(long))(void*)buf->code;
     for (unsigned long i = 0, x = init; i <= term; i++, x = recurrence(x))
         fprintf(stderr, "Term %lu: %ld\n", i, x);
 

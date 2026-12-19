@@ -1,5 +1,6 @@
-#include "../include/fwd.h"
 #include <random>
+
+#include "../include/fwd.h"
 
 /**
 nums1 中数字 x 的 下一个更大元素 是指 x 在 nums2 中对应位置 右侧 的 第一个 比 x 大的元素。
@@ -16,7 +17,7 @@ public:
         // 先对 nums2 一次性算出「值 -> 下一个更大元素」的整张表，
         // 再按 nums1 查表。能这样做是因为题目保证元素不重复（值可以当 key）。
         unordered_map<int, int> nextGreater;
-        stack<int> candidates;  // 单调栈：栈顶是「最靠左的候选」里最小的那个
+        stack<int> candidates; // 单调栈：栈顶是「最靠左的候选」里最小的那个
 
         // 从右往左扫：处理 x 时，它右边的元素都已经进过栈了。
         for (int i = static_cast<int>(nums2.size()) - 1; i >= 0; --i) {
@@ -24,12 +25,12 @@ public:
             // 比 x 小（或等）的候选永远不会再被用到：x 既比它们靠左、又比它们大，把它们挡住了。
             while (!candidates.empty() && candidates.top() <= x) candidates.pop();
             nextGreater[x] = candidates.empty() ? -1 : candidates.top();
-            candidates.push(x);  // 压自己：对更左边的元素而言，x 是一个更新的候选
+            candidates.push(x); // 压自己：对更左边的元素而言，x 是一个更新的候选
         }
 
         vector<int> ans;
         ans.reserve(nums1.size());
-        for (int x : nums1) ans.push_back(nextGreater[x]);  // 题目保证 nums1 是 nums2 的子集
+        for (int x : nums1) ans.push_back(nextGreater[x]); // 题目保证 nums1 是 nums2 的子集
         return ans;
     }
 };
@@ -42,7 +43,7 @@ static vector<int> bruteForce(const vector<int>& nums1, const vector<int>& nums2
         bool seen = false;
         for (int y : nums2) {
             if (!seen) {
-                if (y == x) seen = true;  // 还没走到 x 的位置，继续往右
+                if (y == x) seen = true; // 还没走到 x 的位置，继续往右
                 continue;
             }
             if (y > x) {
@@ -69,16 +70,16 @@ int main() {
         vector<int> nums2;
         vector<int> expect;
     } cases[] = {
-        {{4, 1, 2}, {1, 3, 4, 2}, {-1, 3, -1}},  // 官方样例：4 和 2 右边都没有更大的
-        {{2, 4}, {1, 2, 3, 4}, {3, -1}},         // 2 的下一个更大是 3，4 没有
-        {{1}, {1}, {-1}},                        // 只有一个元素
-        {{3, 2}, {3, 2, 1}, {-1, -1}},           // 全程递减：一个都找不到
-        {{1, 2, 3}, {1, 2, 3}, {2, 3, -1}},      // 全程递增：只有最右边没答案
+            {{4, 1, 2}, {1, 3, 4, 2}, {-1, 3, -1}}, // 官方样例：4 和 2 右边都没有更大的
+            {{2, 4}, {1, 2, 3, 4}, {3, -1}},        // 2 的下一个更大是 3，4 没有
+            {{1}, {1}, {-1}},                       // 只有一个元素
+            {{3, 2}, {3, 2, 1}, {-1, -1}},          // 全程递减：一个都找不到
+            {{1, 2, 3}, {1, 2, 3}, {2, 3, -1}},     // 全程递增：只有最右边没答案
     };
 
     int failed = 0;
     for (const auto& c : cases) {
-        auto nums1 = c.nums1;  // 形参是 vector<int>&（力扣签名），传拷贝才能接 const 用例
+        auto nums1 = c.nums1; // 形参是 vector<int>&（力扣签名），传拷贝才能接 const 用例
         auto nums2 = c.nums2;
         const vector<int> got = solution.nextGreaterElement(nums1, nums2);
         cout << "nextGreaterElement(" << toString(nums1) << ", " << toString(nums2)

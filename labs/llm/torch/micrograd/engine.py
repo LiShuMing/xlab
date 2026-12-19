@@ -6,7 +6,8 @@ reverse-mode autodiff (backpropagation) through a dynamic computational graph.
 """
 
 import math
-from typing import Set, Tuple, Callable, Union
+from collections.abc import Callable
+from typing import Union
 
 
 class Value:
@@ -18,19 +19,15 @@ class Value:
     backward() method.
 
     Example:
-        >>> x = Value(2.0, label='x')
-        >>> y = Value(3.0, label='y')
+        >>> x = Value(2.0, label="x")
+        >>> y = Value(3.0, label="y")
         >>> z = x * y + x**2
         >>> z.backward()
         >>> print(x.grad)  # dz/dx
     """
 
     def __init__(
-        self,
-        data: float,
-        _children: Tuple["Value", ...] = (),
-        _op: str = "",
-        label: str = ""
+        self, data: float, _children: tuple["Value", ...] = (), _op: str = "", label: str = ""
     ) -> None:
         """
         Initialize a Value.
@@ -44,7 +41,7 @@ class Value:
         self.data: float = data
         self.grad: float = 0.0
         self._backward: Callable[[], None] = lambda: None
-        self._prev: Set[Value] = set(_children)
+        self._prev: set[Value] = set(_children)
         self._op: str = _op
         self.label: str = label
 
@@ -63,11 +60,12 @@ class Value:
             New Value representing the sum
         """
         other = other if isinstance(other, Value) else Value(other)
-        out = Value(self.data + other.data, (self, other), '+')
+        out = Value(self.data + other.data, (self, other), "+")
 
         def _backward() -> None:
             self.grad += out.grad
             other.grad += out.grad
+
         out._backward = _backward
 
         return out
@@ -83,16 +81,17 @@ class Value:
             New Value representing the product
         """
         other = other if isinstance(other, Value) else Value(other)
-        out = Value(self.data * other.data, (self, other), '*')
+        out = Value(self.data * other.data, (self, other), "*")
 
         def _backward() -> None:
             self.grad += other.data * out.grad
             other.grad += self.data * out.grad
+
         out._backward = _backward
 
         return out
 
-    def __pow__(self, other: Union[int, float]) -> "Value":
+    def __pow__(self, other: int | float) -> "Value":
         """
         Raise to a power.
 
@@ -106,10 +105,11 @@ class Value:
             AssertionError: If other is not int or float
         """
         assert isinstance(other, (int, float)), "only supporting int/float powers"
-        out = Value(self.data**other, (self,), f'**{other}')
+        out = Value(self.data**other, (self,), f"**{other}")
 
         def _backward() -> None:
-            self.grad += (other * self.data**(other-1)) * out.grad
+            self.grad += (other * self.data ** (other - 1)) * out.grad
+
         out._backward = _backward
 
         return out
@@ -121,10 +121,11 @@ class Value:
         Returns:
             New Value with ReLU applied: max(0, self)
         """
-        out = Value(0 if self.data < 0 else self.data, (self,), 'ReLU')
+        out = Value(0 if self.data < 0 else self.data, (self,), "ReLU")
 
         def _backward() -> None:
             self.grad += (out.data > 0) * out.grad
+
         out._backward = _backward
 
         return out
@@ -137,11 +138,12 @@ class Value:
             New Value with tanh applied
         """
         x = self.data
-        t = (math.exp(2*x) - 1) / (math.exp(2*x) + 1)
-        out = Value(t, (self,), 'tanh')
+        t = (math.exp(2 * x) - 1) / (math.exp(2 * x) + 1)
+        out = Value(t, (self,), "tanh")
 
         def _backward() -> None:
             self.grad += (1 - t**2) * out.grad
+
         out._backward = _backward
 
         return out
@@ -154,10 +156,11 @@ class Value:
             New Value representing exp(self)
         """
         x = self.data
-        out = Value(math.exp(x), (self,), 'exp')
+        out = Value(math.exp(x), (self,), "exp")
 
         def _backward() -> None:
             self.grad += out.data * out.grad
+
         out._backward = _backward
 
         return out
@@ -170,10 +173,11 @@ class Value:
             New Value representing log(self)
         """
         x = self.data
-        out = Value(math.log(x), (self,), 'log')
+        out = Value(math.log(x), (self,), "log")
 
         def _backward() -> None:
             self.grad += (1 / x) * out.grad
+
         out._backward = _backward
 
         return out

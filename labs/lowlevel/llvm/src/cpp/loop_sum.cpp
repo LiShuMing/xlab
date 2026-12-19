@@ -8,13 +8,13 @@
 //   -O3：与 -O2 接近，但可能进一步展开或向量化。
 
 int sum_to(int n) {
-  int acc = 0;
-  for (int i = 0; i < n; ++i) {
-    acc += i;
-  }
-  return acc;
+    int acc = 0;
+    for (int i = 0; i < n; ++i) {
+        acc += i;
+    }
+    return acc;
 }
 
 int main() {
-  return sum_to(10) == 45 ? 0 : 1;
+    return sum_to(10) == 45 ? 0 : 1;
 }

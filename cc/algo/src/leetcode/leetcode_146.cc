@@ -22,6 +22,7 @@ private:
             cache_.erase(key);
         }
     }
+
 public:
     LRUCache(int capacity) : capacity_(capacity) {}
 

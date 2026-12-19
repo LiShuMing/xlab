@@ -27,7 +27,8 @@ public:
 int main() {
     Solution solution;
     vector<int> stock = {1, 2, 3, 4, 5, 1, 1, 1, 1, 1};
-        cout << solution.inventoryManagement(stock) << endl;
-        return 0;
-    }
-};
+    cout << solution.inventoryManagement(stock) << endl;
+    return 0;
+}
+}
+;

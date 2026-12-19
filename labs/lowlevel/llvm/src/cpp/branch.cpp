@@ -7,29 +7,29 @@
 //   count_even 里的 is_even 会被内联，循环里出现 and + icmp + br。
 
 int clamp(int x, int lo, int hi) {
-  if (x < lo) {
-    return lo;
-  }
-  if (x > hi) {
-    return hi;
-  }
-  return x;
+    if (x < lo) {
+        return lo;
+    }
+    if (x > hi) {
+        return hi;
+    }
+    return x;
 }
 
 static int is_even(int x) {
-  return (x & 1) == 0;
+    return (x & 1) == 0;
 }
 
 int count_even(const int* a, int n) {
-  int c = 0;
-  for (int i = 0; i < n; ++i) {
-    if (is_even(a[i])) {
-      ++c;
+    int c = 0;
+    for (int i = 0; i < n; ++i) {
+        if (is_even(a[i])) {
+            ++c;
+        }
     }
-  }
-  return c;
+    return c;
 }
 
 int main() {
-  return clamp(5, 0, 3) == 3 && count_even(nullptr, 0) == 0 ? 0 : 1;
+    return clamp(5, 0, 3) == 3 && count_even(nullptr, 0) == 0 ? 0 : 1;
 }

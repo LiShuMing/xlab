@@ -1,5 +1,6 @@
-#include "../include/fwd.h"
 #include <random>
+
+#include "../include/fwd.h"
 
 // LeetCode 76. 最小覆盖子串
 // 题意：在 s 中找最短的连续子串，使其包含 t 的全部字符（同一字符按重复次数计）。
@@ -26,21 +27,21 @@ public:
         }
 
         int win[256] = {0};
-        int formed = 0;  // 已经凑齐配额的字符种类数
+        int formed = 0; // 已经凑齐配额的字符种类数
         int bestLen = INT_MAX, bestStart = 0, l = 0;
         const int n = static_cast<int>(s.size());
 
         for (int r = 0; r < n; ++r) {
             const unsigned char c = static_cast<unsigned char>(s[r]);
-            if (need[c] > 0 && ++win[c] == need[c]) ++formed;  // 刚好凑齐
+            if (need[c] > 0 && ++win[c] == need[c]) ++formed; // 刚好凑齐
 
-            while (formed == required) {  // 窗口已覆盖 t：先结算，再试着左缩
+            while (formed == required) { // 窗口已覆盖 t：先结算，再试着左缩
                 if (r - l + 1 < bestLen) {
                     bestLen = r - l + 1;
                     bestStart = l;
                 }
                 const unsigned char d = static_cast<unsigned char>(s[l++]);
-                if (need[d] > 0 && win[d]-- == need[d]) --formed;  // 不再凑齐
+                if (need[d] > 0 && win[d]-- == need[d]) --formed; // 不再凑齐
             }
         }
         return bestLen == INT_MAX ? "" : s.substr(bestStart, bestLen);
@@ -75,7 +76,7 @@ string bruteMinWindow(const string& s, const string& t) {
     return best;
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     Solution sol;
@@ -86,15 +87,15 @@ int main() {
         string expect;
     };
     const vector<Case> cases = {
-        {"ADOBECODEBANC", "ABC", "BANC"},          // 题面样例
-        {"a", "a", "a"},                           // 单字符命中
-        {"a", "aa", ""},                           // t 字符数超出 s
-        {"aa", "aa", "aa"},                        // 必须按重复次数覆盖
-        {"cabwefgewcwaefgcf", "cae", "cwae"},      // 窗口内字符乱序
-        {"abc", "cba", "abc"},                     // t 本身是 s 的排列
-        {"ab", "b", "b"},                          // 单字符覆盖
-        {"aaaaaaaaaaaabbbbbcdd", "abcdd", "abbbbbcdd"},  // 重复字符凑配额
-        {"abc", "", ""},                           // t 为空的守卫
+            {"ADOBECODEBANC", "ABC", "BANC"},               // 题面样例
+            {"a", "a", "a"},                                // 单字符命中
+            {"a", "aa", ""},                                // t 字符数超出 s
+            {"aa", "aa", "aa"},                             // 必须按重复次数覆盖
+            {"cabwefgewcwaefgcf", "cae", "cwae"},           // 窗口内字符乱序
+            {"abc", "cba", "abc"},                          // t 本身是 s 的排列
+            {"ab", "b", "b"},                               // 单字符覆盖
+            {"aaaaaaaaaaaabbbbbcdd", "abcdd", "abbbbbcdd"}, // 重复字符凑配额
+            {"abc", "", ""},                                // t 为空的守卫
     };
 
     int failed = 0;
@@ -102,8 +103,8 @@ int main() {
         const string got = sol.minWindow(c.s, c.t);
         const bool ok = (got == c.expect);
         if (!ok) ++failed;
-        cout << (ok ? "PASS" : "FAIL") << "  s=\"" << c.s << "\"  t=\"" << c.t
-             << "\"  got=\"" << got << "\"  expect=\"" << c.expect << "\"" << endl;
+        cout << (ok ? "PASS" : "FAIL") << "  s=\"" << c.s << "\"  t=\"" << c.t << "\"  got=\""
+             << got << "\"  expect=\"" << c.expect << "\"" << endl;
     }
 
     // 随机对拍：小字符集 + 短串，覆盖大量"窗口边界刚好卡住"的情形

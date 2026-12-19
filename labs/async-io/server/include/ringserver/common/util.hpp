@@ -1,13 +1,14 @@
 #ifndef RINGSERVER_COMMON_UTIL_HPP_
 #define RINGSERVER_COMMON_UTIL_HPP_
 
-#include <cerrno>
 #include <fcntl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <cerrno>
 #include <memory>
 #include <string>
-#include <sys/socket.h>
 #include <system_error>
-#include <unistd.h>
 
 namespace ringserver {
 
@@ -86,6 +87,6 @@ inline int LastError() {
     return errno;
 }
 
-}  // namespace ringserver
+} // namespace ringserver
 
-#endif  // RINGSERVER_COMMON_UTIL_HPP_
+#endif // RINGSERVER_COMMON_UTIL_HPP_

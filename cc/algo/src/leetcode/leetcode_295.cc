@@ -4,6 +4,7 @@ class MedianFinder {
 private:
     priority_queue<int, vector<int>, less<int>> lq;
     priority_queue<int, vector<int>, greater<int>> rq;
+
 public:
     MedianFinder() {}
 
@@ -36,9 +37,10 @@ public:
 
 class MedianFinder2 {
 private:
-// use a sorted list to store the numbers
+    // use a sorted list to store the numbers
     vector<int> nums;
     int n;
+
 public:
     MedianFinder2() {}
     void addNum(int num) {
@@ -50,9 +52,9 @@ public:
     }
     double findMedian() {
         if (n % 2 == 0) {
-            return (nums[n/2 - 1] + nums[n/2]) / 2.0;
+            return (nums[n / 2 - 1] + nums[n / 2]) / 2.0;
         } else {
-            return nums[n/2];
+            return nums[n / 2];
         }
     }
 };

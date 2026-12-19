@@ -10,7 +10,7 @@ If there are multiple such minimum-length windows, return the one with the leftm
 Example 1:
 Input: s1 = "abcdebdde", s2 = "bde"
 Output: "bcde"
-Explanation: 
+Explanation:
 "bcde" is the answer because it occurs before "bdde" which has the same length.
 "bcde" is the substring of s1 that contains "b", "d", and "e" in order.
 

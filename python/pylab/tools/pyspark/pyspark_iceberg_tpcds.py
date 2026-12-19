@@ -1,19 +1,12 @@
-
-import os
-
-from datetime import datetime, timedelta
 import random
+from datetime import datetime, timedelta
 from decimal import Decimal
-
-from pyspark import SparkConf
-from pyspark.sql import SparkSession, DataFrame
-from pyspark.sql.functions import lit
 
 from pyspark.sql import SparkSession
 from pyspark.sql.types import *
 
 catalog_name = "local"
-warehouse_path = f"./tmp/iceberg"
+warehouse_path = "./tmp/iceberg"
 target_iceberg_table = f"{catalog_name}.sql_test_db.iceberg_lineitem_utc_1000"
 target_database = f"{catalog_name}.iceberg_partitioned_tpcds_1g_sql_test_db"
 
@@ -96,7 +89,7 @@ create table  if not exists {target_database}.catalog_returns
     cr_reversed_charge        decimal(7,2)                  ,
     cr_store_credit           decimal(7,2)                  ,
     cr_net_loss               decimal(7,2)
-) USING ICEBERG 
+) USING ICEBERG
 PARTITIONED BY (cr_returned_date_sk);
 
 create table  if not exists {target_database}.catalog_sales
@@ -135,7 +128,7 @@ create table  if not exists {target_database}.catalog_sales
     cs_net_paid_inc_ship      decimal(7,2)                  ,
     cs_net_paid_inc_ship_tax  decimal(7,2)                  ,
     cs_net_profit             decimal(7,2)
-)USING ICEBERG 
+)USING ICEBERG
 PARTITIONED BY (cs_sold_date_sk);
 
 create table  if not exists {target_database}.customer_address
@@ -334,7 +327,7 @@ create table  if not exists {target_database}.store_returns
     sr_reversed_charge        decimal(7,2)                  ,
     sr_store_credit           decimal(7,2)                  ,
     sr_net_loss               decimal(7,2)
-)USING ICEBERG 
+)USING ICEBERG
 PARTITIONED BY (sr_returned_date_sk);
 
 
@@ -363,7 +356,7 @@ create table  if not exists {target_database}.store_sales
     ss_net_paid               decimal(7,2)                  ,
     ss_net_paid_inc_tax       decimal(7,2)                  ,
     ss_net_profit             decimal(7,2)
-) USING ICEBERG 
+) USING ICEBERG
 PARTITIONED BY (ss_sold_date_sk);
 
 create table  if not exists {target_database}.store
@@ -475,7 +468,7 @@ create table  if not exists {target_database}.web_returns
     wr_reversed_charge        decimal(7,2)                  ,
     wr_account_credit         decimal(7,2)                  ,
     wr_net_loss               decimal(7,2)
-) USING ICEBERG 
+) USING ICEBERG
 PARTITIONED BY (wr_returned_date_sk);
 
 
@@ -515,7 +508,7 @@ create table  if not exists {target_database}.web_sales
     ws_net_paid_inc_ship      decimal(7,2)                  ,
     ws_net_paid_inc_ship_tax  decimal(7,2)                  ,
     ws_net_profit             decimal(7,2)
-)USING ICEBERG 
+)USING ICEBERG
 PARTITIONED BY (ws_sold_date_sk);
 
 
@@ -549,32 +542,46 @@ create table  if not exists {target_database}.web_site
     web_tax_percentage        decimal(5,2)
 ) USING ICEBERG;
 """
+
+
 def get_spark_session():
-    spark = SparkSession.builder \
-        .appName("Large Dataset Processing") \
-        .config("spark.executor.memory", "8g") \
-        .config("spark.executor.cores", "4") \
-        .config("spark.sql.shuffle.partitions", "50") \
-        .config("spark.memory.fraction", "0.8") \
-        .config("spark.memory.storageFraction", "0.6") \
-        .config("spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions") \
-        .config(f"spark.sql.catalog.{catalog_name}", "org.apache.iceberg.spark.SparkCatalog") \
-        .config(f"spark.sql.catalog.{catalog_name}.type", "hive") \
-        .config(f"spark.sql.catalog.{catalog_name}.uri", "thrift://172.26.194.238:9083") \
-        .config("spark.sql.session.timeZone", "UTC") \
-        .config("spark.jars", "/home/disk1/lishuming/work/spark-3.5.1-bin-hadoop3/jars/iceberg-spark-runtime-3.5_2.12-1.5.1.jar") \
+    spark = (
+        SparkSession.builder.appName("Large Dataset Processing")
+        .config("spark.executor.memory", "8g")
+        .config("spark.executor.cores", "4")
+        .config("spark.sql.shuffle.partitions", "50")
+        .config("spark.memory.fraction", "0.8")
+        .config("spark.memory.storageFraction", "0.6")
+        .config(
+            "spark.sql.extensions",
+            "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions",
+        )
+        .config(f"spark.sql.catalog.{catalog_name}", "org.apache.iceberg.spark.SparkCatalog")
+        .config(f"spark.sql.catalog.{catalog_name}.type", "hive")
+        .config(f"spark.sql.catalog.{catalog_name}.uri", "thrift://172.26.194.238:9083")
+        .config("spark.sql.session.timeZone", "UTC")
+        .config(
+            "spark.jars",
+            "/home/disk1/lishuming/work/spark-3.5.1-bin-hadoop3/jars/iceberg-spark-runtime-3.5_2.12-1.5.1.jar",
+        )
         .getOrCreate()
+    )
 
     spark.conf.set("parquet.block.size", 128 * 1024 * 1024)  # 设置为 128MB
-    spark.conf.set("parquet.page.size", 1 * 1024 * 1024)     # 设置为 1MB
+    spark.conf.set("parquet.page.size", 1 * 1024 * 1024)  # 设置为 1MB
     spark.conf.set("iceberg.write.target-file-size-bytes", 128 * 1024 * 1024)  # 每个文件最大128MB
-    spark.conf.set("iceberg.write.parquet.row-group-size-bytes", 8 * 1024 * 1024)  # 每个RowGroup最大8MB
-    spark.sparkContext.setLogLevel('INFO')
+    spark.conf.set(
+        "iceberg.write.parquet.row-group-size-bytes", 8 * 1024 * 1024
+    )  # 每个RowGroup最大8MB
+    spark.sparkContext.setLogLevel("INFO")
     return spark
 
-'''
+
+"""
 see issue: https://github.com/apache/iceberg/issues/3494
-'''
+"""
+
+
 def create_table(spark: SparkSession, table_name: str):
     query = f"""
     CREATE TABLE IF NOT EXISTS {table_name}(
@@ -613,33 +620,35 @@ def generate_data(year: int):
             break
         commit_date = ship_date + timedelta(days=random.randint(1, 10))
         receipt_date = commit_date + timedelta(days=random.randint(1, 5))
-        data.append((
-            random.randint(1, 1000000),   # l_orderkey
-            random.randint(1, 100000),    # l_partkey
-            random.randint(1, 50000),     # l_suppkey
-            random.randint(1, 10),        # l_linenumber
-            Decimal(round(random.uniform(1, 100), 2)),  # l_quantity
-            Decimal(round(random.uniform(10, 1000), 2)),  # l_extendedprice
-            Decimal(round(random.uniform(0, 0.1), 2)),   # l_discount
-            Decimal(round(random.uniform(0, 0.2), 2)),   # l_tax
-            random.choice(['A', 'B', 'C']),     # l_returnflag
-            random.choice(['O', 'F']),          # l_linestatus
-            ship_date,                          # l_shipdate
-            commit_date,                        # l_commitdate
-            receipt_date,                       # l_receiptdate
-            random.choice(['DELIVER IN PERSON', 'COLLECT FROM STORE']),  # l_shipinstruct
-            random.choice(['AIR', 'RAIL', 'TRUCK']),                    # l_shipmode
-            "Generated comment {}".format(i)    # l_comment
-        ))
+        data.append(
+            (
+                random.randint(1, 1000000),  # l_orderkey
+                random.randint(1, 100000),  # l_partkey
+                random.randint(1, 50000),  # l_suppkey
+                random.randint(1, 10),  # l_linenumber
+                Decimal(round(random.uniform(1, 100), 2)),  # l_quantity
+                Decimal(round(random.uniform(10, 1000), 2)),  # l_extendedprice
+                Decimal(round(random.uniform(0, 0.1), 2)),  # l_discount
+                Decimal(round(random.uniform(0, 0.2), 2)),  # l_tax
+                random.choice(["A", "B", "C"]),  # l_returnflag
+                random.choice(["O", "F"]),  # l_linestatus
+                ship_date,  # l_shipdate
+                commit_date,  # l_commitdate
+                receipt_date,  # l_receiptdate
+                random.choice(["DELIVER IN PERSON", "COLLECT FROM STORE"]),  # l_shipinstruct
+                random.choice(["AIR", "RAIL", "TRUCK"]),  # l_shipmode
+                f"Generated comment {i}",  # l_comment
+            )
+        )
     return data
+
 
 def write_data(spark: SparkSession, data: list, schema: StructType, table_name: str):
     df = spark.createDataFrame(data, schema)
-    df.write \
-        .format("iceberg") \
-        .mode("append") \
-        .option("iceberg.write.timezone", "UTC") \
-        .save(f"{table_name}")
+    df.write.format("iceberg").mode("append").option("iceberg.write.timezone", "UTC").save(
+        f"{table_name}"
+    )
+
 
 def create_table_and_generate_data(spark: SparkSession, year: int, is_drop_table: bool = True):
     # create table
@@ -647,18 +656,46 @@ def create_table_and_generate_data(spark: SparkSession, year: int, is_drop_table
         spark.sql(f"DROP TABLE IF EXISTS {target_iceberg_table}")
     create_table(spark, target_iceberg_table)
 
+
 def create_tpch_tables(spark: SparkSession):
     for ddl in tpcds_ddl.split(";"):
         if ddl.strip() != "":
             print(ddl)
             spark.sql(ddl)
+
+
 if __name__ == "__main__":
     # create spark session
     spark = get_spark_session()
     create_tpch_tables(spark)
     spark.stop()
 
-    table_names = ["call_center", "catalog_page", "catalog_returns", "catalog_sales", "customer_address", "customer_demographics", "customer", "date_dim", "household_demographics", "income_band", "inventory", "item", "promotion", "reason", "ship_mode", "store_returns", "store_sales", "store", "time_dim", "warehouse", "web_page", "web_returns", "web_sales", "web_site"]  
+    table_names = [
+        "call_center",
+        "catalog_page",
+        "catalog_returns",
+        "catalog_sales",
+        "customer_address",
+        "customer_demographics",
+        "customer",
+        "date_dim",
+        "household_demographics",
+        "income_band",
+        "inventory",
+        "item",
+        "promotion",
+        "reason",
+        "ship_mode",
+        "store_returns",
+        "store_sales",
+        "store",
+        "time_dim",
+        "warehouse",
+        "web_page",
+        "web_returns",
+        "web_sales",
+        "web_site",
+    ]
     for table_name in table_names:
         sql = f"insert into iceberg.iceberg_partitioned_tpcds_1g_sql_test_db.{table_name} select * from iceberg.iceberg_tpcds_1g_parquet_snappy.{table_name};"
         print(sql)

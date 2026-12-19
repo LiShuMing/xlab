@@ -13,6 +13,7 @@ def alphasort(arr):
     # 对左右子集进行递归排序，并合并结果
     return alphasort(left) + middle + alphasort(right)
 
+
 def test_alpha_sort():
     arr = ["banana", "apple", "grape", "orange", "kiwi"]
     sorted_arr = alphasort(arr)

@@ -2,7 +2,8 @@
 
 class Solution {
 public:
-    vector<string> findAllRecipes(vector<string>& recipes, vector<vector<string>>& ingredients, vector<string>& supplies) {
+    vector<string> findAllRecipes(vector<string>& recipes, vector<vector<string>>& ingredients,
+                                  vector<string>& supplies) {
         unordered_set<string> supply_set(supplies.begin(), supplies.end());
         // Build the graph
         // graph[ingredient] = list of recipes

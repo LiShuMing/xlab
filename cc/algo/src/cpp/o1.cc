@@ -36,7 +36,6 @@
 //     }
 // };
 
-
 class Solution {
 public:
     std::vector<int> maxSlidingWindow(const std::vector<int>& nums, int k) {
@@ -46,7 +45,7 @@ public:
             return {};
         }
         if (k >= n) {
-            return { *std::max_element(nums.begin(), nums.end()) };
+            return {*std::max_element(nums.begin(), nums.end())};
         }
         std::vector<int> res;
         // queue: store the indices of the elements in the window

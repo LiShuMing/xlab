@@ -120,9 +120,8 @@ Status Server::Start() {
     if (!status.ok()) return status;
 #ifdef __APPLE__
     listen_fd_.reset(socket(AF_INET, SOCK_STREAM, 0));
-    if (listen_fd_.valid() &&
-        (fcntl(listen_fd_.get(), F_SETFL, O_NONBLOCK) < 0 ||
-         fcntl(listen_fd_.get(), F_SETFD, FD_CLOEXEC) < 0))
+    if (listen_fd_.valid() && (fcntl(listen_fd_.get(), F_SETFL, O_NONBLOCK) < 0 ||
+                               fcntl(listen_fd_.get(), F_SETFD, FD_CLOEXEC) < 0))
         return Status::Unknown("cannot configure listen socket");
 #else
     listen_fd_.reset(socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));

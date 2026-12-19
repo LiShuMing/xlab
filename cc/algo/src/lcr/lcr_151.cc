@@ -21,7 +21,7 @@ public:
         }
         vector<vector<int>> result;
         for (int i = 0; i < ans.size(); i++) {
-            if (i % 2 == 0) {   
+            if (i % 2 == 0) {
                 result.push_back(ans[i]);
             } else {
                 reverse(ans[i].begin(), ans[i].end());

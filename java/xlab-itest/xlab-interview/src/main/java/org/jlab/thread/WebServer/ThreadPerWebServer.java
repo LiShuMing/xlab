@@ -17,17 +17,17 @@ import java.net.Socket;
  * 在一定范围内可以提高系统的吞吐量，一旦超出该范围创建更多的线程只会百害无一利
  */
 public class ThreadPerWebServer {
-	public static void main(String[] args) throws IOException {
-		ServerSocket socket = new ServerSocket(80);
-		while (true) {
-			final Socket connetcion = socket.accept();
-			Runnable task = new Runnable() {
-				public void run() {
-					//执行任务
-				}
-			};
-			new Thread(task).start();
-		}
-	}
+    public static void main(String[] args) throws IOException {
+        ServerSocket socket = new ServerSocket(80);
+        while (true) {
+            final Socket connetcion = socket.accept();
+            Runnable task = new Runnable() {
+                public void run() {
+                    //执行任务
+                }
+            };
+            new Thread(task).start();
+        }
+    }
 }
 

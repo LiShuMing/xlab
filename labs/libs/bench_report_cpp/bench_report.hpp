@@ -31,35 +31,35 @@ inline std::string escape_json(const std::string& input) {
     out.reserve(input.size() + 8);
     for (unsigned char c : input) {
         switch (c) {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            case '\b':
-                out += "\\b";
-                break;
-            case '\f':
-                out += "\\f";
-                break;
-            case '\n':
-                out += "\\n";
-                break;
-            case '\r':
-                out += "\\r";
-                break;
-            case '\t':
-                out += "\\t";
-                break;
-            default:
-                if (c < 0x20) {
-                    char buf[8];
-                    std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
-                    out += buf;
-                } else {
-                    out.push_back(static_cast<char>(c));
-                }
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\b':
+            out += "\\b";
+            break;
+        case '\f':
+            out += "\\f";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
+        default:
+            if (c < 0x20) {
+                char buf[8];
+                std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
+                out += buf;
+            } else {
+                out.push_back(static_cast<char>(c));
+            }
         }
     }
     return out;
@@ -82,12 +82,10 @@ inline void write_scalar(std::ostringstream& os, const Scalar& val) {
 }
 
 class Row {
-   public:
+public:
     explicit Row(std::string label) : label_(std::move(label)) {}
 
-    Row& set(std::string key, const char* value) {
-        return set(std::move(key), std::string(value));
-    }
+    Row& set(std::string key, const char* value) { return set(std::move(key), std::string(value)); }
     Row& set(std::string key, std::string value) {
         metrics_.emplace_back(std::move(key), Scalar(std::move(value)));
         return *this;
@@ -96,7 +94,9 @@ class Row {
         metrics_.emplace_back(std::move(key), Scalar(value));
         return *this;
     }
-    Row& set(std::string key, int value) { return set(std::move(key), static_cast<int64_t>(value)); }
+    Row& set(std::string key, int value) {
+        return set(std::move(key), static_cast<int64_t>(value));
+    }
     Row& set(std::string key, double value) {
         metrics_.emplace_back(std::move(key), Scalar(value));
         return *this;
@@ -109,13 +109,13 @@ class Row {
     const std::string& label() const { return label_; }
     const std::vector<std::pair<std::string, Scalar>>& metrics() const { return metrics_; }
 
-   private:
+private:
     std::string label_;
     std::vector<std::pair<std::string, Scalar>> metrics_;
 };
 
 class Section {
-   public:
+public:
     explicit Section(std::string heading) : heading_(std::move(heading)) {}
 
     Row& add_row(std::string label) {
@@ -126,25 +126,25 @@ class Section {
     const std::string& heading() const { return heading_; }
     const std::vector<Row>& rows() const { return rows_; }
 
-   private:
+private:
     std::string heading_;
     std::vector<Row> rows_;
 };
 
 struct MetricSpec {
-    std::string direction;  // "lower_is_better" | "higher_is_better" | "info"
+    std::string direction; // "lower_is_better" | "higher_is_better" | "info"
     std::string unit;
     double warn_pct = -1.0;
     double fail_pct = -1.0;
 };
 
 class Report {
-   public:
+public:
     Report(std::string lab, std::string title, int64_t seed, std::string schema_version = "1.1")
-        : schema_version_(std::move(schema_version)),
-          lab_(std::move(lab)),
-          title_(std::move(title)),
-          seed_(seed) {}
+            : schema_version_(std::move(schema_version)),
+              lab_(std::move(lab)),
+              title_(std::move(title)),
+              seed_(seed) {}
 
     void set_env(std::string os_name, std::string cpu, std::string git_sha) {
         env_os_ = std::move(os_name);
@@ -155,8 +155,12 @@ class Report {
     void add_env(std::string key, Scalar value) {
         extra_env_.emplace_back(std::move(key), std::move(value));
     }
-    void add_env(std::string key, const char* value) { add_env(std::move(key), Scalar(std::string(value))); }
-    void add_env(std::string key, int value) { add_env(std::move(key), Scalar(static_cast<int64_t>(value))); }
+    void add_env(std::string key, const char* value) {
+        add_env(std::move(key), Scalar(std::string(value)));
+    }
+    void add_env(std::string key, int value) {
+        add_env(std::move(key), Scalar(static_cast<int64_t>(value)));
+    }
 
     void set_suite(std::string suite) { suite_ = std::move(suite); }
     void set_generated_at(std::string iso_ts) { generated_at_ = std::move(iso_ts); }
@@ -286,7 +290,7 @@ class Report {
         std::filesystem::rename(tmp, target);
     }
 
-   private:
+private:
     std::string schema_version_;
     std::string lab_;
     std::string title_;
@@ -303,4 +307,4 @@ class Report {
     std::vector<std::pair<std::string, MetricSpec>> metric_specs_;
 };
 
-}  // namespace xlab::bench
+} // namespace xlab::bench

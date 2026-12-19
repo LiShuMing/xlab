@@ -35,19 +35,19 @@ public:
         // find the left highest index
         li[0] = 0;
         for (int i = 1; i < n; i++) {
-            if (height[i] > height[li[i-1]]) {
+            if (height[i] > height[li[i - 1]]) {
                 li[i] = i;
             } else {
-                li[i] = li[i-1];
+                li[i] = li[i - 1];
             }
         }
         // find the right highest index
-        hi[n-1] = n-1;
+        hi[n - 1] = n - 1;
         for (int i = n - 2; i >= 0; i--) {
-            if (height[i] > height[hi[i+1]]) {
+            if (height[i] > height[hi[i + 1]]) {
                 hi[i] = i;
             } else {
-                hi[i] = hi[i+1];
+                hi[i] = hi[i + 1];
             }
         }
         int ans = 0;

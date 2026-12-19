@@ -1,25 +1,25 @@
 #include "../include/fwd.h"
 
 class Solution {
-    public:
-        vector<int> trainingPlan(vector<int>& actions) {
-            int n = actions.size();
-            int l = 0, r = n - 1;
-            while (l < r) {
-                while (l < r && actions[l] % 2 == 1) {
-                    l++;
-                } 
-                while (l < r && actions[r] % 2 == 0) {
-                    r--;
-                }
-                if (l < r) {
-                    swap(actions[l], actions[r]);
-                    l++;
-                }
+public:
+    vector<int> trainingPlan(vector<int>& actions) {
+        int n = actions.size();
+        int l = 0, r = n - 1;
+        while (l < r) {
+            while (l < r && actions[l] % 2 == 1) {
+                l++;
             }
-            return actions;
+            while (l < r && actions[r] % 2 == 0) {
+                r--;
+            }
+            if (l < r) {
+                swap(actions[l], actions[r]);
+                l++;
+            }
         }
-    };
+        return actions;
+    }
+};
 
 int main() {
     Solution solution;

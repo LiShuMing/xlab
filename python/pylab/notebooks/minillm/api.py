@@ -12,18 +12,30 @@ import numpy as np
 from .config import Config
 from .inference import (
     decode_step as _decode_step,
+)
+from .inference import (
     generate as _generate,
+)
+from .inference import (
     prefill as _prefill,
+)
+from .inference import (
     verify_kv_equivalence as _verify_kv_equivalence,
 )
 from .lora import (
     inject_lora as _inject_lora,
+)
+from .lora import (
     lora_trainable_keys as _lora_trainable_keys,
+)
+from .lora import (
     merge_lora as _merge_lora,
 )
-from .model import backward as _backward, forward as _forward
+from .model import backward as _backward
+from .model import forward as _forward
 from .params import LORA_PROJECTIONS, init_params
-from .training import numerical_grad_check as _grad_check, train as _train
+from .training import numerical_grad_check as _grad_check
+from .training import train as _train
 
 
 class TinyGPT:

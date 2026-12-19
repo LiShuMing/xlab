@@ -1,6 +1,6 @@
 #include "../include/fwd.h"
 /**
-Given a string s, return the length of the longest repeating substring(s). 
+Given a string s, return the length of the longest repeating substring(s).
 If no repeating substring exists, return 0.
 
 Example 1:
@@ -22,7 +22,6 @@ Constraints:
 1 <= s.length <= 1500
 s consists of lowercase English letters only.
  */
-
 
 class Solution {
 public:
@@ -63,7 +62,7 @@ public:
         int n = s.size();
         vector<int> suffixArray(n);
         for (int i = 0; i < n; ++i) suffixArray[i] = i;
-        
+
         // Optimized comparison: compare suffixes without creating substrings
         sort(suffixArray.begin(), suffixArray.end(), [&](int a, int b) {
             // Compare suffixes starting at indices a and b
@@ -85,7 +84,7 @@ public:
         // Compute LCP array: LCP[i] = longest common prefix of s.substr(suffixArray[i]) and s.substr(suffixArray[i-1])
         int ans = 0;
         for (int i = 1; i < n; ++i) {
-            int a = suffixArray[i-1];
+            int a = suffixArray[i - 1];
             int b = suffixArray[i];
             int lcp = 0;
             while (a + lcp < n && b + lcp < n && s[a + lcp] == s[b + lcp]) {

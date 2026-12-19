@@ -9,9 +9,10 @@
 //   - Scheduler efficiency
 //   - Context switch performance
 
+#include <atomic>
 #include <chrono>
 #include <iostream>
-#include <atomic>
+
 #include "miniseastar/runtime.hpp"
 
 using namespace std::chrono;
@@ -53,7 +54,7 @@ int main() {
         constexpr int NUM_TASKS = 10;
         constexpr int ROUNDS = 1000;
 
-        std::atomic<int> total_ops{0};
+        std::atomic<int> total_ops {0};
 
         auto start = steady_clock::now();
 
@@ -70,7 +71,8 @@ int main() {
 
         std::cout << "Total operations: " << total_ops.load() << "\n";
         std::cout << "Time: " << elapsed.count() << "ms\n";
-        std::cout << "Ops/sec: " << (total_ops.load() * 1000 / std::max(1LL, elapsed.count())) << "\n\n";
+        std::cout << "Ops/sec: " << (total_ops.load() * 1000 / std::max(1LL, elapsed.count()))
+                  << "\n\n";
     }
 
     // Benchmark 2: Chained awaits
@@ -96,7 +98,8 @@ int main() {
         std::cout << "Chains created: " << ITERATIONS << "\n";
         std::cout << "Chain length: " << CHAIN_LENGTH << "\n";
         std::cout << "Time: " << elapsed.count() << "ms\n";
-        std::cout << "Chains/sec: " << (ITERATIONS * 1000 / std::max(1LL, elapsed.count())) << "\n\n";
+        std::cout << "Chains/sec: " << (ITERATIONS * 1000 / std::max(1LL, elapsed.count()))
+                  << "\n\n";
     }
 
     std::cout << "=== Benchmark Complete ===\n";

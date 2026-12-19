@@ -22,7 +22,7 @@ struct StringComparator : public Comparator<std::string> {
 
 // SkipList test with real SkipList
 class SkipListTest : public testing::Test {
-   protected:
+protected:
     void SetUp() override {
         arena_ = std::make_unique<Arena>();
         comparator_ = std::make_unique<StringComparator>();
@@ -71,5 +71,5 @@ TEST_F(SkipListTest, InsertAndGet) {
     EXPECT_EQ(value, "value3");
 }
 
-}  // namespace
-}  // namespace tinykv
+} // namespace
+} // namespace tinykv

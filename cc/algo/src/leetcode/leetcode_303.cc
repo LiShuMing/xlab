@@ -10,9 +10,7 @@ public:
             prefix[i + 1] = prefix[i] + nums[i];
         }
     }
-    int sumRange(int left, int right) {
-        return prefix[right + 1] - prefix[left];
-    }
+    int sumRange(int left, int right) { return prefix[right + 1] - prefix[left]; }
 };
 int main() {
     vector<int> nums = {1, 2, 3, 4, 5};

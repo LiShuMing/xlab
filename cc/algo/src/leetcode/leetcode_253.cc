@@ -1,6 +1,6 @@
-#include "../include/fwd.h"
-
 #include <random>
+
+#include "../include/fwd.h"
 
 /**
  * LeetCode 253. Meeting Rooms II
@@ -18,7 +18,7 @@ public:
         int rooms = 0;
         for (const auto& iv : intervals) {
             if (!ends.empty() && ends.top() <= iv[0]) {
-                ends.pop();  // 堆顶是最早空出来的房间，能衔接就复用
+                ends.pop(); // 堆顶是最早空出来的房间，能衔接就复用
             } else {
                 ++rooms;
             }
@@ -57,7 +57,7 @@ public:
         iota(order.begin(), order.end(), 0);
         sort(order.begin(), order.end(), [&](int a, int b) {
             if (intervals[a][0] != intervals[b][0]) return intervals[a][0] < intervals[b][0];
-            return intervals[a][1] < intervals[b][1];  // 同起点先排短的，保证输出稳定
+            return intervals[a][1] < intervals[b][1]; // 同起点先排短的，保证输出稳定
         });
         // (空闲时刻, 房间号)
         priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> free_at;
@@ -89,10 +89,10 @@ void dfs(const vector<vector<int>>& iv, vector<vector<int>>& rooms, int idx, int
         best = min(best, static_cast<int>(rooms.size()));
         return;
     }
-    if (static_cast<int>(rooms.size()) >= best) return;  // 已不可能更优
+    if (static_cast<int>(rooms.size()) >= best) return; // 已不可能更优
     int used = rooms.size();
     for (int r = 0; r <= used; ++r) {
-        bool opened = (r == used);  // 新开一间，避免同构枚举
+        bool opened = (r == used); // 新开一间，避免同构枚举
         if (opened) rooms.emplace_back();
         bool ok = true;
         for (int other : rooms[r]) {
@@ -117,7 +117,7 @@ int minRooms(const vector<vector<int>>& iv) {
     return best;
 }
 
-}  // namespace brute
+} // namespace brute
 
 static void printIntervals(const vector<vector<int>>& iv) {
     cout << "[";
@@ -148,9 +148,9 @@ int main() {
     Solution sol;
 
     vector<vector<vector<int>>> cases = {
-        {{0, 30}, {5, 10}, {15, 20}},     // 2：两段各占一间，复用一次
-        {{7, 10}, {2, 4}},                // 1
-        {{1, 3}, {2, 4}, {3, 5}, {4, 6}}  // 2：[1,3) 与 [3,5) 端点相接，可复用
+            {{0, 30}, {5, 10}, {15, 20}},    // 2：两段各占一间，复用一次
+            {{7, 10}, {2, 4}},               // 1
+            {{1, 3}, {2, 4}, {3, 5}, {4, 6}} // 2：[1,3) 与 [3,5) 端点相接，可复用
     };
     for (const auto& iv : cases) {
         auto copy = iv;
@@ -172,7 +172,7 @@ int main() {
 
     mt19937 rng(20261102);
     for (int round = 0; round < 2000; ++round) {
-        int n = rng() % 7;  // 0..6 个区间
+        int n = rng() % 7; // 0..6 个区间
         vector<vector<int>> iv;
         for (int i = 0; i < n; ++i) {
             int s = rng() % 10;

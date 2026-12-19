@@ -20,12 +20,12 @@ class RefreshAndRewriteSuite: MVSuite() {
         val mvName = DEFAULT_MV_NAME
 
         val sql = """
-            select lo_orderdate, count(1), 
-            bitmap_union(to_bitmap(lo_orderkey)), 
-            bitmap_union(to_bitmap(lo_linenumber)), 
-            bitmap_union(to_bitmap(lo_custkey)), 
-            bitmap_union(to_bitmap(lo_suppkey)) 
-            from lineorder 
+            select lo_orderdate, count(1),
+            bitmap_union(to_bitmap(lo_orderkey)),
+            bitmap_union(to_bitmap(lo_linenumber)),
+            bitmap_union(to_bitmap(lo_custkey)),
+            bitmap_union(to_bitmap(lo_suppkey))
+            from lineorder
             group by lo_orderdate
         """.trimIndent()
         val mv = MMaterializedView(mvName, "lo_orderdate", sql)
@@ -37,13 +37,13 @@ class RefreshAndRewriteSuite: MVSuite() {
         sql("set cbo_cte_reuse=false;")
 
         var query = """
-            select lo_orderdate, count(1), count(distinct lo_orderkey), count(distinct lo_linenumber), 
+            select lo_orderdate, count(1), count(distinct lo_orderkey), count(distinct lo_linenumber),
             count(distinct lo_custkey), count(distinct lo_suppkey)
             from lineorder group by lo_orderdate
         """.trimIndent()
         assertContains(query, mvName)
         query = """
-            select lo_orderdate, count(1), count(distinct lo_orderkey), count(distinct lo_linenumber), 
+            select lo_orderdate, count(1), count(distinct lo_orderkey), count(distinct lo_linenumber),
             count(distinct lo_custkey), count(distinct lo_suppkey)
             from lineorder  where lo_orderdate = '1993-01-01' group by lo_orderdate;
         """.trimIndent()
@@ -79,7 +79,7 @@ class RefreshAndRewriteSuite: MVSuite() {
              `collect_success_pv` bigint(20) NULL COMMENT "收藏成功PV",
              `direct_gmv` bigint(20) NULL COMMENT "直接GMV/分",
              `update_time` bigint(20) NULL COMMENT "更新时间"
-           ) ENGINE=OLAP 
+           ) ENGINE=OLAP
            PRIMARY KEY(`venue_id`, `spu_id`, `user_id`, `component_id`, `component_type_desc`, `url_source_name`, `channel_type`, `date`, `hour`, `pt`)
            COMMENT "会场测试表"
            PARTITION BY RANGE(`pt`)
@@ -96,7 +96,7 @@ class RefreshAndRewriteSuite: MVSuite() {
            PARTITION p20240130 VALUES [("2024-01-30"), ("2024-01-31")),
            PARTITION p20240131 VALUES [("2024-01-31"), ("2024-02-01")),
            PARTITION p20240201 VALUES [("2024-02-01"), ("2024-02-02")))
-           DISTRIBUTED BY HASH(`venue_id`, `spu_id`, `user_id`, `component_id`, `component_type_desc`, `url_source_name`, `channel_type`, `date`, `hour`, `pt`) BUCKETS 3 
+           DISTRIBUTED BY HASH(`venue_id`, `spu_id`, `user_id`, `component_id`, `component_type_desc`, `url_source_name`, `channel_type`, `date`, `hour`, `pt`) BUCKETS 3
            PROPERTIES (
            "replication_num" = "1",
            "compression" = "LZ4"

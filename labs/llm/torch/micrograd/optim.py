@@ -4,7 +4,8 @@ Optimizers for micrograd.
 This module provides optimization algorithms for training neural networks.
 """
 
-from typing import Iterable, List
+from collections.abc import Iterable
+
 from micrograd.engine import Value
 
 
@@ -27,7 +28,7 @@ class SGD:
             parameters: Iterable of Value objects to optimize
             lr: Learning rate (step size)
         """
-        self.parameters: List[Value] = list(parameters)
+        self.parameters: list[Value] = list(parameters)
         self.lr: float = lr
 
     def step(self) -> None:

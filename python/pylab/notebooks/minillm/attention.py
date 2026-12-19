@@ -37,8 +37,7 @@ def attention_forward(cfg: Config, params, layer: str, x):
     oh = np.matmul(p_attn, vh)  # (B,H,T,dh)
     merged = merge_heads(oh, B, T, d)
     out = merged @ params[f"{layer}_wo"]
-    cache = dict(x=x, qh=qh, kh=kh, vh=vh, p_attn=p_attn, merged=merged,
-                 lora_wq=lq, lora_wv=lv)
+    cache = dict(x=x, qh=qh, kh=kh, vh=vh, p_attn=p_attn, merged=merged, lora_wq=lq, lora_wv=lv)
     return out, cache
 
 
@@ -81,8 +80,8 @@ def attention_backward(cfg: Config, params, grads, layer: str, dout, cache):
         ka, kb = lora_keys(layer, name)
         A_mat, B_mat = params[ka], params[kb]
         ds = (cfg.lora_scale * dout_pv).reshape(B * T, d)  # (B*T, d)
-        dxa = ds @ B_mat.T                                  # (B*T, r)
-        grads[ka] += xf.T @ dxa                             # (d,r)
-        grads[kb] += xa.reshape(B * T, -1).T @ ds           # (r,d)
-        dnormed += dxa.reshape(B, T, -1) @ A_mat.T          # (B,T,d)
+        dxa = ds @ B_mat.T  # (B*T, r)
+        grads[ka] += xf.T @ dxa  # (d,r)
+        grads[kb] += xa.reshape(B * T, -1).T @ ds  # (r,d)
+        dnormed += dxa.reshape(B, T, -1) @ A_mat.T  # (B,T,d)
     return dnormed

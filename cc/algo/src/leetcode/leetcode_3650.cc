@@ -4,12 +4,14 @@ public:
     int minCost(int n, vector<vector<int>>& edges) {
         // Build graph with asymmetric weights as per problem statement
         vector<vector<std::pair<int, int>>> g(n);
-        for (auto &e : edges) {
+        for (auto& e : edges) {
             g[e[0]].push_back({e[1], e[2]});
             g[e[1]].push_back({e[0], e[2] * 2});
         }
         // Dijkstra's algorithm to find minimum cost
-        priority_queue<std::pair<int, int>, vector<std::pair<int, int>>, greater<std::pair<int, int>>> q;
+        priority_queue<std::pair<int, int>, vector<std::pair<int, int>>,
+                       greater<std::pair<int, int>>>
+                q;
         q.emplace(0, 0);
         vector<int> dist(n, std::numeric_limits<int>::max());
         vector<bool> visited(n, false);

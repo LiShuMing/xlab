@@ -102,8 +102,7 @@ public:
     bool Access(Key key) {
         std::uint64_t value = 0;
         if (cache_.Get(key, value)) {
-            if (value != (key ^ kValueSalt))
-                throw std::runtime_error("reference value mismatch");
+            if (value != (key ^ kValueSalt)) throw std::runtime_error("reference value mismatch");
             return true;
         }
         if (capacity_ != 0) {

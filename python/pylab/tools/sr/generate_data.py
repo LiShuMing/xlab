@@ -1,6 +1,7 @@
-import pandas as pd
-import numpy as np
 from datetime import datetime, timedelta
+
+import numpy as np
+import pandas as pd
 
 # 设置生成数据的数量
 num_rows = 2
@@ -57,7 +58,10 @@ data = {
     "body_size": np.random.randint(0, 5000, size=num_rows),
     "launch": np.random.randint(0, 100, size=num_rows),
     "media_origin_revenue": np.random.uniform(0.1, 5.0, size=num_rows),
-    "data_date": [(datetime.now() - timedelta(minutes=i)).strftime("%Y-%m-%d %H:%M:%S") for i in range(num_rows)]
+    "data_date": [
+        (datetime.now() - timedelta(minutes=i)).strftime("%Y-%m-%d %H:%M:%S")
+        for i in range(num_rows)
+    ],
 }
 
 # 转换为 DataFrame

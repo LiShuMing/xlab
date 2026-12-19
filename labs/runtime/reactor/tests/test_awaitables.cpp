@@ -2,6 +2,7 @@
 // Phase 1: Tests for yield and sleep_for awaitables
 
 #include <gtest/gtest.h>
+
 #include "miniseastar/awaitables.hpp"
 #include "miniseastar/scheduler.hpp"
 #include "miniseastar/task.hpp"
@@ -102,7 +103,7 @@ TEST(AwaitablesTest, SleepDuration) {
         co_await sleep_for(std::chrono::milliseconds(50));
         auto end = std::chrono::steady_clock::now();
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
-        EXPECT_GE(elapsed.count(), 40);  // Allow some tolerance
+        EXPECT_GE(elapsed.count(), 40); // Allow some tolerance
         co_return;
     }();
 

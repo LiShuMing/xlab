@@ -29,10 +29,10 @@ public:
         vector<int> res;
         res.reserve(n);
         long long now = 0;
-        int next = 0;  // idx 中第一个尚未到达的任务
+        int next = 0; // idx 中第一个尚未到达的任务
         while ((int)res.size() < n) {
             if (avail.empty()) {
-                now = max(now, (long long)tasks[idx[next]][0]);  // 空转：跳到下一个到达时刻
+                now = max(now, (long long)tasks[idx[next]][0]); // 空转：跳到下一个到达时刻
             }
             while (next < n && tasks[idx[next]][0] <= now) {
                 avail.push({tasks[idx[next]][1], idx[next]});
@@ -63,7 +63,7 @@ static vector<int> bruteForce(const vector<vector<int>>& tasks) {
                 best = i;
             }
         }
-        if (best < 0) {  // 空转：跳到最早到达的未执行任务
+        if (best < 0) { // 空转：跳到最早到达的未执行任务
             long long jump = -1;
             for (int i = 0; i < n; i++) {
                 if (!done[i] && (jump < 0 || tasks[i][0] < jump)) jump = tasks[i][0];
@@ -86,7 +86,7 @@ int main() {
         vector<vector<int>> snapshot = tasks;
         vector<int> got = sol.getOrder(tasks);
         vector<int> want = bruteForce(tasks);
-        bool untouched = (tasks == snapshot);  // 不允许修改调用方的 tasks
+        bool untouched = (tasks == snapshot); // 不允许修改调用方的 tasks
         bool ok = untouched && (got == want) && (anchor.empty() || got == anchor);
         if (!ok) fail++;
         cout << (ok ? "PASS " : "FAIL ") << name << " -> " << strJoin(got, ",") << endl;
@@ -95,8 +95,17 @@ int main() {
     verify("sample1", {{1, 2}, {2, 4}, {3, 2}, {4, 1}}, {0, 2, 3, 1});
     verify("sample2", {{7, 10}, {7, 12}, {7, 5}, {7, 4}, {7, 2}}, {4, 3, 2, 0, 1});
     verify("sample3",
-           {{19, 13}, {16, 9}, {21, 10}, {32, 25}, {37, 4}, {49, 24}, {2, 15}, {38, 41},
-            {37, 6}, {45, 4}, {5, 33}},
+           {{19, 13},
+            {16, 9},
+            {21, 10},
+            {32, 25},
+            {37, 4},
+            {49, 24},
+            {2, 15},
+            {38, 41},
+            {37, 6},
+            {45, 4},
+            {5, 33}},
            {});
     verify("single", {{5, 7}}, {0});
     verify("idle-gap", {{1, 100}, {200, 1}}, {0, 1});
@@ -116,8 +125,8 @@ int main() {
         vector<int> want = bruteForce(tasks);
         if (got != want || tasks != srvSnapshot) {
             fail++;
-            cout << "FAIL random n=" << n << " want=" << strJoin(want, ",") << " got="
-                 << strJoin(got, ",") << endl;
+            cout << "FAIL random n=" << n << " want=" << strJoin(want, ",")
+                 << " got=" << strJoin(got, ",") << endl;
         }
     }
 

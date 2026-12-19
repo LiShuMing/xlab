@@ -40,5 +40,4 @@ public:
             q.push({i, j - 1});
         }
     }
-
 };

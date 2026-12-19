@@ -1,10 +1,12 @@
-from cryptography.fernet import Fernet
-import sqlite3
 import base64
+import sqlite3
+
+from cryptography.fernet import Fernet
+
 
 def test_cryptography1():
     # key = Fernet.generate_key()
-    key = b'lFZT2MQAFbJkTaS1SJPCXDz6C7lsEcw41aEq-oJGz-I='
+    key = b"lFZT2MQAFbJkTaS1SJPCXDz6C7lsEcw41aEq-oJGz-I="
     print(key)
     cipher = Fernet(key)
     plaintext = ""
@@ -21,6 +23,7 @@ def test_cryptography1():
     encrypted_data = c.fetchone()[0]
     decrypted = cipher.decrypt(encrypted_data).decode()
     print("Decrypted:", decrypted)
+
 
 def test_cryptography2():
     raw_key = b"1234567890abcdef1234567890abcdef"  # 必须是 32 字节

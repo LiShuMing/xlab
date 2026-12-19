@@ -56,7 +56,7 @@ namespace miniseastar {
 class YieldAwaiter {
 public:
     [[nodiscard]] bool await_ready() const noexcept {
-        return false;  // Always suspend
+        return false; // Always suspend
     }
 
     void await_suspend(coroutine_ns::coroutine_handle<> continuation) noexcept {
@@ -74,7 +74,7 @@ public:
  * Convenience function for yielding execution.
  */
 [[nodiscard]] YieldAwaiter yield() noexcept {
-    return YieldAwaiter{};
+    return YieldAwaiter {};
 }
 
 // ============================================================================
@@ -99,17 +99,13 @@ public:
  *
  * @param duration The amount of time to sleep
  */
-template<typename Duration>
+template <typename Duration>
 class SleepAwaiter {
 public:
     explicit SleepAwaiter(Duration duration)
-        : duration_(duration)
-        , wake_time_(std::chrono::steady_clock::now() + duration)
-    {}
+            : duration_(duration), wake_time_(std::chrono::steady_clock::now() + duration) {}
 
-    [[nodiscard]] bool await_ready() const noexcept {
-        return duration_.count() <= 0;
-    }
+    [[nodiscard]] bool await_ready() const noexcept { return duration_.count() <= 0; }
 
     void await_suspend(coroutine_ns::coroutine_handle<> continuation) noexcept {
         // Register timer with the scheduler
@@ -134,7 +130,7 @@ private:
  * @param duration The amount of time to sleep (any Duration type)
  * @return An awaitable that suspends until the duration expires
  */
-template<typename Duration>
+template <typename Duration>
 [[nodiscard]] SleepAwaiter<Duration> sleep_for(Duration duration) {
     return SleepAwaiter<Duration>(duration);
 }
@@ -142,11 +138,11 @@ template<typename Duration>
 /**
  * Sleep for a specified duration (convenience overload for std::chrono).
  */
-[[nodiscard]] SleepAwaiter<std::chrono::milliseconds>
-sleep_for(std::chrono::milliseconds duration) {
+[[nodiscard]] SleepAwaiter<std::chrono::milliseconds> sleep_for(
+        std::chrono::milliseconds duration) {
     return SleepAwaiter<std::chrono::milliseconds>(duration);
 }
 
-}  // namespace miniseastar
+} // namespace miniseastar
 
-#endif  // MINISEASTAR_AWAITABLES_HPP
+#endif // MINISEASTAR_AWAITABLES_HPP

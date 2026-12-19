@@ -43,7 +43,7 @@ namespace coroutine_ns = std;
 namespace miniseastar {
 
 // Forward declaration of Task
-template<typename T>
+template <typename T>
 class Task;
 
 // ============================================================================
@@ -60,7 +60,7 @@ struct TimerEntry {
 
     // Order by wake_time (earliest first for min-heap)
     bool operator<(const TimerEntry& other) const {
-        return wake_time > other.wake_time;  // Reverse for std::priority_queue
+        return wake_time > other.wake_time; // Reverse for std::priority_queue
     }
 };
 
@@ -108,15 +108,13 @@ public:
      *
      * @param handle The coroutine handle to schedule
      */
-    void schedule(coroutine_ns::coroutine_handle<> handle) {
-        ready_queue_.push_back(handle);
-    }
+    void schedule(coroutine_ns::coroutine_handle<> handle) { ready_queue_.push_back(handle); }
 
     /**
      * Schedule a task by extracting its handle.
      * Convenience method for task<T>.
      */
-    template<typename T>
+    template <typename T>
     void schedule(Task<T>& task);
 
     /**
@@ -139,23 +137,17 @@ public:
     /**
      * Get the number of ready coroutines.
      */
-    std::size_t ready_count() const noexcept {
-        return ready_queue_.size();
-    }
+    std::size_t ready_count() const noexcept { return ready_queue_.size(); }
 
     /**
      * Get the number of pending timers.
      */
-    std::size_t timer_count() const noexcept {
-        return timers_.size();
-    }
+    std::size_t timer_count() const noexcept { return timers_.size(); }
 
     /**
      * Check if the scheduler has work to do.
      */
-    bool has_work() const noexcept {
-        return !ready_queue_.empty() || !timers_.empty();
-    }
+    bool has_work() const noexcept { return !ready_queue_.empty() || !timers_.empty(); }
 
     // For use by awaitables
     void add_timer(const TimerEntry& entry);
@@ -181,6 +173,6 @@ inline Scheduler& global_scheduler() {
     return instance;
 }
 
-}  // namespace miniseastar
+} // namespace miniseastar
 
-#endif  // MINISEASTAR_SCHEDULER_HPP
+#endif // MINISEASTAR_SCHEDULER_HPP

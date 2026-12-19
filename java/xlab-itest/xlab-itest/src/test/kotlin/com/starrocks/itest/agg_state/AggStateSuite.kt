@@ -49,23 +49,23 @@ class AggStateSuite : MVSuite() {
 
     fun prepare() {
         val ddl = """
- CREATE TABLE `t1` ( 
-    `k1`  date, 
+ CREATE TABLE `t1` (
+    `k1`  date,
     `k2`  datetime,
-    `k3`  char(20), 
-    `k4`  varchar(20), 
-    `k5`  boolean, 
-    `k6`  tinyint, 
-    `k7`  smallint, 
-    `k8`  int, 
-    `k9`  bigint, 
-    `k10` largeint, 
-    `k11` float, 
-    `k12` double, 
+    `k3`  char(20),
+    `k4`  varchar(20),
+    `k5`  boolean,
+    `k6`  tinyint,
+    `k7`  smallint,
+    `k8`  int,
+    `k9`  bigint,
+    `k10` largeint,
+    `k11` float,
+    `k12` double,
     `k13` decimal(27,9)
-) DUPLICATE KEY(`k1`, `k2`, `k3`, `k4`, `k5`) 
--- PARTITION BY date_trunc('day', %s) 
-DISTRIBUTED BY HASH(`k1`, `k2`, `k3`) 
+) DUPLICATE KEY(`k1`, `k2`, `k3`, `k4`, `k5`)
+-- PARTITION BY date_trunc('day', %s)
+DISTRIBUTED BY HASH(`k1`, `k2`, `k3`)
 PROPERTIES (  "replication_num" = "1");
         """.trimIndent()
         sql(ddl)

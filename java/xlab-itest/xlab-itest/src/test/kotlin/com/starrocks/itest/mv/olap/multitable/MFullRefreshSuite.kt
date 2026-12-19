@@ -18,7 +18,7 @@ from
 ${joinOp} join
 ($defineSql) b
 on a.lo_orderdate = b.lo_orderdate
-group by ${choose}.lo_orderdate 
+group by ${choose}.lo_orderdate
 """.trimIndent()
     }
 
@@ -31,7 +31,7 @@ from
 ($defineSql
 union all
 $defineSql) a
-group by a.lo_orderdate 
+group by a.lo_orderdate
 """.trimIndent()
     }
 

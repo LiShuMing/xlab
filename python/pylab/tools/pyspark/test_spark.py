@@ -1,27 +1,27 @@
-
-import os
-
-from pyspark import SparkConf
-from pyspark.sql import SparkSession, DataFrame
-import pyspark.sql.functions as F
 from pyspark.sql import SparkSession
 
 catalog_name = "local"
 # warehouse_path = f"s3://{bucket_name}/iceberg"
-warehouse_path = f"./tmp/iceberg"
+warehouse_path = "./tmp/iceberg"
 
-spark = SparkSession.builder \
-    .config("spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions") \
-    .config(f"spark.sql.catalog.{catalog_name}", "org.apache.iceberg.spark.SparkCatalog") \
-    .config(f"spark.sql.catalog.{catalog_name}.type", "hive") \
-    .config(f"spark.sql.catalog.{catalog_name}.uri", "thrift://172.26.194.238:9083") \
-    .config("spark.jars", "/home/disk1/lishuming/work/spark-3.5.1-bin-hadoop3/jars/iceberg-spark-runtime-3.5_2.12-1.5.1.jar") \
+spark = (
+    SparkSession.builder.config(
+        "spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions"
+    )
+    .config(f"spark.sql.catalog.{catalog_name}", "org.apache.iceberg.spark.SparkCatalog")
+    .config(f"spark.sql.catalog.{catalog_name}.type", "hive")
+    .config(f"spark.sql.catalog.{catalog_name}.uri", "thrift://172.26.194.238:9083")
+    .config(
+        "spark.jars",
+        "/home/disk1/lishuming/work/spark-3.5.1-bin-hadoop3/jars/iceberg-spark-runtime-3.5_2.12-1.5.1.jar",
+    )
     .getOrCreate()
-    # .config(f"spark.sql.catalog.{catalog_name}.warehouse", warehouse_path) \
-    # .config(f"spark.sql.catalog.{catalog_name}.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog") \
-    # .config(f"spark.sql.catalog.{catalog_name}.io-impl", "org.apache.iceberg.aws.s3.S3FileIO") \
+)
+# .config(f"spark.sql.catalog.{catalog_name}.warehouse", warehouse_path) \
+# .config(f"spark.sql.catalog.{catalog_name}.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog") \
+# .config(f"spark.sql.catalog.{catalog_name}.io-impl", "org.apache.iceberg.aws.s3.S3FileIO") \
 
-spark.sparkContext.setLogLevel('INFO')
+spark.sparkContext.setLogLevel("INFO")
 
 spark.sql("use local.sql_test_db")
 # spark.sql("show tables").show(truncate=False)
@@ -64,22 +64,22 @@ spark.sql(query)
 
 
 # insert_query = f"""
-# insert into test_iceberg_with_month values 
+# insert into test_iceberg_with_month values
 #     (to_date('2025-01-01'), 1.0, 'b'),
 #     (to_date('2025-01-02'), 2.0, 'b'),
 #     (to_date('2025-02-03'), 3.0, 'b'),
 #     (to_date('2025-03-03'), 4.0, 'b'),
 #     (to_date('2025-04-01'), 5.0, 'b');
 # """
-insert_query = f"""
-insert into test_iceberg_with_month values 
+insert_query = """
+insert into test_iceberg_with_month values
     (date('2025-01-01'), 1.0, 'b'),
     (date('2025-01-02'), 2.0, 'b'),
     (date('2025-02-03'), 3.0, 'b'),
     (date('2025-03-03'), 4.0, 'b'),
     (date('2025-04-01'), 5.0, 'b');
 """
-spark.sql(insert_query) 
+spark.sql(insert_query)
 
 # spark.sql("use local.lism")
 # spark.sql("show tables").show(truncate=False)

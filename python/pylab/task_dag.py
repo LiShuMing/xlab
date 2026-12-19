@@ -6,9 +6,9 @@ means ``u`` must complete before ``v`` starts.
 
 from __future__ import annotations
 
+import heapq
 from collections import defaultdict, deque
 from collections.abc import Iterable, Mapping
-import heapq
 from typing import TypeVar
 
 TaskId = TypeVar("TaskId")

@@ -16,16 +16,16 @@ public:
         }
         return result;
     }
-    
+
     string crackPassword(vector<int>& password) {
         if (password.empty()) return "";
-        
+
         // Convert all numbers to strings
         vector<string> strs;
         for (int i = 0; i < password.size(); i++) {
             strs.push_back(intToString(password[i]));
         }
-        
+
         // Sort with custom comparator: a+b < b+a (lexicographically)
         for (int i = 0; i < strs.size(); i++) {
             for (int j = i + 1; j < strs.size(); j++) {
@@ -35,10 +35,10 @@ public:
                     string temp = strs[i];
                     strs[i] = strs[j];
                     strs[j] = temp;
+                }
+            }
         }
-    }
-        }
-        
+
         // Concatenate all strings
         string result = "";
         for (int i = 0; i < strs.size(); i++) {

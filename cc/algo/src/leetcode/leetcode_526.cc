@@ -18,14 +18,14 @@ private:
             ans++;
             return;
         }
-        
+
         for (int i = pos; i < nums.size(); i++) {
             // Check if nums[i] can be placed at position pos
             // Condition: nums[i] % (pos + 1) == 0 || (pos + 1) % nums[i] == 0
             if (nums[i] % (pos + 1) == 0 || (pos + 1) % nums[i] == 0) {
                 swap(nums, pos, i);
                 backtrack(nums, pos + 1, ans);
-                swap(nums, pos, i);  // Backtrack
+                swap(nums, pos, i); // Backtrack
             }
         }
     }

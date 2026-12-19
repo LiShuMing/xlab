@@ -3,7 +3,7 @@ Optimizer interface defining the contract for optimization algorithms.
 """
 
 from abc import ABC, abstractmethod
-from typing import List
+
 from .value import ValueInterface
 
 
@@ -15,11 +15,11 @@ class OptimizerInterface(ABC):
     during training.
     """
 
-    parameters: List[ValueInterface]
+    parameters: list[ValueInterface]
     lr: float
 
     @abstractmethod
-    def __init__(self, parameters: List[ValueInterface], lr: float = 0.01) -> None:
+    def __init__(self, parameters: list[ValueInterface], lr: float = 0.01) -> None:
         """
         Initialize the optimizer.
 

@@ -6,19 +6,18 @@
 
 using namespace std;
 
-
-typedef double v4d __attribute__ (( vector_size(32) ));
+typedef double v4d __attribute__((vector_size(32)));
 
 double a[100], b[100], c[100];
-v4d va[100/4], vb[100/4], vc[100/4];
+v4d va[100 / 4], vb[100 / 4], vc[100 / 4];
 
-void add_simd0(double *a, double *b, double *c, int n) {
+void add_simd0(double* a, double* b, double* c, int n) {
     for (int i = 0; i < n; i++) {
         c[i] = a[i] + b[i];
     }
 }
 
-void add_simd1(double *a, double *b, double *c, int n) {
+void add_simd1(double* a, double* b, double* c, int n) {
     for (int i = 0; i < n; i += 4) {
         __m256d x = _mm256_loadu_pd(&a[i]);
         __m256d y = _mm256_loadu_pd(&b[i]);
@@ -27,7 +26,7 @@ void add_simd1(double *a, double *b, double *c, int n) {
     }
 }
 
-void add_simd2(double *a, double *b, double *c, int n) {
+void add_simd2(double* a, double* b, double* c, int n) {
     for (int i = 0; i < n; i++) {
         c[i] = a[i] + b[i];
     }
@@ -38,7 +37,6 @@ int main() {
         a[i] = i;
         b[i] = i;
     }
-    
 
     add_simd1(a, b, c, 100);
 
@@ -48,7 +46,7 @@ int main() {
         va[i] = _mm256_loadu_pd(&a[i * 4]);
         vb[i] = _mm256_loadu_pd(&b[i * 4]);
     }
-    add_simd0((double *)va, (double *)vb, (double *)vc, 100/4);
+    add_simd0((double*)va, (double*)vb, (double*)vc, 100 / 4);
 
     // for (int i = 0; i < 100/4; i++) {
     //     cout << vc[i] << " ";

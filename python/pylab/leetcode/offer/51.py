@@ -1,4 +1,3 @@
-
 """
 https://doocs.github.io/leetcode/lcof/51/
 """

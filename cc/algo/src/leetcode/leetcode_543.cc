@@ -56,7 +56,6 @@ public:
         int r_d = dfs(r->right, ans);
         ans = max(ans, l_d + r_d);
         return max(l_d, r_d) + 1;
-
     }
 };
 
@@ -74,7 +73,7 @@ int main() {
     root->left->left = new TreeNode(4);
 
     int result = solution.diameterOfBinaryTree(root);
-    cout << "Diameter: " << result << endl;  // Expected: 3 (path 4-2-1-3)
+    cout << "Diameter: " << result << endl; // Expected: 3 (path 4-2-1-3)
 
     // Cleanup
     delete root->left->left;

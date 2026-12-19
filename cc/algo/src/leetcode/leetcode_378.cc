@@ -6,9 +6,7 @@ public:
             int x, y;
             int val;
             Point(int x, int y, int val) : x(x), y(y), val(val) {}
-            bool operator>(const Point& other) const {
-                return val > other.val;
-            }
+            bool operator>(const Point& other) const { return val > other.val; }
         };
         // use a min heap to store the points
         priority_queue<Point, vector<Point>, greater<Point>> pq;
@@ -30,7 +28,7 @@ public:
     int kthSmallest2(vector<vector<int>>& matrix, int k) {
         int n = matrix.size();
         int left = matrix[0][0];
-        int right = matrix[n-1][n-1];
+        int right = matrix[n - 1][n - 1];
         while (left < right) {
             int mid = left + (right - left) / 2;
             int count = 0;

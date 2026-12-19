@@ -42,8 +42,8 @@ struct Stats {
 Stats summarize_samples(std::vector<double> ns_per_op) {
     std::sort(ns_per_op.begin(), ns_per_op.end());
     auto at = [&](double q) {
-        const size_t idx =
-            static_cast<size_t>(std::min<double>(ns_per_op.size() - 1, q * (ns_per_op.size() - 1)));
+        const size_t idx = static_cast<size_t>(
+                std::min<double>(ns_per_op.size() - 1, q * (ns_per_op.size() - 1)));
         return ns_per_op[idx];
     };
     Stats s;
@@ -51,8 +51,9 @@ Stats summarize_samples(std::vector<double> ns_per_op) {
     s.p95_ns = at(0.95);
     s.p99_ns = at(0.99);
     s.mops_s = s.median_ns > 0.0 ? 1000.0 / s.median_ns : 0.0;
-    s.spread_pct = s.median_ns > 0.0 ? ((ns_per_op.back() - ns_per_op.front()) / s.median_ns) * 100.0
-                                     : 0.0;
+    s.spread_pct = s.median_ns > 0.0
+                           ? ((ns_per_op.back() - ns_per_op.front()) / s.median_ns) * 100.0
+                           : 0.0;
     return s;
 }
 
@@ -66,7 +67,7 @@ Stats measure_batch(int warmup, int repeats, int ops_per_repeat, Fn&& fn) {
         fn();
         const auto t1 = Clock::now();
         const double ns =
-            std::chrono::duration<double, std::nano>(t1 - t0).count() / ops_per_repeat;
+                std::chrono::duration<double, std::nano>(t1 - t0).count() / ops_per_repeat;
         samples.push_back(ns);
     }
     return summarize_samples(std::move(samples));
@@ -91,7 +92,7 @@ std::vector<int> make_order(int n, uint32_t seed) {
     return order;
 }
 
-}  // namespace
+} // namespace
 
 int main(int argc, char** argv) {
     int n = 20000;
@@ -104,13 +105,20 @@ int main(int argc, char** argv) {
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        if (arg == "--n" && i + 1 < argc) n = std::atoi(argv[++i]);
-        else if (arg == "--repeats" && i + 1 < argc) repeats = std::atoi(argv[++i]);
-        else if (arg == "--json" && i + 1 < argc) json_out = argv[++i];
-        else if (arg == "--git-sha" && i + 1 < argc) git_sha = argv[++i];
-        else if (arg == "--cpu" && i + 1 < argc) cpu_model = argv[++i];
-        else if (arg == "--os" && i + 1 < argc) os_label = argv[++i];
-        else if (arg == "--host-fp" && i + 1 < argc) host_fp = argv[++i];
+        if (arg == "--n" && i + 1 < argc)
+            n = std::atoi(argv[++i]);
+        else if (arg == "--repeats" && i + 1 < argc)
+            repeats = std::atoi(argv[++i]);
+        else if (arg == "--json" && i + 1 < argc)
+            json_out = argv[++i];
+        else if (arg == "--git-sha" && i + 1 < argc)
+            git_sha = argv[++i];
+        else if (arg == "--cpu" && i + 1 < argc)
+            cpu_model = argv[++i];
+        else if (arg == "--os" && i + 1 < argc)
+            os_label = argv[++i];
+        else if (arg == "--host-fp" && i + 1 < argc)
+            host_fp = argv[++i];
     }
 
     const uint32_t seed = 20261219U;
@@ -132,7 +140,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     const double memtable_bytes_per_entry =
-        static_cast<double>(verify_mt.ApproximateMemoryUsage()) / static_cast<double>(n);
+            static_cast<double>(verify_mt.ApproximateMemoryUsage()) / static_cast<double>(n);
 
     // Put benchmarks
     auto mt_seq_put = measure_batch(2, repeats, n, [&]() {
@@ -222,8 +230,8 @@ int main(int argc, char** argv) {
         std::printf("%-26s median=%8.2f ns/op  p95=%8.2f  p99=%8.2f  mops=%.3f  spread=%.1f%%\n",
                     name, s.median_ns, s.p95_ns, s.p99_ns, s.mops_s, s.spread_pct);
     };
-    std::printf("TinyKV MemTable CLI Benchmark (N=%d, repeats=%d, bytes/entry=%.1f)\n",
-                n, repeats, memtable_bytes_per_entry);
+    std::printf("TinyKV MemTable CLI Benchmark (N=%d, repeats=%d, bytes/entry=%.1f)\n", n, repeats,
+                memtable_bytes_per_entry);
     print_row("memtable_seq_put", mt_seq_put);
     print_row("memtable_rand_put", mt_rand_put);
     print_row("std_map_rand_put", stdmap_rand_put);
@@ -240,7 +248,8 @@ int main(int argc, char** argv) {
         rep.set_suite("quick");
         rep.add_summary("entries", n);
         rep.add_summary("repeats", repeats);
-        rep.add_summary("memtable_bytes_per_entry", std::round(memtable_bytes_per_entry * 10.0) / 10.0);
+        rep.add_summary("memtable_bytes_per_entry",
+                        std::round(memtable_bytes_per_entry * 10.0) / 10.0);
         rep.add_note("Fixed-size pre-generated keys; MemTable iterator SeekToFirst() verified.");
         rep.add_metric_spec("ns_per_op_p50", {"lower_is_better", "ns", 5.0, 15.0});
         rep.add_metric_spec("mops_s", {"higher_is_better", "Mops/s", 5.0, 15.0});
@@ -249,11 +258,11 @@ int main(int argc, char** argv) {
         auto add_stats = [](xlab::bench::Section& sec, const std::string& label, const Stats& s,
                             double bpe = -1.0) {
             auto& row = sec.add_row(label)
-                            .set("ns_per_op_p50", std::round(s.median_ns * 100.0) / 100.0)
-                            .set("ns_per_op_p95", std::round(s.p95_ns * 100.0) / 100.0)
-                            .set("ns_per_op_p99", std::round(s.p99_ns * 100.0) / 100.0)
-                            .set("mops_s", std::round(s.mops_s * 1000.0) / 1000.0)
-                            .set("spread_pct", std::round(s.spread_pct * 10.0) / 10.0);
+                                .set("ns_per_op_p50", std::round(s.median_ns * 100.0) / 100.0)
+                                .set("ns_per_op_p95", std::round(s.p95_ns * 100.0) / 100.0)
+                                .set("ns_per_op_p99", std::round(s.p99_ns * 100.0) / 100.0)
+                                .set("mops_s", std::round(s.mops_s * 1000.0) / 1000.0)
+                                .set("spread_pct", std::round(s.spread_pct * 10.0) / 10.0);
             if (bpe >= 0.0) row.set("bytes_per_entry", std::round(bpe * 10.0) / 10.0);
         };
 

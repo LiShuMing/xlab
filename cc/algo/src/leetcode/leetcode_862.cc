@@ -1,5 +1,6 @@
+#include <random> // fwd.h 没有带入随机数设施，对拍需要
+
 #include "../include/fwd.h"
-#include <random>  // fwd.h 没有带入随机数设施，对拍需要
 
 /**
 LC 862. Shortest Subarray with Sum at Least K（和至少为 K 的最短子数组）
@@ -57,7 +58,7 @@ public:
         }
 
         int best = n + 1;
-        deque<int> cand;  // 候选起点的下标，保证 pre[cand] 严格递增
+        deque<int> cand; // 候选起点的下标，保证 pre[cand] 严格递增
         cand.push_back(0);
         for (int i = 1; i <= n; ++i) {
             // 规则一：队首能结算就结算，结算完永久出队。
@@ -98,7 +99,7 @@ int BruteForce(const vector<int>& nums, int k) {
     return best <= n ? best : -1;
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     int failures = 0;
@@ -200,8 +201,8 @@ int main() {
         const auto start = std::chrono::steady_clock::now();
         const int ans = solution.shortestSubarray(nums, kBig);
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                 std::chrono::steady_clock::now() - start)
-                                 .count();
+                                     std::chrono::steady_clock::now() - start)
+                                     .count();
         expect(ans == kBig, "n=1e5 全 1、k=1e5 -> 应返回 1e5");
         expect(elapsed < 100, "最坏形态耗时 " + std::to_string(elapsed) + "ms，应小于 100ms");
         std::cout << "\n";

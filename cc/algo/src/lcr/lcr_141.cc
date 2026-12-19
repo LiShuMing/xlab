@@ -12,12 +12,12 @@ public:
             cur = next;
         }
         return prev;
-
     }
 };
 int main() {
     Solution solution;
-    ListNode* head = new ListNode(1, new ListNode(2, new ListNode(3, new ListNode(4, new ListNode(5)))));
+    ListNode* head =
+            new ListNode(1, new ListNode(2, new ListNode(3, new ListNode(4, new ListNode(5)))));
     ListNode* result = solution.trainningPlan(head);
     while (result) {
         cout << result->val << " ";

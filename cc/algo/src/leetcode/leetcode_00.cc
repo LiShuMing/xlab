@@ -10,10 +10,9 @@ private:
 
     // cap
     int _cap = 0;
+
 public:
-    LRU(int cap){
-        this->_cap = cap;
-    }
+    LRU(int cap) { this->_cap = cap; }
 
     int get(int k) {
         auto it = _map.find(k);

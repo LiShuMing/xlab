@@ -2,9 +2,7 @@
 
 class Solution {
 public:
-    bool pyramidTransition(string bottom, vector<string>& allowed) {
-        return false;
-    }
+    bool pyramidTransition(string bottom, vector<string>& allowed) { return false; }
 };
 
 int main() {

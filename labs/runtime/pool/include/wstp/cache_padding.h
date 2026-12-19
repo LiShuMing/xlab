@@ -24,13 +24,13 @@ inline constexpr size_t kCacheLineSize = 64;
 // Helper to create padding
 template <size_t N = kCacheLineSize>
 struct CachePadding {
-  char padding[N];
+    char padding[N];
 };
 
 // Insert padding to align to next cache line
 #define WSTP_CACHELINE_PADDING(count) \
-  CachePadding<kCacheLineSize - ((count) % kCacheLineSize)> padding_after_
+    CachePadding<kCacheLineSize - ((count) % kCacheLineSize)> padding_after_
 
-}  // namespace wstp
+} // namespace wstp
 
-#endif  // WSTP_CACHE_PADDING_H_
+#endif // WSTP_CACHE_PADDING_H_

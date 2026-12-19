@@ -33,4 +33,4 @@ int main() {
     int k = 2;
     cout << solution.lengthOfLongestSubstringKDistinct(s, k) << endl;
     return 0;
-}   
+}

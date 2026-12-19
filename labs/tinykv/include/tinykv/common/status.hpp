@@ -8,7 +8,7 @@ namespace tinykv {
 // Status: error return type for operations that may fail.
 // Zero-allocation for OK status (uses small buffer optimization).
 class Status {
-   public:
+public:
     // Factory methods for common status codes
     static auto OK() -> Status { return Status(); }
     static auto NotFound(const std::string& msg = "") -> Status { return Status(kNotFound, msg); }
@@ -57,25 +57,25 @@ class Status {
     // Returns just the message (empty for OK status)
     auto Message() const -> std::string { return message_; }
 
-   private:
+private:
     enum Code { kOk = 0, kNotFound, kCorruption, kInvalidArgument, kIOError, kBusy };
 
     explicit Status(Code code, const std::string& msg = "") : code_(code), message_(msg) {}
 
     static auto CodeToString(Code code) -> const char* {
         switch (code) {
-            case kOk:
-                return "OK";
-            case kNotFound:
-                return "NotFound";
-            case kCorruption:
-                return "Corruption";
-            case kInvalidArgument:
-                return "InvalidArgument";
-            case kIOError:
-                return "IOError";
-            case kBusy:
-                return "Busy";
+        case kOk:
+            return "OK";
+        case kNotFound:
+            return "NotFound";
+        case kCorruption:
+            return "Corruption";
+        case kInvalidArgument:
+            return "InvalidArgument";
+        case kIOError:
+            return "IOError";
+        case kBusy:
+            return "Busy";
         }
         return "Unknown";
     }
@@ -84,6 +84,6 @@ class Status {
     std::string message_;
 };
 
-}  // namespace tinykv
+} // namespace tinykv
 
-#endif  // TINYKV_COMMON_STATUS_HPP_
+#endif // TINYKV_COMMON_STATUS_HPP_

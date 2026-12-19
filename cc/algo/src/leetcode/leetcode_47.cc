@@ -11,7 +11,8 @@ public:
         return result;
     }
 
-    void backtrack(vector<int>& nums, int start, int k, vector<int>& subset, vector<vector<int>>& result) {
+    void backtrack(vector<int>& nums, int start, int k, vector<int>& subset,
+                   vector<vector<int>>& result) {
         if (subset.size() == k) {
             result.push_back(subset);
             return;

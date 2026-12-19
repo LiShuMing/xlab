@@ -12,15 +12,15 @@
 // 这就是 -O2 与 -O3 在 IR 层面最直观的差别之一。
 
 void scale_add(const int* a, const int* b, int* out, int n) {
-  for (int i = 0; i < n; ++i) {
-    out[i] = a[i] * 3 + b[i];
-  }
+    for (int i = 0; i < n; ++i) {
+        out[i] = a[i] * 3 + b[i];
+    }
 }
 
 int main() {
-  int a[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-  int b[8] = {1, 1, 1, 1, 1, 1, 1, 1};
-  int out[8] = {0};
-  scale_add(a, b, out, 8);
-  return out[0] == 4 && out[7] == 25 ? 0 : 1;
+    int a[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    int b[8] = {1, 1, 1, 1, 1, 1, 1, 1};
+    int out[8] = {0};
+    scale_add(a, b, out, 8);
+    return out[0] == 4 && out[7] == 25 ? 0 : 1;
 }

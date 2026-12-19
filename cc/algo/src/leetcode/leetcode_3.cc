@@ -30,12 +30,12 @@ class Solution {
 public:
     // 滑动窗口 + last 数组：左边界直接跳到上次出现位置的右边，不再逐个 erase
     int lengthOfLongestSubstring(string s) {
-        vector<int> last(128, -1);  // last[c] = 字符 c 上一次出现的下标
+        vector<int> last(128, -1); // last[c] = 字符 c 上一次出现的下标
         int ans = 0;
-        int l = -1;  // 窗口左边界的前一个位置（窗口是 (l, i]）
+        int l = -1; // 窗口左边界的前一个位置（窗口是 (l, i]）
         for (int i = 0; i < (int)s.size(); i++) {
             int c = (unsigned char)s[i];
-            l = max(l, last[c]);  // s[i] 若在窗口内出现过，左边界直接跳到它后面
+            l = max(l, last[c]); // s[i] 若在窗口内出现过，左边界直接跳到它后面
             last[c] = i;
             ans = max(ans, i - l);
         }

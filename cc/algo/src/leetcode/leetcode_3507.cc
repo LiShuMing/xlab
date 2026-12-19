@@ -16,7 +16,7 @@ public:
             if (is_non_decreasing) {
                 return ans;
             }
-            
+
             // 找所有相邻对中，和最小的一对
             int n = nums.size();
             int min_index = -1;
@@ -28,7 +28,7 @@ public:
                     min_index = i;
                 }
             }
-            
+
             // 执行替换和删除操作
             nums[min_index] = min_sum;
             for (int k = min_index + 1; k < n - 1; k++) {

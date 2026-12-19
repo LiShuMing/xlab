@@ -16,7 +16,7 @@ namespace tinykv {
 //
 // Thread-safety: Not thread-safe. Caller must synchronize.
 class Arena {
-   public:
+public:
     Arena();
     ~Arena();
 
@@ -49,7 +49,7 @@ class Arena {
         if (array_count < 0 ||
             (array_elem_size != 0 &&
              static_cast<size_t>(array_count) >
-                 (std::numeric_limits<size_t>::max() - base_size) / array_elem_size)) {
+                     (std::numeric_limits<size_t>::max() - base_size) / array_elem_size)) {
             throw std::bad_alloc();
         }
         size_t total_size = base_size + array_elem_size * static_cast<size_t>(array_count);
@@ -63,7 +63,7 @@ class Arena {
     // Approximate memory used (for reporting, not precise).
     auto ApproximateMemoryUsage() const -> size_t { return memory_usage_; }
 
-   private:
+private:
     // Block allocation size - large enough to reduce malloc frequency,
     // but not too large to waste memory.
     static constexpr size_t kBlockSize = 4096;
@@ -90,6 +90,6 @@ class Arena {
     auto AlignUp(char* ptr, size_t alignment) -> char*;
 };
 
-}  // namespace tinykv
+} // namespace tinykv
 
-#endif  // TINYKV_MEMTABLE_ARENA_HPP_
+#endif // TINYKV_MEMTABLE_ARENA_HPP_

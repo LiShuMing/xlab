@@ -3,7 +3,8 @@ Module interface defining the contract for neural network components.
 """
 
 from abc import ABC, abstractmethod
-from typing import List, Sequence
+from collections.abc import Sequence
+
 from .value import ValueInterface
 
 
@@ -29,7 +30,7 @@ class ModuleInterface(ABC):
         pass
 
     @abstractmethod
-    def parameters(self) -> List[ValueInterface]:
+    def parameters(self) -> list[ValueInterface]:
         """
         Get all trainable parameters of this module.
 
@@ -52,7 +53,7 @@ class ModuleInterface(ABC):
 class NeuronInterface(ModuleInterface):
     """Interface for a single neuron."""
 
-    w: List[ValueInterface]
+    w: list[ValueInterface]
     b: ValueInterface
     nonlin: bool
 
@@ -71,7 +72,7 @@ class NeuronInterface(ModuleInterface):
 class LayerInterface(ModuleInterface):
     """Interface for a layer of neurons."""
 
-    neurons: List[NeuronInterface]
+    neurons: list[NeuronInterface]
 
     @abstractmethod
     def __init__(self, nin: int, nout: int, **kwargs) -> None:
@@ -89,10 +90,10 @@ class LayerInterface(ModuleInterface):
 class MLPInterface(ModuleInterface):
     """Interface for Multi-Layer Perceptron."""
 
-    layers: List[LayerInterface]
+    layers: list[LayerInterface]
 
     @abstractmethod
-    def __init__(self, nin: int, nouts: List[int]) -> None:
+    def __init__(self, nin: int, nouts: list[int]) -> None:
         """
         Initialize an MLP.
 

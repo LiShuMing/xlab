@@ -33,15 +33,8 @@ public:
 
 int main() {
     Solution solution;
-    vector<vector<int>> test_cases = {
-        {2, 0, 2, 1, 1, 0},
-        {2, 0, 1},
-        {0},
-        {1},
-        {2},
-        {1, 2, 0}
-    };
-    
+    vector<vector<int>> test_cases = {{2, 0, 2, 1, 1, 0}, {2, 0, 1}, {0}, {1}, {2}, {1, 2, 0}};
+
     for (auto& nums : test_cases) {
         vector<int> original = nums;
         solution.sortColors(nums);

@@ -47,7 +47,8 @@ fi
 # set GCC HOME
 XLAB_GCC_HOME='/opt/rh/gcc-toolset-10/root/usr/'
 if [[ -z ${XLAB_GCC_HOME} ]]; then
-    export XLAB_GCC_HOME=$(dirname `which gcc`)/..
+    XLAB_GCC_HOME="$(dirname "$(command -v gcc)")/.."
+    export XLAB_GCC_HOME
 fi
 
 gcc_ver=`${XLAB_GCC_HOME}/bin/gcc -dumpfullversion -dumpversion`
@@ -58,11 +59,13 @@ if [[ ! "$(printf '%s\n' "$required_ver" "$gcc_ver" | sort -V | head -n1)" = "$r
 fi
 
 # export CLANG COMPATIBLE FLAGS
-export CLANG_COMPATIBLE_FLAGS=`echo | ${XLAB_GCC_HOME}/bin/gcc -Wp,-v -xc++ - -fsyntax-only 2>&1 \
-                | grep -E '^\s+/' | awk '{print "-I" $1}' | tr '\n' ' '`
+CLANG_COMPATIBLE_FLAGS=$(echo | "${XLAB_GCC_HOME}/bin/gcc" -Wp,-v -xc++ - -fsyntax-only 2>&1 \
+                | grep -E '^\s+/' | awk '{print "-I" $1}' | tr '\n' ' ')
+export CLANG_COMPATIBLE_FLAGS
 
 if [[ -z ${JAVA_HOME} ]]; then
-    export JAVA_HOME="$(dirname $(dirname $(readlink -f $(which javac))))"
+    JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+    export JAVA_HOME
     echo "Infered JAVA_HOME=$JAVA_HOME"
 fi
 

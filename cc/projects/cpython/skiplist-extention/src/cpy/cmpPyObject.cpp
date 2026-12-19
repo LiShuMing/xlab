@@ -32,11 +32,12 @@
  * @endcode
  */
 
+#include "cmpPyObject.h"
+
 #include <assert.h>
+
 #include <sstream>
 #include <stdexcept>
-
-#include "cmpPyObject.h"
 
 /**
  * Compare two CPython objects.
@@ -49,7 +50,7 @@
  * @param b
  * @return true if the objects compare equal.
  */
-bool cmpPyObject::operator()(PyObject *a, PyObject *b) const {
+bool cmpPyObject::operator()(PyObject* a, PyObject* b) const {
     bool ret_val;
     long result;
     assert(a);
@@ -68,8 +69,8 @@ bool cmpPyObject::operator()(PyObject *a, PyObject *b) const {
         PyObject_Print(b, stdout, Py_PRINT_RAW);
         printf("\n");
 #endif
-        PyObject *py_result = PyObject_CallFunctionObjArgs(cmp_func, a, b, NULL);
-        if (! py_result) {
+        PyObject* py_result = PyObject_CallFunctionObjArgs(cmp_func, a, b, NULL);
+        if (!py_result) {
             throw std::invalid_argument("Skip list: Compare function fails.");
         }
         // result will be 0, 1 or -1 on failure

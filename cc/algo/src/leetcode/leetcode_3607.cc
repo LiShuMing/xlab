@@ -1,5 +1,5 @@
-#include <numeric>
 #include <functional>
+#include <numeric>
 
 #include "../include/fwd.h"
 class Solution {
@@ -19,7 +19,7 @@ public:
 
         std::function<void(int)> dfs;
         dfs = [&](int x) -> void {
-            belong[x] = heaps.size(); 
+            belong[x] = heaps.size();
             pq.push(x);
             for (int y : g[x]) {
                 if (belong[y] < 0) {

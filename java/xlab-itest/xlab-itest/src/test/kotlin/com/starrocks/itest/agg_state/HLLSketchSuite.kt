@@ -16,10 +16,10 @@ CREATE TABLE t1 (
   id BIGINT NOT NULL,
   province VARCHAR(64),
   age SMALLINT,
-  dt VARCHAR(10) NOT NULL 
+  dt VARCHAR(10) NOT NULL
 )
 DUPLICATE KEY(id)
--- PARTITION BY (province, dt) 
+-- PARTITION BY (province, dt)
 DISTRIBUTED BY HASH(id) BUCKETS 16;
         """.trimIndent()
         sql(ddl)
@@ -35,10 +35,10 @@ CREATE TABLE t2 (
   id BIGINT NOT NULL,
   province VARCHAR(64),
   age SMALLINT,
-  dt VARCHAR(10) NOT NULL 
+  dt VARCHAR(10) NOT NULL
 )
 DUPLICATE KEY(id)
--- PARTITION BY (province, dt) 
+-- PARTITION BY (province, dt)
 DISTRIBUTED BY RANDOM BUCKETS 16;
         """.trimIndent()
         sql(ddl)
@@ -54,10 +54,10 @@ CREATE TABLE t3 (
   id BIGINT NOT NULL,
   province VARCHAR(64),
   age SMALLINT,
-  dt VARCHAR(10) NOT NULL 
+  dt VARCHAR(10) NOT NULL
 )
 DUPLICATE KEY(id)
--- PARTITION BY (province, dt) 
+-- PARTITION BY (province, dt)
 DISTRIBUTED BY RANDOM BUCKETS 16;
         """.trimIndent()
         sql(ddl)
@@ -73,10 +73,10 @@ CREATE TABLE t4 (
   id BIGINT NOT NULL,
   province VARCHAR(64),
   age SMALLINT,
-  dt VARCHAR(10) NOT NULL 
+  dt VARCHAR(10) NOT NULL
 )
 DUPLICATE KEY(id)
--- PARTITION BY (province, dt) 
+-- PARTITION BY (province, dt)
 DISTRIBUTED BY RANDOM BUCKETS 16;
         """.trimIndent()
         sql(ddl)

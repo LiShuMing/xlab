@@ -12,7 +12,7 @@ public:
                     if (i == 0 || j == 0) {
                         dp[i][j] = 1;
                     } else {
-                        dp[i][j] = min(dp[i-1][j], min(dp[i][j-1], dp[i-1][j-1])) + 1;
+                        dp[i][j] = min(dp[i - 1][j], min(dp[i][j - 1], dp[i - 1][j - 1])) + 1;
                     }
                     ans += dp[i][j];
                 }
@@ -23,7 +23,7 @@ public:
 };
 int main() {
     Solution solution;
-    vector<vector<int>> matrix = {{0,1,1,1},{1,1,1,1},{0,1,1,1}};
+    vector<vector<int>> matrix = {{0, 1, 1, 1}, {1, 1, 1, 1}, {0, 1, 1, 1}};
     cout << solution.countSquares(matrix) << endl;
     return 0;
 }

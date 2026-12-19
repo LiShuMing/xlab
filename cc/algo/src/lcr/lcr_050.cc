@@ -15,7 +15,8 @@ class Solution {
 public:
     int pathSum(TreeNode* root, int targetSum) {
         if (!root) return 0;
-        return countFrom(root, targetSum) + pathSum(root->left, targetSum) + pathSum(root->right, targetSum);
+        return countFrom(root, targetSum) + pathSum(root->left, targetSum) +
+               pathSum(root->right, targetSum);
     }
 
     int countFrom(TreeNode* node, long long sum) {

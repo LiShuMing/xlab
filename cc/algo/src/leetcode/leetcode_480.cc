@@ -1,6 +1,7 @@
-#include "../include/fwd.h"
 #include <iomanip>
 #include <set>
+
+#include "../include/fwd.h"
 
 class MedianFinder {
 private:

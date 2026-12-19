@@ -1,8 +1,9 @@
-#include "../include/fwd.h"
-#include <queue>
-#include <vector>
 #include <limits>
+#include <queue>
 #include <tuple>
+#include <vector>
+
+#include "../include/fwd.h"
 
 /**
  * Given m x n grid and integer k.
@@ -20,7 +21,7 @@ public:
         // dp[x][y][t] = minimum cost to reach (x,y) using exactly t teleports
         const int INF = std::numeric_limits<int>::max() / 2;
         std::vector<std::vector<std::vector<int>>> dp(
-            m, std::vector<std::vector<int>>(n, std::vector<int>(k + 1, INF)));
+                m, std::vector<std::vector<int>>(n, std::vector<int>(k + 1, INF)));
 
         // Priority queue: (cost, x, y, teleports_used)
         using State = std::tuple<int, int, int, int>;
@@ -74,7 +75,7 @@ public:
 
 int main() {
     Solution solution;
-    vector<vector<int>> grid = {{1,1,1,1},{2,2,2,2},{1,1,1,1},{2,2,2,2}};
+    vector<vector<int>> grid = {{1, 1, 1, 1}, {2, 2, 2, 2}, {1, 1, 1, 1}, {2, 2, 2, 2}};
     int k = 3;
     cout << solution.minCost(grid, k) << endl;
     return 0;

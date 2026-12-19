@@ -27,7 +27,8 @@ public:
 
 int main() {
     Solution solution;
-    TreeNode* root = new TreeNode(1, new TreeNode(2, new TreeNode(4), new TreeNode(5)), new TreeNode(3, new TreeNode(6), new TreeNode(7)));
+    TreeNode* root = new TreeNode(1, new TreeNode(2, new TreeNode(4), new TreeNode(5)),
+                                  new TreeNode(3, new TreeNode(6), new TreeNode(7)));
     vector<vector<int>> paths = solution.pathTarget(root, 3);
     for (auto& path : paths) {
         for (auto& val : path) {

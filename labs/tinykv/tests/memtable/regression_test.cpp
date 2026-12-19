@@ -72,7 +72,7 @@ TEST(StorageRegression, EmptySliceComparisonAndNodeOverflow) {
 
 TEST(StorageRegression, ConcurrentPointOperationsAndMemoryUsage) {
     MemTable table;
-    std::atomic<bool> done{false};
+    std::atomic<bool> done {false};
     std::thread writer([&] {
         for (int i = 0; i < 1000; ++i) {
             table.Put(std::to_string(i), std::to_string(i));
@@ -88,5 +88,5 @@ TEST(StorageRegression, ConcurrentPointOperationsAndMemoryUsage) {
     writer.join();
     EXPECT_EQ(table.Size(), 1000U);
 }
-}  // namespace
-}  // namespace tinykv
+} // namespace
+} // namespace tinykv

@@ -7,6 +7,7 @@
 //   - Running the event loop
 
 #include <iostream>
+
 #include "miniseastar/runtime.hpp"
 
 using namespace miniseastar;

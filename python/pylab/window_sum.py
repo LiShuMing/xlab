@@ -104,9 +104,7 @@ def max_sum_var_window_non_negative(
 
     for right, (val, tag) in enumerate(zip(nums, types)):
         if val < 0:
-            raise ValueError(
-                "max_sum_var_window_non_negative requires non-negative elements"
-            )
+            raise ValueError("max_sum_var_window_non_negative requires non-negative elements")
         window_sum += val
         if counts[tag] == 0:
             distinct += 1

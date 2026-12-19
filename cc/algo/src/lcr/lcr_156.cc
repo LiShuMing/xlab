@@ -20,7 +20,8 @@ public:
     }
     string serializeHelper(TreeNode* root) {
         if (!root) return "null";
-        return to_string(root->val) + "," + serializeHelper(root->left) + "," + serializeHelper(root->right);
+        return to_string(root->val) + "," + serializeHelper(root->left) + "," +
+               serializeHelper(root->right);
     }
 
     // Decodes your encoded data to tree.

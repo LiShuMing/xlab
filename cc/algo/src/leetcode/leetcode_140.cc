@@ -3,7 +3,7 @@
 class Solution {
 private:
     vector<bool> dp;
-    
+
 public:
     vector<string> wordBreak(string s, vector<string>& wordDict) {
         int n = s.size();
@@ -11,7 +11,8 @@ public:
         dp[0] = true;
         for (int i = 1; i <= n; i++) {
             for (int j = 0; j < i; j++) {
-                if (dp[j] && find(wordDict.begin(), wordDict.end(), s.substr(j, i - j)) != wordDict.end()) {
+                if (dp[j] &&
+                    find(wordDict.begin(), wordDict.end(), s.substr(j, i - j)) != wordDict.end()) {
                     dp[i] = true;
                     break;
                 }
@@ -23,8 +24,9 @@ public:
         backtrack(s, 0, wordDict, path, result);
         return result;
     }
-    
-    void backtrack(string& s, int start, vector<string>& wordDict, vector<string>& path, vector<string>& result) {
+
+    void backtrack(string& s, int start, vector<string>& wordDict, vector<string>& path,
+                   vector<string>& result) {
         if (start == s.size()) {
             // Join all words in path with spaces
             string sentence;

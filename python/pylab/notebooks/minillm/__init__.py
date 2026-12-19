@@ -20,23 +20,10 @@
     python3 -m minillm      # 在 notebooks 目录下等价
 """
 
-from .app import main
-from .config import Config
-from .tokenizer import LORA_TEXT, PRETRAIN_LINES, PRETRAIN_TEXT, CharTokenizer
-from .params import LORA_PROJECTIONS, init_params
-from .ops import gelu_backward, gelu_forward, rmsnorm_backward, rmsnorm_forward
-from .lora import (
-    inject_lora,
-    lora_forward,
-    lora_keys,
-    lora_trainable_keys,
-    merge_lora,
-)
-from .attention import attention_backward, attention_forward, merge_heads, split_heads
 from .api import TinyGPT
-from .model import backward, forward
-from .optim import Adam, clip_grad_global
-from .training import numerical_grad_check, sample_batch, train
+from .app import main
+from .attention import attention_backward, attention_forward, merge_heads, split_heads
+from .config import Config
 from .inference import (
     decode_step,
     generate,
@@ -44,6 +31,19 @@ from .inference import (
     sample_token,
     verify_kv_equivalence,
 )
+from .lora import (
+    inject_lora,
+    lora_forward,
+    lora_keys,
+    lora_trainable_keys,
+    merge_lora,
+)
+from .model import backward, forward
+from .ops import gelu_backward, gelu_forward, rmsnorm_backward, rmsnorm_forward
+from .optim import Adam, clip_grad_global
+from .params import LORA_PROJECTIONS, init_params
+from .tokenizer import LORA_TEXT, PRETRAIN_LINES, PRETRAIN_TEXT, CharTokenizer
+from .training import numerical_grad_check, sample_batch, train
 
 __all__ = [
     "Adam",

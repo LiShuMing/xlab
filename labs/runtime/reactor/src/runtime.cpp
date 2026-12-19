@@ -9,4 +9,4 @@ namespace miniseastar {
 
 // Runtime class implementation is header-only for simplicity
 
-}  // namespace miniseastar
+} // namespace miniseastar

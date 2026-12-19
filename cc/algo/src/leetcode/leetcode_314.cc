@@ -73,7 +73,8 @@ public:
 
 int main() {
     Solution solution;
-    TreeNode* root = new TreeNode(3, new TreeNode(9), new TreeNode(20, new TreeNode(15), new TreeNode(7)));
+    TreeNode* root =
+            new TreeNode(3, new TreeNode(9), new TreeNode(20, new TreeNode(15), new TreeNode(7)));
     vector<vector<int>> ans = solution.verticalOrder(root);
     for (auto& row : ans) {
         printVector(row);

@@ -20,7 +20,7 @@
 #include <unistd.h>
 
 #if defined(__GLIBC__)
-#include <malloc.h>  // malloc_usable_size, malloc_trim
+#include <malloc.h> // malloc_usable_size, malloc_trim
 #endif
 
 static long page_size_bytes(void) {
@@ -78,8 +78,7 @@ static void show_rounding_and_metadata(void) {
         }
 #if defined(__GLIBC__)
         size_t u = malloc_usable_size(p);
-        printf("malloc(%6zu) -> usable=%6zu (delta=%+6zd)\n",
-               n, u, (ssize_t)u - (ssize_t)n);
+        printf("malloc(%6zu) -> usable=%6zu (delta=%+6zd)\n", n, u, (ssize_t)u - (ssize_t)n);
 #else
         printf("malloc(%6zu) -> usable=N/A (malloc_usable_size not available)\n", n);
 #endif
@@ -91,7 +90,7 @@ static void demo_heap_many_small_blocks(void) {
     printf("\n=== 2) Many \"small\" allocations (likely heap/brk): malloc vs touch vs free ===\n");
     // Each block is 64KB (often below glibc mmap_threshold). Many blocks aggregate to a lot.
     const size_t block_size = 64 * 1024;
-    const size_t block_count = 1024;  // total ~64MB payload
+    const size_t block_count = 1024; // total ~64MB payload
     uint8_t** blocks = (uint8_t**)calloc(block_count, sizeof(uint8_t*));
     if (!blocks) {
         fprintf(stderr, "calloc blocks failed: %s\n", strerror(errno));

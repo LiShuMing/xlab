@@ -9,16 +9,13 @@ public:
         this->data_.resize(length);
     }
 
-    void set(int index, int val) { 
-        data_[index].emplace_back(snap_id_, val);
-    }
+    void set(int index, int val) { data_[index].emplace_back(snap_id_, val); }
 
-    int snap() {
-        return snap_id_++;
-    }
+    int snap() { return snap_id_++; }
 
-    int get(int index, int snap_id) { 
-        auto it = upper_bound(data_[index].begin(), data_[index].end(), pair<int, int>{snap_id + 1, -1});
+    int get(int index, int snap_id) {
+        auto it = upper_bound(data_[index].begin(), data_[index].end(),
+                              pair<int, int> {snap_id + 1, -1});
         return it == data_[index].begin() ? 0 : prev(it)->second;
     }
 

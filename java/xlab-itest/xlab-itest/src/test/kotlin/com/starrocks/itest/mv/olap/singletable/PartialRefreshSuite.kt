@@ -207,13 +207,13 @@ open class PartialRefreshSuite : MVSuite() {
     fun testAggregateWithExtraPredicates(param: PartialRefreshParam) {
         sql("set materialized_view_rewrite_mode='force'")
         val sql = """
-            select 
+            select
                 lo_orderdate, lo_quantity, lo_shipmode,
                 bitmap_union(to_bitmap(lo_orderkey)),
                 bitmap_union(to_bitmap(lo_extendedprice)),
                 bitmap_union(to_bitmap(lo_ordtotalprice)),
                 bitmap_union(to_bitmap(lo_supplycost))
-            from lineorder 
+            from lineorder
             where lo_orderpriority in ('MEDIUM') and <predicate>
             group by lo_orderdate, lo_quantity, lo_shipmode
             """

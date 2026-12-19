@@ -15,7 +15,8 @@ public:
         auto check = [&](int k) -> bool {
             for (int i = k; i <= m; i++) {
                 for (int j = k; j <= n; j++) {
-                    int sum = prefixSum[i][j] - prefixSum[i - k][j] - prefixSum[i][j - k] + prefixSum[i - k][j - k];
+                    int sum = prefixSum[i][j] - prefixSum[i - k][j] - prefixSum[i][j - k] +
+                              prefixSum[i - k][j - k];
                     if (sum <= threshold) {
                         return true;
                     }

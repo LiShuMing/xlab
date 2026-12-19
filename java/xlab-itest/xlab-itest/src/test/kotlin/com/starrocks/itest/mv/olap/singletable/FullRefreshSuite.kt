@@ -156,8 +156,8 @@ open class FullRefreshSuite : MVSuite() {
     @Ignore
     fun testMVWithMultiCountDistinct() {
         val sql = """
-            select lo_orderdate, count(1), count(distinct lo_orderkey), count(distinct lo_linenumber), 
-            count(distinct lo_custkey), count(distinct lo_suppkey), count(distinct lo_orderpriority) 
+            select lo_orderdate, count(1), count(distinct lo_orderkey), count(distinct lo_linenumber),
+            count(distinct lo_custkey), count(distinct lo_suppkey), count(distinct lo_orderpriority)
             from lineorder group by lo_orderdate
         """.trimIndent()
         assertContainsWithMV(sql, sql)
@@ -167,13 +167,13 @@ open class FullRefreshSuite : MVSuite() {
     @Ignore
     fun testMVWithMultiCountDistinct2() {
         val sql = """
-            select lo_orderdate, count(1), multi_distinct_count(lo_orderkey), multi_distinct_count(lo_linenumber), 
-            multi_distinct_count(lo_custkey), multi_distinct_count(lo_suppkey), multi_distinct_count(lo_orderpriority) 
+            select lo_orderdate, count(1), multi_distinct_count(lo_orderkey), multi_distinct_count(lo_linenumber),
+            multi_distinct_count(lo_custkey), multi_distinct_count(lo_suppkey), multi_distinct_count(lo_orderpriority)
             from lineorder group by lo_orderdate
         """.trimIndent()
         val query = """
-            select lo_orderdate, count(1), count(distinct lo_orderkey), count(distinct lo_linenumber), 
-            count(distinct lo_custkey), count(distinct lo_suppkey), count(distinct lo_orderpriority) 
+            select lo_orderdate, count(1), count(distinct lo_orderkey), count(distinct lo_linenumber),
+            count(distinct lo_custkey), count(distinct lo_suppkey), count(distinct lo_orderpriority)
             from lineorder group by lo_orderdate
         """.trimIndent()
         assertContainsWithMV(sql, query)

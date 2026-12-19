@@ -18,9 +18,7 @@ public:
         }
         return r - l + 1;
     }
-    int longestSubstring(string s, int k) {
-        return solve(s, k, 0, s.size() - 1);
-    }
+    int longestSubstring(string s, int k) { return solve(s, k, 0, s.size() - 1); }
 };
 
 int main() {

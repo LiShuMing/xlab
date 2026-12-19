@@ -1,17 +1,19 @@
-#/bin/python3
+# /bin/python3
 
-#This is a gdbinit file for StarRocks.
-#This gdbinit file is used to debug StarRocks.
-#It provides the following commands:
-#- pcol: print the column of a pointer
-#- print_query_id: print the query id of a runtime state
+# This is a gdbinit file for StarRocks.
+# This gdbinit file is used to debug StarRocks.
+# It provides the following commands:
+# - pcol: print the column of a pointer
+# - print_query_id: print the query id of a runtime state
 #
-#You can source this file in your gdb by:
-#source /path/to/gdbinit
+# You can source this file in your gdb by:
+# source /path/to/gdbinit
 
 import gdb
 import uuid
 import traceback
+
+
 class Util:
     @staticmethod
     def to_query_id_string(t_unique_id):
@@ -23,6 +25,7 @@ class Util:
             lo = (1 << 64) + lo
         value = (hi << 64) | lo
         return str(uuid.UUID(int=value))
+
 
 class Pcol(gdb.Command):
     def __init__(self):
@@ -40,47 +43,50 @@ class Pcol(gdb.Command):
             gdb.lookup_type("starrocks::vectorized::Column")
             clazz = "starrocks::vectorized::Column"
 
-
-        if ptr.startswith('0x'):
+        if ptr.startswith("0x"):
             col = gdb.parse_and_eval("*((%s*) %s)" % (clazz, ptr))
-            gdb.execute('print *((%s*) %s)' % (col.dynamic_type, ptr))
+            gdb.execute("print *((%s*) %s)" % (col.dynamic_type, ptr))
             return
 
         col = gdb.parse_and_eval(ptr)
 
         if col.type.name is None and col.dynamic_type.name is None:
             col_str = col.format_string()
-            if col_str.startswith('std::shared_ptr<'):
-                start = len('std::shared_ptr<')
-                end = col_str.find('> (use count')
-                col = gdb.parse_and_eval('(std::shared_ptr<%s>)%s' % (col_str[start:end], ptr))
+            if col_str.startswith("std::shared_ptr<"):
+                start = len("std::shared_ptr<")
+                end = col_str.find("> (use count")
+                col = gdb.parse_and_eval("(std::shared_ptr<%s>)%s" % (col_str[start:end], ptr))
             else:
-                gdb.execute('print %s' % col)
+                gdb.execute("print %s" % col)
                 return
-        
-        if col.dynamic_type.name.startswith('std::shared_ptr<'):
+
+        if col.dynamic_type.name.startswith("std::shared_ptr<"):
             template_type = col.dynamic_type.template_argument(0)
-            gdb.execute('print %s' % ptr)
-            col_ptr = gdb.parse_and_eval('%s._M_ptr' % ptr)
+            gdb.execute("print %s" % ptr)
+            col_ptr = gdb.parse_and_eval("%s._M_ptr" % ptr)
             col = gdb.parse_and_eval("*((%s*) %s)" % (template_type.name, col_ptr))
-            gdb.execute('print *((%s*) %s)' % (col.dynamic_type, col_ptr))
+            gdb.execute("print *((%s*) %s)" % (col.dynamic_type, col_ptr))
+
+
 Pcol()
+
 
 class PrintQueryId(gdb.Function):
     def __init__(self):
         super(self.__class__, self).__init__("print_query_id")
 
     def invoke(self, input):
-        if str(input.type) == 'starrocks::RuntimeState *':
+        if str(input.type) == "starrocks::RuntimeState *":
             query_id = input.dereference()["_query_id"]
-        elif str(input.type) == 'starrocks::TUniqueId':
+        elif str(input.type) == "starrocks::TUniqueId":
             query_id = input
         else:
             return "not a runtime state or query id: %s" % str(input.type)
 
         return Util.to_query_id_string(query_id)
-PrintQueryId()
 
+
+PrintQueryId()
 
 
 import gdb
@@ -178,7 +184,9 @@ class GetQueryContext(gdb.Function):
                         buf = storage[bf]
                         # Sometimes buf is an array/struct; try casting its address to value_type*
                         try:
-                            vptr = buf.address.cast(gdb.lookup_type(str(obj.type.template_argument(0))).pointer())  # may fail
+                            vptr = buf.address.cast(
+                                gdb.lookup_type(str(obj.type.template_argument(0))).pointer()
+                            )  # may fail
                             v = vptr.dereference()
                             if is_pair_like(v):
                                 return v
@@ -242,15 +250,19 @@ class GetQueryContext(gdb.Function):
                             sub2 = sub[f2.name]
                             v = try_extract(sub2)
                             if v is not None:
-                                self._debug("DEBUG: Extracted pair from nested field: %s.%s" %
-                                            (str(ft), f2.name))
+                                self._debug(
+                                    "DEBUG: Extracted pair from nested field: %s.%s"
+                                    % (str(ft), f2.name)
+                                )
                                 return v
                         except Exception:
                             continue
             except Exception:
                 pass
 
-        raise RuntimeError("Cannot locate pair value inside __node_type (even after subobject casts).")
+        raise RuntimeError(
+            "Cannot locate pair value inside __node_type (even after subobject casts)."
+        )
 
     def _lookup_in_unordered_map(self, m, target_id_str):
         """
@@ -262,8 +274,10 @@ class GetQueryContext(gdb.Function):
         try:
             ht = m["_M_h"]
 
-            node_ptr_t = self._resolve_hashtable_nested_type(ht, "::__node_ptr")   # concrete node*
-            node_type_t = self._resolve_hashtable_nested_type(ht, "::__node_type") # concrete node (struct)
+            node_ptr_t = self._resolve_hashtable_nested_type(ht, "::__node_ptr")  # concrete node*
+            node_type_t = self._resolve_hashtable_nested_type(
+                ht, "::__node_type"
+            )  # concrete node (struct)
 
             curr = ht["_M_before_begin"]["_M_nxt"]  # _Hash_node_base*
 
@@ -282,7 +296,10 @@ class GetQueryContext(gdb.Function):
                 except Exception:
                     pass
 
-                self._debug("DEBUG: node fields: %s" % [f.name for f in node_ref.type.strip_typedefs().fields()])
+                self._debug(
+                    "DEBUG: node fields: %s"
+                    % [f.name for f in node_ref.type.strip_typedefs().fields()]
+                )
                 try:
                     # Cast to the second field type directly (your output显示第二个就是 _Hash_node_value<...>)
                     ft = node_ref.type.strip_typedefs().fields()[1].type.strip_typedefs()
@@ -374,6 +391,8 @@ class GetQueryContext(gdb.Function):
             return "Vector iteration failed: %s" % str(e)
 
         return "QueryContext not found for ID: %s" % query_id_str
+
+
 GetQueryContext()
 
 
@@ -479,6 +498,7 @@ class GetFragmentContext(gdb.Function):
             raise RuntimeError("Failed to extract pointer via Head_base<0>: %s" % str(e))
 
         raise RuntimeError("unique_ptr extracted pointer is null or not a pointer.")
+
     # -------------------------
     # Hashtable nested typedef resolver
     # -------------------------
@@ -658,8 +678,16 @@ class GetFragmentContext(gdb.Function):
                     pass
 
                 self._debug("DEBUG: node_type=%s" % str(node_ref.type.strip_typedefs()))
-                self._debug("DEBUG: node fields: %s" % [str(x.type.strip_typedefs()) for x in node_ref.type.strip_typedefs().fields()])
-                self._debug("DEBUG: cached value_type=%s" % str(getattr(self, "_cached_value_type", None)))
+                self._debug(
+                    "DEBUG: node fields: %s"
+                    % [
+                        str(x.type.strip_typedefs())
+                        for x in node_ref.type.strip_typedefs().fields()
+                    ]
+                )
+                self._debug(
+                    "DEBUG: cached value_type=%s" % str(getattr(self, "_cached_value_type", None))
+                )
 
                 pair_val = self._extract_pair_from_node_type(node_ref)
 
@@ -727,7 +755,9 @@ class GetFragmentContext(gdb.Function):
                 mgr_obj = raw_mgr_ptr.dereference()
                 fragment_contexts = mgr_obj["_fragment_contexts"]
             except Exception as e:
-                return "unique_ptr raw pointer does not look like FragmentContextManager*: %s" % str(e)
+                return (
+                    "unique_ptr raw pointer does not look like FragmentContextManager*: %s" % str(e)
+                )
 
         except Exception as e:
             self._debug("DEBUG: Access failed: %s" % str(e))
@@ -743,4 +773,6 @@ class GetFragmentContext(gdb.Function):
             return "Fragment context lookup failed: %s" % str(e)
 
         return "FragmentContext not found for ID: %s" % fragment_id_str
+
+
 GetFragmentContext()

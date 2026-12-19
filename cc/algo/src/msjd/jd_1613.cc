@@ -18,8 +18,8 @@ public:
         } else if (y1 == y2) {
             res.push_back({square1[0], y1});
             res.push_back({square2[0], y1});
-            res.push_back({square1[0]+square1[2], y1});
-            res.push_back({square2[0]+square2[2], y1});
+            res.push_back({square1[0] + square1[2], y1});
+            res.push_back({square2[0] + square2[2], y1});
         } else {
             // 直线方程f(y)
             auto fy = [=](double y) -> double {
@@ -31,13 +31,11 @@ public:
                 const double k = (y2 - y1) / (x2 - x1);
                 return k * (x - x1) + y1;
             };
-            for (auto &sq : {square1, square2}) {
-                for (auto &p : vector<pair<double, double> >{
-                    {fy(sq[1]), sq[1]},
-                    {fy(sq[1]+sq[2]), sq[1]+sq[2]},
-                    {sq[0], fx(sq[0])},
-                    {sq[0]+sq[2], fx(sq[0]+sq[2])}})
-                {
+            for (auto& sq : {square1, square2}) {
+                for (auto& p : vector<pair<double, double>> {{fy(sq[1]), sq[1]},
+                                                             {fy(sq[1] + sq[2]), sq[1] + sq[2]},
+                                                             {sq[0], fx(sq[0])},
+                                                             {sq[0] + sq[2], fx(sq[0] + sq[2])}}) {
                     // 判断候选顶点是否在正方形中
                     if (p.first >= sq[0] && p.first <= sq[0] + sq[2]) {
                         if (p.second >= sq[1] && p.second <= sq[1] + sq[2]) {
@@ -51,10 +49,10 @@ public:
         sort(res.begin(), res.end());
         // 所求顶点为排序后的`res`数组的第一个顶点和最后一个顶点。
         return {
-            res.front().first,
-            res.front().second,
-            res.back().first,
-            res.back().second,
+                res.front().first,
+                res.front().second,
+                res.back().first,
+                res.back().second,
         };
     }
 };

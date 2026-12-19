@@ -1,5 +1,6 @@
-#include "../include/fwd.h"
 #include <random>
+
+#include "../include/fwd.h"
 
 /**
 给定整数数组 nums 和整数 k，请返回数组中第 k 个最大的元素。
@@ -37,17 +38,17 @@ class Solution {
 public:
     // 主实现：小顶堆 + 提前跳过，O(n log k)
     int findKthLargest(vector<int>& nums, int k) {
-        priority_queue<int, vector<int>, greater<int>> pq;  // 小顶堆，堆顶是这 k 个里最小的
+        priority_queue<int, vector<int>, greater<int>> pq; // 小顶堆，堆顶是这 k 个里最小的
         for (int x : nums) {
             if (static_cast<int>(pq.size()) < k) {
-                pq.push(x);  // 先凑满 k 个
+                pq.push(x); // 先凑满 k 个
             } else if (x > pq.top()) {
-                pq.pop();  // 只有严格大于「当前第 k 大」才值得挤进来
+                pq.pop(); // 只有严格大于「当前第 k 大」才值得挤进来
                 pq.push(x);
             }
             // 否则 x <= pq.top()，进堆也会被立刻踢出，整趟堆操作直接省掉
         }
-        return pq.top();  // 堆里正好是最大的 k 个，堆顶即第 k 大
+        return pq.top(); // 堆里正好是最大的 k 个，堆顶即第 k 大
     }
 
     // 备选实现：nth_element（introselect：快选 + 堆选择兜底），平均 O(n)、最坏 O(n)。
@@ -75,25 +76,27 @@ int main() {
         int k;
         int expect;
     } cases[] = {
-        {{3, 2, 1, 5, 6, 4}, 2, 5},        // 官方样例：排序后 6,5,4,3,2,1，第 2 大是 5
-        {{3, 2, 3, 1, 2, 4, 5, 5, 6}, 4, 4},  // 官方样例：有重复值，第 4 大是 4（不是第 4 个「不同值」）
-        {{1}, 1, 1},                       // 单元素
-        {{-1, -2, -3}, 1, -1},             // 负数：第 1 大是最大的那个
-        {{-5}, 1, -5},                     // 只有负数且只有一个
-        {{2, 2, 2, 2}, 3, 2},              // 全相同：第 k 大仍是 2
-        {{7, 1, 9}, 3, 1},                 // 第 3 大 = 最小的那个
+            {{3, 2, 1, 5, 6, 4}, 2, 5}, // 官方样例：排序后 6,5,4,3,2,1，第 2 大是 5
+            {{3, 2, 3, 1, 2, 4, 5, 5, 6},
+             4,
+             4}, // 官方样例：有重复值，第 4 大是 4（不是第 4 个「不同值」）
+            {{1}, 1, 1},           // 单元素
+            {{-1, -2, -3}, 1, -1}, // 负数：第 1 大是最大的那个
+            {{-5}, 1, -5},         // 只有负数且只有一个
+            {{2, 2, 2, 2}, 3, 2},  // 全相同：第 k 大仍是 2
+            {{7, 1, 9}, 3, 1},     // 第 3 大 = 最小的那个
     };
 
     int failed = 0;
     for (const auto& c : cases) {
-        auto nums = c.nums;  // 形参是 vector<int>&（力扣签名），传拷贝才能接 const 用例
+        auto nums = c.nums; // 形参是 vector<int>&（力扣签名），传拷贝才能接 const 用例
         const auto origin = nums;
         const int gotHeap = solution.findKthLargest(nums, c.k);
         const int gotNth = solution.findKthLargestNth(c.nums, c.k);
         const bool ok = (gotHeap == c.expect) && (gotNth == c.expect) && (nums == origin);
         cout << "findKthLargest(k=" << c.k << ") heap=" << gotHeap << " nth=" << gotNth
-             << " expect=" << c.expect
-             << (nums == origin ? "" : " [堆版改坏了入参]") << (ok ? "  OK" : "  FAIL") << endl;
+             << " expect=" << c.expect << (nums == origin ? "" : " [堆版改坏了入参]")
+             << (ok ? "  OK" : "  FAIL") << endl;
         if (!ok) ++failed;
     }
 
@@ -114,8 +117,8 @@ int main() {
         if (gotHeap != want || gotNth != want || numsHeap != nums) {
             ++failed;
             if (failed <= 5) {
-                cout << "MISMATCH n=" << n << " k=" << k << " heap=" << gotHeap
-                     << " nth=" << gotNth << " want=" << want << " nums=";
+                cout << "MISMATCH n=" << n << " k=" << k << " heap=" << gotHeap << " nth=" << gotNth
+                     << " want=" << want << " nums=";
                 printVector(nums);
             }
         }

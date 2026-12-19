@@ -17,9 +17,7 @@ public:
             prefix[i] += diff;
         }
     }
-    int sumRange(int left, int right) {
-        return prefix[right + 1] - prefix[left];
-    }
+    int sumRange(int left, int right) { return prefix[right + 1] - prefix[left]; }
 };
 class NumArrayV2 {
 public:
@@ -49,20 +47,18 @@ public:
         int rightSum = sumRange(node * 2 + 1, mid + 1, r, ql, qr);
         return leftSum + rightSum;
     }
-    int sumRange(int ql, int qr) {
-        return sumRange(1, 0, n - 1, ql, qr);
-    }
-    void update(int index, int val) {
-        update(1, 0, n - 1, index, val);
-    }
+    int sumRange(int ql, int qr) { return sumRange(1, 0, n - 1, ql, qr); }
+    void update(int index, int val) { update(1, 0, n - 1, index, val); }
     void update(int node, int l, int r, int index, int val) {
         if (l == r) {
             tree[node] = val;
             return;
         }
         int mid = (l + r) / 2;
-        if (index <= mid) update(node * 2, l, mid, index, val);
-        else update(node * 2 + 1, mid + 1, r, index, val);
+        if (index <= mid)
+            update(node * 2, l, mid, index, val);
+        else
+            update(node * 2 + 1, mid + 1, r, index, val);
         tree[node] = tree[node * 2] + tree[node * 2 + 1];
     }
 };

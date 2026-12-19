@@ -14,14 +14,14 @@ namespace tinykv {
 // Comparator interface for SkipList
 template <typename Key>
 class Comparator {
-   public:
+public:
     virtual ~Comparator() = default;
     virtual auto Compare(const Key& a, const Key& b) const -> int = 0;
 };
 
 // Byte-wise comparator for Slice
 class SliceComparator : public Comparator<Slice> {
-   public:
+public:
     auto Compare(const Slice& a, const Slice& b) const -> int override { return a.Compare(b); }
 };
 
@@ -32,7 +32,7 @@ inline SliceComparator slice_comparator_;
 // insert, delete, and search operations.
 template <typename Key, typename Value>
 class SkipList {
-   public:
+public:
     // Not thread-safe. All access must be externally synchronized.
     // Arena and comparator must outlive this list.
     // Node stored in the skip list
@@ -40,7 +40,7 @@ class SkipList {
     // with non-trivial types like std::string
     struct Node {
         Node(Node** forward_ptrs, const Key& key, const Value& value)
-            : forward_(forward_ptrs), key_(key), value_(value) {}
+                : forward_(forward_ptrs), key_(key), value_(value) {}
 
         // Get forward pointer at level n
         auto GetForward(int n) const -> Node* { return forward_[n]; }
@@ -54,7 +54,7 @@ class SkipList {
         auto GetValue() -> Value& { return value_; }
         auto GetValue() const -> const Value& { return value_; }
 
-       private:
+    private:
         friend class SkipList;
         // Pointer to dynamically allocated forward array
         Node** forward_;
@@ -66,7 +66,7 @@ class SkipList {
 
     // Iterator for traversing the skip list
     class Iterator {
-       public:
+    public:
         explicit Iterator(const SkipList* list) : list_(list), node_(nullptr) {}
 
         auto Valid() const -> bool { return node_ != nullptr; }
@@ -82,7 +82,7 @@ class SkipList {
         auto CurrentKey() const -> const Key& { return node_->GetKey(); }
         auto CurrentValue() const -> const Value& { return node_->GetValue(); }
 
-       private:
+    private:
         const SkipList* list_;
         Node* node_;
     };
@@ -111,7 +111,7 @@ class SkipList {
     auto Size() const -> size_t { return size_; }
     auto NewIterator() const -> Iterator { return Iterator(this); }
 
-   private:
+private:
     static constexpr int kMaxHeight = 12;
     static constexpr double kP = 0.5;
     static constexpr uint32_t kBranching = 4;
@@ -134,11 +134,11 @@ class SkipList {
 
 template <typename Key, typename Value>
 SkipList<Key, Value>::SkipList(Comparator<Key>* cmp, Arena* arena, uint32_t seed)
-    : cmp_(cmp), arena_(arena), head_(nullptr), max_height_(1), size_(0) {
+        : cmp_(cmp), arena_(arena), head_(nullptr), max_height_(1), size_(0) {
     if (cmp_ == nullptr || arena_ == nullptr) {
         throw std::invalid_argument("SkipList requires an arena and comparator");
     }
-    rng_.seed(seed == 0 ? std::random_device{}() : seed);
+    rng_.seed(seed == 0 ? std::random_device {}() : seed);
 
     // Allocate forward pointer array for head
     Node** head_forward = reinterpret_cast<Node**>(arena_->Allocate(kMaxHeight * sizeof(Node*)));
@@ -148,7 +148,7 @@ SkipList<Key, Value>::SkipList(Comparator<Key>* cmp, Arena* arena, uint32_t seed
 
     // Construct head node with empty key/value
     head_ = new (arena_->AllocateAligned(sizeof(Node), alignof(Node)))
-        Node(head_forward, Key{}, Value{});
+            Node(head_forward, Key {}, Value {});
     allocated_ = head_;
 }
 
@@ -237,8 +237,8 @@ auto SkipList<Key, Value>::Insert(const Key& key, const Value& value) -> bool {
     }
 
     // Construct node with key and value
-    Node* new_node =
-        new (arena_->AllocateAligned(sizeof(Node), alignof(Node))) Node(forward_ptrs, key, value);
+    Node* new_node = new (arena_->AllocateAligned(sizeof(Node), alignof(Node)))
+            Node(forward_ptrs, key, value);
     new_node->allocated_next_ = allocated_;
     allocated_ = new_node;
 
@@ -292,6 +292,6 @@ auto SkipList<Key, Value>::Delete(const Key& key) -> bool {
     return true;
 }
 
-}  // namespace tinykv
+} // namespace tinykv
 
-#endif  // TINYKV_MEMTABLE_SKIPLIST_HPP_
+#endif // TINYKV_MEMTABLE_SKIPLIST_HPP_

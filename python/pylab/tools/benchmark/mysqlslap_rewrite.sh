@@ -22,7 +22,7 @@ sqls=(
 #     "select count(1) from  olap_lineitem_days_1000_tbl where l_shipdate >= '2023-01-01'';"
 #     "select count(1) from  olap_lineitem_days_1000_tbl where l_shipdate >= '2023-01-01' and l_shipdate < '2023-06-01';"
 # )
-mv_name='hive_lineitem_days_1000_mv'
+# mv_name='hive_lineitem_days_1000_mv'
 
 # 颜色打印函数（用于高亮显示）
 function print_info() {
@@ -39,9 +39,9 @@ for i in "${!concurrency_values[@]}"; do
         echo $j
         query=${sqls[$j]}
         print_info "[Step $(($i+1))] 并发数：$concurrency | 查询数：$queries | Query：$query"
-        # mv_check_modes=("NOCHECK" "LOOSE" "FORCE_MV") 
+        # mv_check_modes=("NOCHECK" "LOOSE" "FORCE_MV")
         # enable_mv_rewrite="set global enable_materialized_view_rewrite=true;"
-        # disable_mv_rewrite="set global enable_materialized_view_rewrite=false;"
+        disable_mv_rewrite="set global enable_materialized_view_rewrite=false;"
         # mysql -h $HOST -P $PORT -u root -e "$enable_mv_rewrite" db1
         # for mode in "${mv_check_modes[@]}"; do
         #     print_info "当前 MV 检查模式：$mode"

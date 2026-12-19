@@ -16,16 +16,16 @@ Arena::~Arena() {
     Block* block = current_block_;
     while (block != nullptr) {
         Block* prev = block->prev;
-        std::free(block);  // Free entire block (header + data)
+        std::free(block); // Free entire block (header + data)
         block = prev;
     }
 }
 
 Arena::Arena(Arena&& other) noexcept
-    : current_block_(other.current_block_),
-      current_(other.current_),
-      limit_(other.limit_),
-      memory_usage_(other.memory_usage_) {
+        : current_block_(other.current_block_),
+          current_(other.current_),
+          limit_(other.limit_),
+          memory_usage_(other.memory_usage_) {
     other.current_block_ = nullptr;
     other.current_ = nullptr;
     other.limit_ = nullptr;
@@ -109,4 +109,4 @@ auto Arena::AllocateAligned(size_t bytes, size_t alignment) -> char* {
     return result;
 }
 
-}  // namespace tinykv
+} // namespace tinykv

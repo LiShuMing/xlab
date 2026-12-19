@@ -18,15 +18,16 @@ from .ops import gelu_forward, rmsnorm_forward
 def prefill(params, cfg: Config, ids: np.ndarray):
     """整段 prompt 一次算完，返回最后位置 logits 与每层 KV cache。"""
     logits, _, cache = forward(params, cfg, ids)
-    kv = {i: (cache[f"l{i}"]["attn"]["kh"], cache[f"l{i}"]["attn"]["vh"])
-          for i in range(cfg.n_layers)}
+    kv = {
+        i: (cache[f"l{i}"]["attn"]["kh"], cache[f"l{i}"]["attn"]["vh"]) for i in range(cfg.n_layers)
+    }
     return logits[0, -1], kv
 
 
 def decode_step(params, cfg: Config, tok: int, kv: dict, pos: int):
     """单 token 增量 decode：只算当前 q，K/V 追加 cache。返回最后位置 logits。"""
     d, H, dh = cfg.d_model, cfg.n_heads, cfg.d_head
-    x = params["emb"][tok][None, None, :] + params["pos"][pos:pos + 1][None, :, :]
+    x = params["emb"][tok][None, None, :] + params["pos"][pos : pos + 1][None, :, :]
     for i in range(cfg.n_layers):
         pre = f"l{i}"
         normed1, _ = rmsnorm_forward(x, params[f"{pre}_ln1_g"])
@@ -59,8 +60,9 @@ def decode_step(params, cfg: Config, tok: int, kv: dict, pos: int):
     return logits[0, 0], kv
 
 
-def sample_token(logits: np.ndarray, temperature: float, top_k: int,
-                 rng: np.random.Generator) -> int:
+def sample_token(
+    logits: np.ndarray, temperature: float, top_k: int, rng: np.random.Generator
+) -> int:
     z = logits.astype(np.float64) / temperature
     if top_k and top_k < z.size:
         keep = np.argpartition(z, -top_k)[-top_k:]
@@ -72,8 +74,16 @@ def sample_token(logits: np.ndarray, temperature: float, top_k: int,
     return int(rng.choice(z.size, p=p))
 
 
-def generate(params, cfg: Config, tokenizer, prompt: str, n_new: int,
-             temperature: float = 0.8, top_k: int = 5, rng=None) -> str:
+def generate(
+    params,
+    cfg: Config,
+    tokenizer,
+    prompt: str,
+    n_new: int,
+    temperature: float = 0.8,
+    top_k: int = 5,
+    rng=None,
+) -> str:
     """自回归生成：prefill 一次吃进整段 prompt，之后每步只喂最后一个 token。
 
     返回 prompt + n_new 个新字符；总长受 block_size 约束（位置编码表行数）。
@@ -98,10 +108,9 @@ def verify_kv_equivalence(params, cfg: Config, text: str, tokenizer) -> float:
     split = cfg.block_size // 2
     prefix = np.array([ids[:split]])
     logits, kv = prefill(params, cfg, prefix)
-    worst = float(np.abs(
-        forward(params, cfg, prefix)[0][0, -1] - logits).max())
+    worst = float(np.abs(forward(params, cfg, prefix)[0][0, -1] - logits).max())
     for t in range(split, len(ids)):
         logits, kv = decode_step(params, cfg, ids[t], kv, t)
-        full = forward(params, cfg, np.array([ids[:t + 1]]))[0][0, -1]
+        full = forward(params, cfg, np.array([ids[: t + 1]]))[0][0, -1]
         worst = max(worst, float(np.abs(full - logits).max()))
     return worst

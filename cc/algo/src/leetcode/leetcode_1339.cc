@@ -1,19 +1,20 @@
-#include "../include/fwd.h"
 #include <climits>
+
+#include "../include/fwd.h"
 
 class Solution {
 private:
     static const long long MOD = 1000000007LL;
     long long _sum;
     long long _result;
-    
+
     void dfs(TreeNode* root) {
         if (!root) return;
         _sum += root->val;
         dfs(root->left);
         dfs(root->right);
     }
-    
+
     long long dfs2(TreeNode* root) {
         if (!root) return 0;
         long long cur = root->val + dfs2(root->left) + dfs2(root->right);
@@ -23,10 +24,10 @@ private:
         }
         return cur;
     }
-    
+
 public:
     Solution() : _sum(0), _result(LLONG_MIN) {}
-    
+
     int maxProduct(TreeNode* root) {
         dfs(root);
         dfs2(root);

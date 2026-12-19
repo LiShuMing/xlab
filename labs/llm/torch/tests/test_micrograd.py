@@ -6,10 +6,9 @@ including Value operations, neural network layers, and optimizers.
 """
 
 import math
-from typing import List
-import pytest
+
 from micrograd.engine import Value
-from micrograd.nn import Neuron, Layer, MLP
+from micrograd.nn import MLP, Layer, Neuron
 from micrograd.optim import SGD
 
 
@@ -52,7 +51,7 @@ class TestValue:
     def test_power(self) -> None:
         """Test power operation and gradient."""
         a: Value = Value(2.0)
-        b: Value = a ** 3
+        b: Value = a**3
         assert b.data == 8.0
 
         b.backward()
@@ -159,13 +158,13 @@ class TestNeuron:
         """Test neuron initialization."""
         n: Neuron = Neuron(3)
         assert len(n.w) == 3
-        assert hasattr(n, 'b')
+        assert hasattr(n, "b")
         assert n.nonlin is True
 
     def test_neuron_forward(self) -> None:
         """Test neuron forward pass."""
         n: Neuron = Neuron(3)
-        x: List[Value] = [Value(1.0), Value(2.0), Value(3.0)]
+        x: list[Value] = [Value(1.0), Value(2.0), Value(3.0)]
         out: Value = n(x)
         assert isinstance(out, Value)
         assert out.data >= 0  # ReLU output
@@ -173,7 +172,7 @@ class TestNeuron:
     def test_neuron_parameters(self) -> None:
         """Test neuron parameter collection."""
         n: Neuron = Neuron(3)
-        params: List[Value] = n.parameters()
+        params: list[Value] = n.parameters()
         assert len(params) == 4  # 3 weights + bias
 
 
@@ -188,7 +187,7 @@ class TestLayer:
     def test_layer_forward(self) -> None:
         """Test layer forward pass."""
         layer: Layer = Layer(3, 2)
-        x: List[Value] = [Value(1.0), Value(2.0), Value(3.0)]
+        x: list[Value] = [Value(1.0), Value(2.0), Value(3.0)]
         out = layer(x)
         assert isinstance(out, list)
         assert len(out) == 2
@@ -197,7 +196,7 @@ class TestLayer:
     def test_layer_single_output(self) -> None:
         """Test layer with single output."""
         layer: Layer = Layer(3, 1)
-        x: List[Value] = [Value(1.0), Value(2.0), Value(3.0)]
+        x: list[Value] = [Value(1.0), Value(2.0), Value(3.0)]
         out = layer(x)
         # Single output should be unwrapped
         assert isinstance(out, Value)
@@ -205,7 +204,7 @@ class TestLayer:
     def test_layer_parameters(self) -> None:
         """Test layer parameter collection."""
         layer: Layer = Layer(3, 2)
-        params: List[Value] = layer.parameters()
+        params: list[Value] = layer.parameters()
         assert len(params) == 8  # 2 neurons * (3 weights + 1 bias)
 
 
@@ -220,14 +219,14 @@ class TestMLP:
     def test_mlp_forward(self) -> None:
         """Test MLP forward pass."""
         mlp: MLP = MLP(3, [4, 1])
-        x: List[Value] = [Value(1.0), Value(2.0), Value(3.0)]
+        x: list[Value] = [Value(1.0), Value(2.0), Value(3.0)]
         out: Value = mlp(x)
         assert isinstance(out, Value)
 
     def test_mlp_parameters(self) -> None:
         """Test MLP parameter collection."""
         mlp: MLP = MLP(3, [4, 1])
-        params: List[Value] = mlp.parameters()
+        params: list[Value] = mlp.parameters()
         # Layer 1: 4 neurons * (3 weights + 1 bias) = 16
         # Layer 2: 1 neuron * (4 weights + 1 bias) = 5
         assert len(params) == 21
@@ -250,14 +249,14 @@ class TestSGD:
         optimizer: SGD = SGD(neuron.parameters(), lr=0.01)
 
         # Forward pass with large positive inputs
-        x: List[Value] = [Value(10.0), Value(10.0), Value(10.0)]
+        x: list[Value] = [Value(10.0), Value(10.0), Value(10.0)]
         out: Value = neuron(x)
 
         # Backward pass
         out.backward()
 
         # Get initial values
-        initial_values: List[float] = [p.data for p in neuron.parameters()]
+        initial_values: list[float] = [p.data for p in neuron.parameters()]
 
         # Step
         optimizer.step()
@@ -277,7 +276,7 @@ class TestSGD:
         optimizer: SGD = SGD(neuron.parameters(), lr=0.01)
 
         # Forward pass
-        x: List[Value] = [Value(10.0), Value(10.0), Value(10.0)]
+        x: list[Value] = [Value(10.0), Value(10.0), Value(10.0)]
         out: Value = neuron(x)
         out.backward()
 

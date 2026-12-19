@@ -102,9 +102,7 @@ void ThreadPool::Stop() {
         global_queue_->shutting_down = true;
         submission_lock.unlock();
         global_queue_->cv.notify_all();
-        {
-            std::lock_guard park_lock(park_mutex_);
-        }
+        { std::lock_guard park_lock(park_mutex_); }
         park_cv_.notify_all();
 
         for (auto& worker : workers_) {
@@ -414,8 +412,7 @@ ThreadPool::Stats ThreadPool::GetStats() const {
         out.total_tasks_completed += worker_stats_[i].completed.load(std::memory_order_relaxed);
         out.local_pops += worker_stats_[i].local_pops.load(std::memory_order_relaxed);
         out.steal_attempts += worker_stats_[i].steal_attempts.load(std::memory_order_relaxed);
-        out.successful_steals +=
-                worker_stats_[i].successful_steals.load(std::memory_order_relaxed);
+        out.successful_steals += worker_stats_[i].successful_steals.load(std::memory_order_relaxed);
         out.failed_cas += worker_stats_[i].failed_cas.load(std::memory_order_relaxed);
         out.idle_spins += worker_stats_[i].idle_spins.load(std::memory_order_relaxed);
         out.park_count += worker_stats_[i].park_count.load(std::memory_order_relaxed);

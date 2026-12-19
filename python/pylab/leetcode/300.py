@@ -1,11 +1,8 @@
-
-import bisect
-
 from bisect import bisect_left
-from typing import List
+
 
 class Solution:
-    def lengthOfLIS(self, nums: List[int]) -> int:
+    def lengthOfLIS(self, nums: list[int]) -> int:
         g = []
         for x in nums:
             print("g:" + str(g) + ", x:" + str(x))
@@ -15,6 +12,7 @@ class Solution:
             else:
                 g[j] = x
         return len(g)
+
 
 if __name__ == "__main__":
     s = Solution()

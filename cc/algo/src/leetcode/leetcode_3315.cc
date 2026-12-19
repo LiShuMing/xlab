@@ -7,7 +7,7 @@ public:
         vector<int> ans(n, 0);
         for (int i = 0; i < n; i++) {
             int x = nums[i];
-            ans[i] =  x & 1 ? x ^ ((x + 1 & ~x) >> 1) : -1;
+            ans[i] = x & 1 ? x ^ ((x + 1 & ~x) >> 1) : -1;
         }
         return ans;
     }

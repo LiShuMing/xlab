@@ -1,13 +1,13 @@
 #include "../include/fwd.h"
 class Solution {
 public:
-    vector<int> spiralArray(vector<vector<int> >& array) { 
-        vector<int> ans; 
+    vector<int> spiralArray(vector<vector<int> >& array) {
+        vector<int> ans;
         int n = array.size();
         if (n == 0) return ans;
         int m = array[0].size();
         int top = 0, bottom = n - 1, left = 0, right = m - 1;
-        
+
         while (top <= bottom && left <= right) {
             // left to right
             for (int i = left; i <= right; i++) {

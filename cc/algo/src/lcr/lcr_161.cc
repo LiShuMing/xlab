@@ -12,7 +12,6 @@ public:
         // }
         // return dp[n - 1];
 
-
         // int n = sales.size();
         // if (n == 0) return 0;
         // int maxSum = sales[0];
@@ -40,7 +39,7 @@ public:
 
 int main() {
     Solution solution;
-    int arr[] = {-2,1,-3,4,-1,2,1,-5,4};
+    int arr[] = {-2, 1, -3, 4, -1, 2, 1, -5, 4};
     vector<int> sales(arr, arr + sizeof(arr) / sizeof(arr[0]));
     cout << solution.maxSales(sales) << endl;
     return 0;

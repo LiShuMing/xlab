@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <iostream>
+
 #include "miniseastar/runtime.hpp"
 
 using namespace miniseastar;
@@ -16,8 +17,7 @@ using namespace miniseastar;
 // A task that sleeps for a specified duration
 // ---------------------------------------------------------------------------
 Task<void> sleeping_task(int id, std::chrono::milliseconds duration) {
-    std::cout << "[task " << id << "] Starting, will sleep for "
-              << duration.count() << "ms\n";
+    std::cout << "[task " << id << "] Starting, will sleep for " << duration.count() << "ms\n";
 
     co_await sleep_for(duration);
 

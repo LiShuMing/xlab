@@ -2,6 +2,7 @@
 // Phase 1: Tests for the coroutine scheduler
 
 #include <gtest/gtest.h>
+
 #include "miniseastar/scheduler.hpp"
 #include "miniseastar/task.hpp"
 
@@ -71,7 +72,7 @@ TEST(SchedulerTest, EmptyRun) {
 // Test: Run with max iterations
 // ---------------------------------------------------------------------------
 TEST(SchedulerTest, MaxIterations) {
-    std::atomic<int> counter{0};
+    std::atomic<int> counter {0};
 
     auto task = [&counter]() -> Task<void> {
         ++counter;
@@ -113,9 +114,7 @@ TEST(SchedulerTest, ImmediateCompletion) {
 // Test: Ready count tracking
 // ---------------------------------------------------------------------------
 TEST(SchedulerTest, ReadyCount) {
-    auto make_task = []() -> Task<void> {
-        co_return;
-    };
+    auto make_task = []() -> Task<void> { co_return; };
 
     Scheduler scheduler;
 

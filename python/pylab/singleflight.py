@@ -12,10 +12,10 @@ Provides both ``AsyncSingleFlight`` (for ``asyncio``) and ``SyncSingleFlight``
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-import threading
 from typing import Any, TypeVar
 
 T = TypeVar("T")
@@ -46,9 +46,7 @@ class AsyncSingleFlight:
         """Execute ``fn`` once for concurrent callers sharing ``key``."""
         active = _ACTIVE_ASYNC_KEYS.get()
         if key in active:
-            raise ReentrantKeyError(
-                f"Recursive or cyclic request detected for key: {key!r}"
-            )
+            raise ReentrantKeyError(f"Recursive or cyclic request detected for key: {key!r}")
 
         async with self._lock:
             fut = self._inflight.get(key)
@@ -114,9 +112,7 @@ class SyncSingleFlight:
         """Execute ``fn`` once for concurrent threads sharing ``key``."""
         active = self._active_keys()
         if key in active:
-            raise ReentrantKeyError(
-                f"Recursive request detected for key: {key!r}"
-            )
+            raise ReentrantKeyError(f"Recursive request detected for key: {key!r}")
 
         with self._lock:
             call = self._inflight.get(key)
@@ -133,9 +129,7 @@ class SyncSingleFlight:
                         timeout=timeout,
                     )
                     if not finished:
-                        raise TimeoutError(
-                            f"Timed out waiting for singleflight key: {key!r}"
-                        )
+                        raise TimeoutError(f"Timed out waiting for singleflight key: {key!r}")
                 if call.exc is not None:
                     raise call.exc
                 return call.value

@@ -1,7 +1,8 @@
 #include "../include/fwd.h"
 class Solution {
 private:
-    static const int MOD = 1e9 + 7; 
+    static const int MOD = 1e9 + 7;
+
 public:
     int numOfWays(int n) {
         // vector<vector<int>> dp(n, vector<int>(3));

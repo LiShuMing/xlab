@@ -2,9 +2,9 @@
 
 class Solution {
 public:
-    bool verifyTreeOrder(vector<int>& postorder) { 
+    bool verifyTreeOrder(vector<int>& postorder) {
         if (postorder.empty()) return true;
-        return dfs(postorder, 0, postorder.size() - 1); 
+        return dfs(postorder, 0, postorder.size() - 1);
     }
 
     bool dfs(vector<int>& postorder, int start, int end) {

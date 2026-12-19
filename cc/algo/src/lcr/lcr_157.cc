@@ -1,5 +1,6 @@
-#include "../include/fwd.h"
 #include <unordered_set>
+
+#include "../include/fwd.h"
 
 class Solution {
 public:
@@ -16,7 +17,7 @@ public:
         }
         unordered_set<char> used;
         for (int i = start; i < goods.size(); i++) {
-            if (used.count(goods[i])) continue;  // avoid repeated chars
+            if (used.count(goods[i])) continue; // avoid repeated chars
             used.insert(goods[i]);
             swap(goods, start, i);
             backtrack(goods, start + 1, result);

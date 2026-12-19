@@ -2,8 +2,9 @@
 // Phase 1: Tests for task<T> coroutine type
 
 #include <gtest/gtest.h>
-#include "miniseastar/task.hpp"
+
 #include "miniseastar/scheduler.hpp"
+#include "miniseastar/task.hpp"
 
 using namespace miniseastar;
 
@@ -31,9 +32,7 @@ TEST(TaskTest, BasicTask) {
 // Test: Task with return value
 // ---------------------------------------------------------------------------
 TEST(TaskTest, ReturnValue) {
-    auto task = []() -> Task<int> {
-        co_return 42;
-    }();
+    auto task = []() -> Task<int> { co_return 42; }();
 
     Scheduler scheduler;
     scheduler.schedule(task.handle());
@@ -47,9 +46,7 @@ TEST(TaskTest, ReturnValue) {
 // Test: Task chaining with co_await
 // ---------------------------------------------------------------------------
 TEST(TaskTest, Chaining) {
-    auto inner = []() -> Task<int> {
-        co_return 10;
-    }();
+    auto inner = []() -> Task<int> { co_return 10; }();
 
     auto outer = [&inner]() -> Task<int> {
         int value = co_await std::move(inner);
@@ -85,7 +82,7 @@ TEST(TaskTest, ExceptionPropagation) {
 // Test: Multiple tasks execution
 // ---------------------------------------------------------------------------
 TEST(TaskTest, MultipleTasks) {
-    std::atomic<int> counter{0};
+    std::atomic<int> counter {0};
 
     auto make_task = [&counter](int value) -> Task<void> {
         counter += value;
@@ -106,9 +103,7 @@ TEST(TaskTest, MultipleTasks) {
 // Test: Task move semantics
 // ---------------------------------------------------------------------------
 TEST(TaskTest, MoveSemantics) {
-    auto task1 = []() -> Task<int> {
-        co_return 100;
-    }();
+    auto task1 = []() -> Task<int> { co_return 100; }();
 
     Task<int> task2 = std::move(task1);
 
@@ -126,9 +121,7 @@ TEST(TaskTest, MoveSemantics) {
 // Test: Task done check
 // ---------------------------------------------------------------------------
 TEST(TaskTest, DoneCheck) {
-    auto task = []() -> Task<int> {
-        co_return 42;
-    }();
+    auto task = []() -> Task<int> { co_return 42; }();
 
     EXPECT_FALSE(task.done());
 

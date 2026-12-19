@@ -14,106 +14,106 @@ import java.util.concurrent.TimeUnit;
  */
 public class ProductTask extends RecursiveAction {
 
-	//声明该类的serialVersionUID,因为RecursiveAction的父类ForkJoin Task实现了Seriallizable接口
-	private static final long serialVersionUID = 1L;
+    //声明该类的serialVersionUID,因为RecursiveAction的父类ForkJoin Task实现了Seriallizable接口
+    private static final long serialVersionUID = 1L;
 
-	private List<Product> products;
+    private List<Product> products;
 
-	private int first;
-	private int last;
-	private double increment;
+    private int first;
+    private int last;
+    private double increment;
 
-	public ProductTask(List<Product> products, int first, int last, double increment) {
-		this.products = products;
-		this.first = first;
-		this.last = last;
-		this.increment = increment;
-	}
+    public ProductTask(List<Product> products, int first, int last, double increment) {
+        this.products = products;
+        this.first = first;
+        this.last = last;
+        this.increment = increment;
+    }
 
-	public static void main(String[] args) {
-		ProductListGenerator generator = new ProductListGenerator();
-		List<Product> products = generator.generate(10000);
+    public static void main(String[] args) {
+        ProductListGenerator generator = new ProductListGenerator();
+        List<Product> products = generator.generate(10000);
 
-		ProductTask task = new ProductTask(products, 0, products.size(), 0.20);
-		ForkJoinPool pool = new ForkJoinPool();//创建ForkJoinPool对象，数量取决于CPU数目
+        ProductTask task = new ProductTask(products, 0, products.size(), 0.20);
+        ForkJoinPool pool = new ForkJoinPool();//创建ForkJoinPool对象，数量取决于CPU数目
 
-		pool.execute(task);
+        pool.execute(task);
 
-		do {
-			System.out.println("Main:Thread Count:" + pool.getActiveThreadCount());
-			System.out.println("Main:Thread steal:" + pool.getStealCount());
-			System.out.println("Main:Parallelism:" + pool.getParallelism());
+        do {
+            System.out.println("Main:Thread Count:" + pool.getActiveThreadCount());
+            System.out.println("Main:Thread steal:" + pool.getStealCount());
+            System.out.println("Main:Parallelism:" + pool.getParallelism());
 
-			try {
-				//每五秒输出线程池的一些参数值，与Thread.sleep功能一样，只不过可读性更好，存在于concurrent包中
-				TimeUnit.MILLISECONDS.sleep(5);
-			} catch (InterruptedException e) {
-				e.printStackTrace();
-			}
-		} while (!task.isDone());
+            try {
+                //每五秒输出线程池的一些参数值，与Thread.sleep功能一样，只不过可读性更好，存在于concurrent包中
+                TimeUnit.MILLISECONDS.sleep(5);
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
+        } while (!task.isDone());
 
-		pool.shutdown();
+        pool.shutdown();
 
-		if (task.isCompletedAbnormally()) {
-			System.out.println("任务正常完成！！");
-		}
+        if (task.isCompletedAbnormally()) {
+            System.out.println("任务正常完成！！");
+        }
 
-	}
+    }
 
-	protected void compute() {
-		if (last - first < 10)
-			updatePrices();
-		else {
-			int middle = (last + first) / 2;
-			System.out.println("Task:Pending tasks:" + getQueuedTaskCount());
-			ProductTask t1 = new ProductTask(products, first, middle, increment);
-			ProductTask t2 = new ProductTask(products, middle + 1, last, increment);
-			//执行主任务所创建的所有子任务
-			invokeAll(t1, t2);
-		}
-	}
+    protected void compute() {
+        if (last - first < 10)
+            updatePrices();
+        else {
+            int middle = (last + first) / 2;
+            System.out.println("Task:Pending tasks:" + getQueuedTaskCount());
+            ProductTask t1 = new ProductTask(products, first, middle, increment);
+            ProductTask t2 = new ProductTask(products, middle + 1, last, increment);
+            //执行主任务所创建的所有子任务
+            invokeAll(t1, t2);
+        }
+    }
 
-	public void updatePrices() {
-		for (int i = first; i < last; i++) {
-			Product product = products.get(i);
-			product.setPrice(product.getPrice() * (1 + increment));
-		}
-	}
+    public void updatePrices() {
+        for (int i = first; i < last; i++) {
+            Product product = products.get(i);
+            product.setPrice(product.getPrice() * (1 + increment));
+        }
+    }
 
-	//生成随机产品列表
-	static class ProductListGenerator {
-		public List<Product> generate(int size) {
-			List<Product> ret = new ArrayList<Product>();
+    //生成随机产品列表
+    static class ProductListGenerator {
+        public List<Product> generate(int size) {
+            List<Product> ret = new ArrayList<Product>();
 
-			for (int i = 0; i < size; i++) {
-				Product product = new Product();
-				product.setName("Product" + i);
-				product.setPrice(new Random().nextInt());
-				ret.add(product);
-			}
+            for (int i = 0; i < size; i++) {
+                Product product = new Product();
+                product.setName("Product" + i);
+                product.setPrice(new Random().nextInt());
+                ret.add(product);
+            }
 
-			return ret;
-		}
-	}
+            return ret;
+        }
+    }
 
-	static class Product {
-		private String name;
-		private double price;
+    static class Product {
+        private String name;
+        private double price;
 
-		public String getName() {
-			return name;
-		}
+        public String getName() {
+            return name;
+        }
 
-		public void setName(String name) {
-			this.name = name;
-		}
+        public void setName(String name) {
+            this.name = name;
+        }
 
-		public double getPrice() {
-			return price;
-		}
+        public double getPrice() {
+            return price;
+        }
 
-		public void setPrice(double price) {
-			this.price = price;
-		}
-	}
+        public void setPrice(double price) {
+            this.price = price;
+        }
+    }
 }

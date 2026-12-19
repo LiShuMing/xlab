@@ -3,7 +3,8 @@ class Solution {
 public:
     int inventoryManagement(vector<int>& stock) {
         int n = stock.size();
-        int l = 0; int r = n - 1;
+        int l = 0;
+        int r = n - 1;
         while (l < r) {
             int mid = l + (r - l) / 2;
             // If stock[mid] < stock[r], the right side is sorted, so the minimum is on the left (including mid) → r = mid

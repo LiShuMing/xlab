@@ -6,7 +6,7 @@
 
 答案如果与实际答案的误差在 10-5 以内，将视为正确答案。
 
-注意：正方形 可能会 重叠。重叠区域只 统计一次 
+注意：正方形 可能会 重叠。重叠区域只 统计一次
  */
 
 struct Event {
@@ -15,9 +15,7 @@ struct Event {
     int y_high;
     int type; // +1 for left edge, -1 for right edge
 
-    bool operator<(const Event& other) const {
-        return x < other.x;
-    }
+    bool operator<(const Event& other) const { return x < other.x; }
 };
 
 class Solution {
@@ -41,7 +39,7 @@ public:
         for (int i = 0; i < n - 1; ++i) {
             int y_start = y_coords[i];
             int y_end = y_coords[i + 1];
-            
+
             // Find all x-intervals [x, x+l] that cover this y-slab
             vector<pair<int, int>> intervals;
             for (const auto& s : squares) {
@@ -49,7 +47,7 @@ public:
                     intervals.push_back({s[0], s[0] + s[2]});
                 }
             }
-            
+
             // Merge intervals to find union length on x-axis
             slab_widths[i] = calculateUnionLength(intervals);
             total_area += slab_widths[i] * (y_end - y_start);
@@ -75,11 +73,11 @@ private:
     double calculateUnionLength(vector<pair<int, int>>& intervals) {
         if (intervals.empty()) return 0;
         sort(intervals.begin(), intervals.end());
-        
+
         double length = 0;
         int current_start = intervals[0].first;
         int current_end = intervals[0].second;
-        
+
         for (size_t i = 1; i < intervals.size(); ++i) {
             if (intervals[i].first < current_end) {
                 current_end = max(current_end, intervals[i].second);
@@ -93,7 +91,6 @@ private:
         return length;
     }
 };
-
 
 // Node for Segment Tree to maintain x-axis coverage
 struct Node {
@@ -124,7 +121,7 @@ public:
         sort(x_coords.begin(), x_coords.end());
         x_coords.erase(unique(x_coords.begin(), x_coords.end()), x_coords.end());
         int m = x_coords.size();
-        
+
         sort(events.begin(), events.end());
 
         // 2. Segment Tree Setup
@@ -137,7 +134,7 @@ public:
                 if (ql < x_coords[mid]) self(self, 2 * node, l, mid, ql, qr, val);
                 if (qr > x_coords[mid]) self(self, 2 * node + 1, mid, r, ql, qr, val);
             }
-            
+
             // Push up logic
             if (tree[node].cnt > 0) {
                 tree[node].len = x_coords[r] - x_coords[l];
@@ -157,14 +154,14 @@ public:
 
         // 4. Second pass: Find the y-coordinate that splits the area
         // Reset tree for second pass
-        fill(tree.begin(), tree.end(), Node{0, 0.0});
+        fill(tree.begin(), tree.end(), Node {0, 0.0});
         double target_area = total_area / 2.0;
         double current_area = 0;
 
         for (int i = 0; i < events.size() - 1; ++i) {
             update(update, 1, 0, m - 1, events[i].x1, events[i].x2, events[i].type);
             double next_slab_area = tree[1].len * (events[i + 1].y - events[i].y);
-            
+
             if (current_area + next_slab_area >= target_area - 1e-9) {
                 // If tree[1].len is 0, it means it's a zero-width gap, just skip
                 if (tree[1].len > 0) {
@@ -180,7 +177,7 @@ public:
 
 int main() {
     Solution solution;
-    vector<vector<int> > squares;
+    vector<vector<int>> squares;
     int arrA[] = {0, 0, 2};
     int arrB[] = {1, 1, 1};
     squares.push_back(vector<int>(arrA, arrA + 3));

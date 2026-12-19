@@ -13,10 +13,10 @@ class PartialUpdate : MVSuite() {
         }
         sql("drop table if exists pk_tbl_with_1000_cols")
         val template = """
-           CREATE TABLE IF NOT EXISTS pk_tbl_with_1000_cols ( 
+           CREATE TABLE IF NOT EXISTS pk_tbl_with_1000_cols (
            ${cols.joinToString(",\n")}
-) PRIMARY KEY(col0) 
-DISTRIBUTED BY HASH(col0) BUCKETS 3 
+) PRIMARY KEY(col0)
+DISTRIBUTED BY HASH(col0) BUCKETS 3
 PROPERTIES ( "replication_num" = "1");
             """
         println(template)

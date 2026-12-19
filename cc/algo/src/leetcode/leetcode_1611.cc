@@ -21,7 +21,7 @@ public:
 
 int main() {
     Solution solution;
-    for (int n = 0; n < 16; n++) {  
+    for (int n = 0; n < 16; n++) {
         int ans = solution.minimumOneBitOperations(n);
         int ans2 = solution.minimumOneBitOperations2(n);
         cout << "n: " << n << ", ans: " << ans << ", ans2: " << ans2 << endl;

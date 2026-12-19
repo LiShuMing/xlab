@@ -35,7 +35,7 @@
  * @tparam T The type of the Skip List Node values.
  * @tparam _Compare A comparison function for type T.
  */
-template <typename T, typename _Compare=std::less<T>>
+template <typename T, typename _Compare = std::less<T>>
 class HeadNode {
 public:
     /**
@@ -43,7 +43,7 @@ public:
      *
      * @param cmp The comparison function for comparing Node values.
      */
-    HeadNode(_Compare cmp=_Compare()) : _count(0), _compare(cmp) {
+    HeadNode(_Compare cmp = _Compare()) : _count(0), _compare(cmp) {
 #ifdef INCLUDE_METHODS_THAT_USE_STREAMS
         _dot_file_subgraph = 0;
 #endif
@@ -51,15 +51,15 @@ public:
     // Const methods
     //
     // Returns true if the value is present in the skip list.
-    bool has(const T &value) const;
+    bool has(const T& value) const;
     // Returns the value at the index in the skip list.
     // Will throw an OrderedStructs::SkipList::IndexError if index out of range.
-    const T &at(size_t index) const;
+    const T& at(size_t index) const;
     // Find the value at index and write count values to dest.
     // Will throw a SkipList::IndexError if any index out of range.
     // This is useful for rolling median on even length lists where
     // the caller might want to implement the mean of two values.
-    void at(size_t index, size_t count, std::vector<T> &dest) const;
+    void at(size_t index, size_t count, std::vector<T>& dest) const;
     // Computes index of the first occurrence of a value
     // Will throw a ValueError if the value does not exist in the skip list
     size_t index(const T& value) const;
@@ -68,11 +68,11 @@ public:
     // Non-const methods
     //
     // Insert a value.
-    void insert(const T &value);
+    void insert(const T& value);
     // Remove a value and return it.
     // Will throw a ValueError is value not present.
-    T remove(const T &value);
-    
+    T remove(const T& value);
+
     // Const methods that are mostly used for debugging and visualisation.
     //
     // Number of linked lists that are in the skip list.
@@ -83,32 +83,33 @@ public:
     // The skip width of the node at index has.
     // May throw a SkipList::IndexError
     size_t width(size_t idx, size_t level) const;
-    
+
 #ifdef INCLUDE_METHODS_THAT_USE_STREAMS
-    void dotFile(std::ostream &os) const;
-    void dotFileFinalise(std::ostream &os) const;
+    void dotFile(std::ostream& os) const;
+    void dotFileFinalise(std::ostream& os) const;
 #endif // INCLUDE_METHODS_THAT_USE_STREAMS
-    
+
     // Returns non-zero if the integrity of this data structure is compromised
     // This is a thorough but expensive check!
     IntegrityCheck lacksIntegrity() const;
     // Estimate of the number of bytes used by the skip list
     size_t size_of() const;
     virtual ~HeadNode();
-    
+
 protected:
-    void _adjRemoveRefs(size_t level, Node<T, _Compare> *pNode);
-    const Node<T, _Compare> *_nodeAt(size_t idx) const;
-    
+    void _adjRemoveRefs(size_t level, Node<T, _Compare>* pNode);
+    const Node<T, _Compare>* _nodeAt(size_t idx) const;
+
 protected:
     // Standardised way of throwing a ValueError
-    void _throwValueErrorNotFound(const T &value) const;
-    void _throwIfValueDoesNotCompare(const T &value) const;
+    void _throwValueErrorNotFound(const T& value) const;
+    void _throwIfValueDoesNotCompare(const T& value) const;
     // Internal integrity checks
     IntegrityCheck _lacksIntegrityCyclicReferences() const;
     IntegrityCheck _lacksIntegrityWidthAccumulation() const;
     IntegrityCheck _lacksIntegrityNodeReferencesNotInList() const;
     IntegrityCheck _lacksIntegrityOrder() const;
+
 protected:
     /// Number of nodes in the list.
     size_t _count;
@@ -123,8 +124,8 @@ protected:
 
 private:
     /// Prevent cctor and operator=
-    HeadNode(const HeadNode &that);
-    HeadNode &operator=(const HeadNode &that) const;
+    HeadNode(const HeadNode& that);
+    HeadNode& operator=(const HeadNode& that) const;
 };
 
 /**
@@ -136,7 +137,7 @@ private:
  * @return true if in the Skip List.
  */
 template <typename T, typename _Compare>
-bool HeadNode<T, _Compare>::has(const T &value) const {
+bool HeadNode<T, _Compare>::has(const T& value) const {
     _throwIfValueDoesNotCompare(value);
 #ifdef SKIPLIST_THREAD_SUPPORT
     std::lock_guard<std::mutex> lock(gSkipListMutex);
@@ -164,11 +165,11 @@ bool HeadNode<T, _Compare>::has(const T &value) const {
  * @return The value at that index.
  */
 template <typename T, typename _Compare>
-const T &HeadNode<T, _Compare>::at(size_t index) const {
+const T& HeadNode<T, _Compare>::at(size_t index) const {
 #ifdef SKIPLIST_THREAD_SUPPORT
     std::lock_guard<std::mutex> lock(gSkipListMutex);
 #endif
-    const Node<T, _Compare> *pNode = _nodeAt(index);
+    const Node<T, _Compare>* pNode = _nodeAt(index);
     assert(pNode);
     return pNode->value();
 }
@@ -188,18 +189,17 @@ const T &HeadNode<T, _Compare>::at(size_t index) const {
  * @param dest The vector of values
  */
 template <typename T, typename _Compare>
-void HeadNode<T, _Compare>::at(size_t index, size_t count,
-                               std::vector<T> &dest) const {
+void HeadNode<T, _Compare>::at(size_t index, size_t count, std::vector<T>& dest) const {
 #ifdef SKIPLIST_THREAD_SUPPORT
     std::lock_guard<std::mutex> lock(gSkipListMutex);
 #endif
     dest.clear();
-    const Node<T, _Compare> *pNode = _nodeAt(index);
+    const Node<T, _Compare>* pNode = _nodeAt(index);
     // _nodeAt will (should) throw an IndexError so this
     // assert should always be true
     assert(pNode);
     while (count) {
-        if (! pNode) {
+        if (!pNode) {
             _throw_exceeds_size(_count);
         }
         dest.push_back(pNode->value());
@@ -222,7 +222,7 @@ template <typename T, typename _Compare>
 size_t HeadNode<T, _Compare>::index(const T& value) const {
     _throwIfValueDoesNotCompare(value);
     size_t idx;
-    
+
 #ifdef SKIPLIST_THREAD_SUPPORT
     std::lock_guard<std::mutex> lock(gSkipListMutex);
 #endif
@@ -274,7 +274,7 @@ size_t HeadNode<T, _Compare>::height(size_t idx) const {
 #ifdef SKIPLIST_THREAD_SUPPORT
     std::lock_guard<std::mutex> lock(gSkipListMutex);
 #endif
-    const Node<T, _Compare> *pNode = _nodeAt(idx);
+    const Node<T, _Compare>* pNode = _nodeAt(idx);
     assert(pNode);
     return pNode->height();
 }
@@ -295,7 +295,7 @@ size_t HeadNode<T, _Compare>::width(size_t idx, size_t level) const {
     std::lock_guard<std::mutex> lock(gSkipListMutex);
 #endif
     // Will throw if out of range.
-    const Node<T, _Compare> *pNode = _nodeAt(idx);
+    const Node<T, _Compare>* pNode = _nodeAt(idx);
     assert(pNode);
     if (level >= pNode->height()) {
         _throw_exceeds_size(pNode->height());
@@ -313,12 +313,12 @@ size_t HeadNode<T, _Compare>::width(size_t idx, size_t level) const {
  * @return The Node.
  */
 template <typename T, typename _Compare>
-const Node<T, _Compare> *HeadNode<T, _Compare>::_nodeAt(size_t idx) const {
+const Node<T, _Compare>* HeadNode<T, _Compare>::_nodeAt(size_t idx) const {
     if (idx < _count) {
         for (size_t l = _nodeRefs.height(); l-- > 0;) {
             if (_nodeRefs[l].pNode && _nodeRefs[l].width <= idx + 1) {
                 size_t new_index = idx + 1 - _nodeRefs[l].width;
-                const Node<T, _Compare> *pNode = _nodeRefs[l].pNode->at(new_index);
+                const Node<T, _Compare>* pNode = _nodeRefs[l].pNode->at(new_index);
                 if (pNode) {
                     return pNode;
                 }
@@ -339,16 +339,16 @@ const Node<T, _Compare> *HeadNode<T, _Compare>::_nodeAt(size_t idx) const {
  * @param value
  */
 template <typename T, typename _Compare>
-void HeadNode<T, _Compare>::insert(const T &value) {
+void HeadNode<T, _Compare>::insert(const T& value) {
 #ifdef SKIPLIST_THREAD_SUPPORT
     std::lock_guard<std::mutex> lock(gSkipListMutex);
 #ifdef SKIPLIST_THREAD_SUPPORT_TRACE
     std::cout << "HeadNode insert() thread: " << std::this_thread::get_id() << std::endl;
 #endif
 #endif
-    Node<T, _Compare> *pNode = nullptr;
+    Node<T, _Compare>* pNode = nullptr;
     size_t level = _nodeRefs.height();
-    
+
     _throwIfValueDoesNotCompare(value);
     while (level-- > 0) {
         assert(_nodeRefs[level].pNode);
@@ -357,12 +357,12 @@ void HeadNode<T, _Compare>::insert(const T &value) {
             break;
         }
     }
-    if (! pNode) {
+    if (!pNode) {
         pNode = new Node<T, _Compare>(value, _compare);
         level = 0;
     }
     assert(pNode);
-    SwappableNodeRefStack<T, _Compare> &thatRefs = pNode->nodeRefs();
+    SwappableNodeRefStack<T, _Compare>& thatRefs = pNode->nodeRefs();
     if (thatRefs.canSwap()) {
         // Expand this to that
         while (_nodeRefs.height() < thatRefs.height()) {
@@ -390,7 +390,7 @@ void HeadNode<T, _Compare>::insert(const T &value) {
             ++level;
         }
         // Check all references swapped
-        assert(! thatRefs.canSwap());
+        assert(!thatRefs.canSwap());
         // Check that all 'this' pointers created on construction have been moved
         assert(thatRefs.noNodePointerMatches(pNode));
     }
@@ -423,33 +423,32 @@ void HeadNode<T, _Compare>::insert(const T &value) {
  * @param pNode Node to swap references with.
  */
 template <typename T, typename _Compare>
-void HeadNode<T, _Compare>::_adjRemoveRefs(size_t level,
-                                           Node<T, _Compare> *pNode) {
+void HeadNode<T, _Compare>::_adjRemoveRefs(size_t level, Node<T, _Compare>* pNode) {
     assert(pNode);
-    SwappableNodeRefStack<T, _Compare> &thatRefs = pNode->nodeRefs();
-    
+    SwappableNodeRefStack<T, _Compare>& thatRefs = pNode->nodeRefs();
+
     // Swap all remaining levels
     // This assertion checks that if swapping can take place we must be at the
     // same level.
-    assert(! thatRefs.canSwap() || level == thatRefs.swapLevel());
+    assert(!thatRefs.canSwap() || level == thatRefs.swapLevel());
     while (level < _nodeRefs.height() && thatRefs.canSwap()) {
         assert(level == thatRefs.swapLevel());
         // Compute the new width for the new node
         thatRefs[level].width += _nodeRefs[level].width - 1;
         thatRefs.swap(_nodeRefs);
         ++level;
-        if (! thatRefs.canSwap()) {
+        if (!thatRefs.canSwap()) {
             break;
         }
     }
-    assert(! thatRefs.canSwap());
+    assert(!thatRefs.canSwap());
     // Decrement my widths as my references are now going over the top of
     // pNode.
     while (level < _nodeRefs.height()) {
         _nodeRefs[level++].width -= 1;
     }
     // Decrement my stack while top has a NULL pointer.
-    while (_nodeRefs.height() && ! _nodeRefs[_nodeRefs.height() - 1].pNode) {
+    while (_nodeRefs.height() && !_nodeRefs[_nodeRefs.height() - 1].pNode) {
         _nodeRefs.pop_back();
     }
 }
@@ -464,14 +463,14 @@ void HeadNode<T, _Compare>::_adjRemoveRefs(size_t level,
  * @return The value removed.
  */
 template <typename T, typename _Compare>
-T HeadNode<T, _Compare>::remove(const T &value) {
+T HeadNode<T, _Compare>::remove(const T& value) {
 #ifdef SKIPLIST_THREAD_SUPPORT
     std::lock_guard<std::mutex> lock(gSkipListMutex);
 #ifdef SKIPLIST_THREAD_SUPPORT_TRACE
     std::cout << "HeadNode remove() thread: " << std::this_thread::get_id() << std::endl;
 #endif
 #endif
-    Node<T, _Compare> *pNode = nullptr;
+    Node<T, _Compare>* pNode = nullptr;
     size_t level;
 
     _throwIfValueDoesNotCompare(value);
@@ -482,7 +481,7 @@ T HeadNode<T, _Compare>::remove(const T &value) {
             break;
         }
     }
-    if (! pNode) {
+    if (!pNode) {
         _throwValueErrorNotFound(value);
     }
     // Take swap level as some swaps will have been dealt with by the remove() above.
@@ -504,7 +503,7 @@ T HeadNode<T, _Compare>::remove(const T &value) {
  * @param value The value to put into the ValueError.
  */
 template <typename T, typename _Compare>
-void HeadNode<T, _Compare>::_throwValueErrorNotFound(const T &value) const {
+void HeadNode<T, _Compare>::_throwValueErrorNotFound(const T& value) const {
 #ifdef INCLUDE_METHODS_THAT_USE_STREAMS
     std::ostringstream oss;
     oss << "Value " << value << " not found.";
@@ -527,10 +526,10 @@ void HeadNode<T, _Compare>::_throwValueErrorNotFound(const T &value) const {
  * @param value
  */
 template <typename T, typename _Compare>
-void HeadNode<T, _Compare>::_throwIfValueDoesNotCompare(const T &value) const {
+void HeadNode<T, _Compare>::_throwIfValueDoesNotCompare(const T& value) const {
     if (value != value) {
         throw FailedComparison(
-            "Can not work with something that does not compare equal to itself.");
+                "Can not work with something that does not compare equal to itself.");
     }
 }
 
@@ -547,8 +546,8 @@ IntegrityCheck HeadNode<T, _Compare>::_lacksIntegrityCyclicReferences() const {
     assert(_nodeRefs.height());
     // Check for cyclic references at each level
     for (size_t level = 0; level < _nodeRefs.height(); ++level) {
-        Node<T, _Compare> *p1 = _nodeRefs[level].pNode;
-        Node<T, _Compare> *p2 = _nodeRefs[level].pNode;
+        Node<T, _Compare>* p1 = _nodeRefs[level].pNode;
+        Node<T, _Compare>* p2 = _nodeRefs[level].pNode;
         while (p1 && p2) {
             p1 = p1->nodeRefs()[level].pNode;
             if (p2->nodeRefs()[level].pNode) {
@@ -576,8 +575,8 @@ template <typename T, typename _Compare>
 IntegrityCheck HeadNode<T, _Compare>::_lacksIntegrityWidthAccumulation() const {
     assert(_nodeRefs.height());
     for (size_t level = 1; level < _nodeRefs.height(); ++level) {
-        const Node<T, _Compare> *pl = _nodeRefs[level].pNode;
-        const Node<T, _Compare> *pl_1 = _nodeRefs[level - 1].pNode;
+        const Node<T, _Compare>* pl = _nodeRefs[level].pNode;
+        const Node<T, _Compare>* pl_1 = _nodeRefs[level - 1].pNode;
         assert(pl && pl_1); // No nulls allowed in HeadNode
         size_t wl = _nodeRefs[level].width;
         size_t wl_1 = _nodeRefs[level - 1].width;
@@ -615,9 +614,9 @@ IntegrityCheck HeadNode<T, _Compare>::_lacksIntegrityNodeReferencesNotInList() c
 
     IntegrityCheck result;
     std::set<const Node<T, _Compare>*> nodeSet;
-    const Node<T, _Compare> *pNode = _nodeRefs[0].pNode;
+    const Node<T, _Compare>* pNode = _nodeRefs[0].pNode;
     assert(pNode);
-    
+
     // First gather all nodes, slightly awkward code here is so that
     // NULL is always included.
     nodeSet.insert(pNode);
@@ -652,8 +651,8 @@ IntegrityCheck HeadNode<T, _Compare>::_lacksIntegrityOrder() const {
     if (_nodeRefs.height()) {
         // Traverse the lowest level list iteratively deleting as we go
         // Doing this recursivley could be expensive as we are at level 0.
-        const Node<T, _Compare> *node = _nodeRefs[0].pNode;
-        const Node<T, _Compare> *next;
+        const Node<T, _Compare>* node = _nodeRefs[0].pNode;
+        const Node<T, _Compare>* next;
         while (node) {
             next = node->next();
             if (next && _compare(next->value(), node->value())) {
@@ -683,11 +682,11 @@ IntegrityCheck HeadNode<T, _Compare>::lacksIntegrity() const {
         if (result) {
             return result;
         }
-        if (! _nodeRefs.noNodePointerMatches(nullptr)) {
+        if (!_nodeRefs.noNodePointerMatches(nullptr)) {
             return HEADNODE_CONTAINS_NULL;
         }
         // Check all nodes for integrity
-        const Node<T, _Compare> *pNode = _nodeRefs[0].pNode;
+        const Node<T, _Compare>* pNode = _nodeRefs[0].pNode;
         while (pNode) {
             result = pNode->lacksIntegrity(_nodeRefs.height());
             if (result) {
@@ -741,7 +740,7 @@ size_t HeadNode<T, _Compare>::size_of() const {
     // includes sizeof(_nodeRefs) so we need to subtract to avoid double counting
     size_t ret_val = sizeof(*this) + _nodeRefs.size_of() - sizeof(_nodeRefs);
     if (_nodeRefs.height()) {
-        const Node<T, _Compare> *node = _nodeRefs[0].pNode;
+        const Node<T, _Compare>* node = _nodeRefs[0].pNode;
         while (node) {
             ret_val += node->size_of();
             node = node->next();
@@ -766,8 +765,8 @@ HeadNode<T, _Compare>::~HeadNode() {
     if (_nodeRefs.height()) {
         // Traverse the lowest level list iteratively deleting as we go
         // Doing this recursivley could be expensive as we are at level 0.
-        const Node<T, _Compare> *node = _nodeRefs[0].pNode;
-        const Node<T, _Compare> *next;
+        const Node<T, _Compare>* node = _nodeRefs[0].pNode;
+        const Node<T, _Compare>* next;
         while (node) {
             next = node->next();
             delete node;
@@ -788,7 +787,7 @@ HeadNode<T, _Compare>::~HeadNode() {
  * @param os Where to write the DOT file.
  */
 template <typename T, typename _Compare>
-void HeadNode<T, _Compare>::dotFile(std::ostream &os) const {
+void HeadNode<T, _Compare>::dotFile(std::ostream& os) const {
 #ifdef SKIPLIST_THREAD_SUPPORT
     std::lock_guard<std::mutex> lock(gSkipListMutex);
 #endif
@@ -835,7 +834,7 @@ void HeadNode<T, _Compare>::dotFile(std::ostream &os) const {
     os << std::endl;
     // Now all nodes via level 0, if non-empty
     if (_nodeRefs.height()) {
-        Node<T, _Compare> *pNode = this->_nodeRefs[0].pNode;
+        Node<T, _Compare>* pNode = this->_nodeRefs[0].pNode;
         pNode->dotFile(os, _dot_file_subgraph);
     }
     os << std::endl;
@@ -866,7 +865,7 @@ void HeadNode<T, _Compare>::dotFile(std::ostream &os) const {
  * @param os Where to write the DOT file.
  */
 template <typename T, typename _Compare>
-void HeadNode<T, _Compare>::dotFileFinalise(std::ostream &os) const {
+void HeadNode<T, _Compare>::dotFileFinalise(std::ostream& os) const {
 #ifdef SKIPLIST_THREAD_SUPPORT
     std::lock_guard<std::mutex> lock(gSkipListMutex);
 #endif

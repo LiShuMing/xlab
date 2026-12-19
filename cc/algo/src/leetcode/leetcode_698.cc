@@ -26,7 +26,7 @@ class Solution {
 public:
     bool canPartitionKSubsets(vector<int>& nums, int k) {
         int n = nums.size();
-        if (k < 1 || n < k) return false;  // 子集非空，元素个数少于 k 时无解
+        if (k < 1 || n < k) return false; // 子集非空，元素个数少于 k 时无解
 
         long long sum = accumulate(nums.begin(), nums.end(), 0LL);
         if (sum % k != 0) return false;
@@ -35,7 +35,7 @@ public:
         // 降序：单独拷一份，不修改调用方入参
         vector<int> elems(nums.begin(), nums.end());
         sort(elems.begin(), elems.end(), greater<int>());
-        if (elems[0] > target) return false;  // 单个元素比桶容量还大
+        if (elems[0] > target) return false; // 单个元素比桶容量还大
 
         vector<int> bucket_sums(k, 0);
         return FillBuckets(elems, bucket_sums, 0, target);
@@ -44,7 +44,7 @@ public:
 private:
     // 把 elems[pos...] 依次放进 k 个桶，bucket_sums 记录每桶已装和
     bool FillBuckets(const vector<int>& elems, vector<int>& bucket_sums, int pos, int target) {
-        if (pos == (int)elems.size()) return true;  // 全部元素都放完且无桶超容
+        if (pos == (int)elems.size()) return true; // 全部元素都放完且无桶超容
 
         int x = elems[pos];
         int k = (int)bucket_sums.size();
@@ -99,7 +99,7 @@ bool BruteForce(const vector<int>& nums, int k) {
     return AssignEach(nums, bucket, 0, (int)(sum / k));
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     Solution sol;
@@ -110,23 +110,23 @@ int main() {
                      bool cross_check) {
         vector<int> input = nums;
         bool got = sol.canPartitionKSubsets(input, k);
-        bool ok = (got == anchor) && (input == nums);  // 不允许修改调用方入参
+        bool ok = (got == anchor) && (input == nums); // 不允许修改调用方入参
         if (cross_check && got != BruteForce(nums, k)) ok = false;
         if (!ok) fail++;
-        cout << (ok ? "PASS " : "FAIL ") << name << " k=" << k
-             << " -> " << (got ? "true" : "false") << endl;
+        cout << (ok ? "PASS " : "FAIL ") << name << " k=" << k << " -> " << (got ? "true" : "false")
+             << endl;
     };
 
     check("sample1", {4, 3, 2, 3, 5, 2, 1}, 4, true, true);
-    check("sample2", {1, 2, 3, 4}, 3, false, true);   // 总和 10 不是 3 的倍数
+    check("sample2", {1, 2, 3, 4}, 3, false, true); // 总和 10 不是 3 的倍数
     check("sample3", {2, 2, 2, 2, 3, 4, 5}, 4, false, true);
     check("single", {1}, 1, true, true);
     check("all-ones", {1, 1, 1, 1}, 4, true, true);
     check("k-greater-than-n", {1, 1, 1}, 4, false, true);
-    check("element-exceeds-target", {5, 1, 1, 1, 2}, 5, false, true);  // target = 2 < 5
+    check("element-exceeds-target", {5, 1, 1, 1, 2}, 5, false, true); // target = 2 < 5
     check("pair-wise", {2, 2, 1, 1}, 2, true, true);
     check("zero-sum-impossible", {1, 1, 1, 1, 1}, 2, false, true);
-    check("16-same", vector<int>(16, 5), 8, true, false);  // 8 组 5+5；k^n 过大，跳过对拍
+    check("16-same", vector<int>(16, 5), 8, true, false); // 8 组 5+5；k^n 过大，跳过对拍
 
     // 随机对拍：主解（降序 + 桶对称剪枝）vs 朴素带标签穷举
     mt19937_64 rng(20261110);

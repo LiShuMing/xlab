@@ -1,15 +1,14 @@
-# -*- coding: utf-8 -*-
-
-import re
 import csv
+import re
 
 # 每个 slot 对应的内存（单位：字节）
-BYTES_PER_SLOT = 4 * 1024 ** 3  # 4GB
+BYTES_PER_SLOT = 4 * 1024**3  # 4GB
 
 # 日志解析的正则表达式
-FIELD_REGEX = re.compile(r'(\w+)=([^|]+)')
+FIELD_REGEX = re.compile(r"(\w+)=([^|]+)")
 
 CACHE = set()
+
 
 # 分析函数
 def analyze_log_line(line):
@@ -31,13 +30,13 @@ def analyze_log_line(line):
         if actual_mem > 0:
             overestimate_ratio = plan_mem / actual_mem
         else:
-            overestimate_ratio = float('inf')  # 防止除 0
+            overestimate_ratio = float("inf")  # 防止除 0
 
         # 所需 slot 数（向上取整）
         estimated_slots_by_plan = -(-int(plan_mem) // BYTES_PER_SLOT)
         estimated_slots_by_actual = -(-int(actual_mem) // BYTES_PER_SLOT)
 
-        return f"{query_id} {int(plan_mem)} {actual_mem} {slots} {round(overestimate_ratio,2)} {estimated_slots_by_plan} {estimated_slots_by_actual}"
+        return f"{query_id} {int(plan_mem)} {actual_mem} {slots} {round(overestimate_ratio, 2)} {estimated_slots_by_plan} {estimated_slots_by_actual}"
 
         # return {
         #     "QueryId": query_id,
@@ -54,11 +53,12 @@ def analyze_log_line(line):
         print(f"Error parsing line: {e}")
         return None
 
+
 # 主程序
 def process_log_file(log_file_path, output_csv_path=None):
     results = []
 
-    with open(log_file_path, 'r', encoding='utf-8') as f:
+    with open(log_file_path, encoding="utf-8") as f:
         for line in f:
             if "PlanMemCost" in line and "MemCostBytes" in line:
                 result = analyze_log_line(line)
@@ -68,13 +68,14 @@ def process_log_file(log_file_path, output_csv_path=None):
         print(line)
 
     if output_csv_path:
-        with open(output_csv_path, 'w', newline='', encoding='utf-8') as csvfile:
+        with open(output_csv_path, "w", newline="", encoding="utf-8") as csvfile:
             writer = csv.DictWriter(csvfile, fieldnames=results[0].keys())
             writer.writeheader()
             for row in results:
                 writer.writerow(row)
 
     return results
+
 
 # 示例用法
 if __name__ == "__main__":

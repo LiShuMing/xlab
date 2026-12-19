@@ -92,7 +92,7 @@ class FullRefreshWithDateTimeSuite : MVSuite() {
 
         val mv2 = """
            CREATE MATERIALIZED VIEW mv2_subquery_2 REFRESH ASYNC every (interval 10 minute) AS
-           select c_custkey from customer group by c_custkey; 
+           select c_custkey from customer group by c_custkey;
         """.trimIndent()
 
         sql(mv1)

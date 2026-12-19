@@ -19,7 +19,7 @@ public:
         int prev = totalNumbers(n - 1);
         int index = k - prev - 1;
 
-        int start = (int) pow(10, n - 1);
+        int start = (int)pow(10, n - 1);
         int num = start + index / n;
         string s = to_string(num);
         return s[index % n] - '0';

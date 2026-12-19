@@ -62,10 +62,7 @@ def test_fixed_window_edge_cases():
 def test_fixed_window_at_most_m_types_edge_cases():
     assert max_sum_fixed_window_at_most_m_types([1, 2, 3], [1, 2, 3], 2, 1) is None
     assert max_sum_fixed_window_at_most_m_types([1, 2, 3], [1, 2, 3], 2, 0) is None
-    assert (
-        max_sum_fixed_window_at_most_m_types([-3, -1, -2, -4], [1, 1, 2, 2], 2, 1)
-        == -4
-    )
+    assert max_sum_fixed_window_at_most_m_types([-3, -1, -2, -4], [1, 1, 2, 2], 2, 1) == -4
     with pytest.raises(ValueError, match="same length"):
         max_sum_fixed_window_at_most_m_types([1, 2], [1], 1, 1)
 
@@ -75,12 +72,7 @@ def test_var_window_with_negatives_and_all_negatives():
     assert max_sum_var_window_at_most_m_types([-5, 4], [1, 1], 1) == 4
     # All-negative array with allow_empty=False picks least negative element.
     assert max_sum_var_window_at_most_m_types([-5, -2, -8], [1, 2, 1], 1) == -2
-    assert (
-        max_sum_var_window_at_most_m_types(
-            [-5, -2, -8], [1, 2, 1], 1, allow_empty=True
-        )
-        == 0
-    )
+    assert max_sum_var_window_at_most_m_types([-5, -2, -8], [1, 2, 1], 1, allow_empty=True) == 0
     assert max_sum_var_window_at_most_m_types([1, 2], [1, 1], 0) is None
 
     with pytest.raises(ValueError, match="non-negative elements"):
@@ -100,12 +92,8 @@ def test_randomized_cross_check_against_brute_force():
         assert max_sum_fixed_window_at_most_m_types(nums, types, k, m) == _brute_fixed(
             nums, types, k, m
         )
-        assert max_sum_var_window_at_most_m_types(nums, types, m) == _brute_var(
-            nums, types, m
-        )
-        assert max_sum_var_window_at_most_m_types(
+        assert max_sum_var_window_at_most_m_types(nums, types, m) == _brute_var(nums, types, m)
+        assert max_sum_var_window_at_most_m_types(nums, types, m, allow_empty=True) == _brute_var(
             nums, types, m, allow_empty=True
-        ) == _brute_var(nums, types, m, allow_empty=True)
-        assert max_sum_var_window_non_negative(non_neg, types, m) == _brute_var(
-            non_neg, types, m
         )
+        assert max_sum_var_window_non_negative(non_neg, types, m) == _brute_var(non_neg, types, m)

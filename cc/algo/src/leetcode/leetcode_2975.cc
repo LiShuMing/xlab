@@ -16,6 +16,7 @@ private:
         }
         return st;
     }
+
 public:
     int maximizeSquareArea(int m, int n, vector<int>& hFences, vector<int>& vFences) {
         unordered_set<int> hEdges = getEdges(hFences, m);

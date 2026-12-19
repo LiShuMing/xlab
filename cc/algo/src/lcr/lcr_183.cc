@@ -2,8 +2,7 @@
 
 class Solution {
 public:
-    int solution(int n) { 
-    }
+    int solution(int n) {}
 };
 
 int main() {

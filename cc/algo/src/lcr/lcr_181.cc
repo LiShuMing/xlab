@@ -15,7 +15,7 @@ public:
                 ans += message.substr(i + 1, r - i) + " ";
                 while (i >= l && message[i] == ' ') i--;
                 r = i;
-            } 
+            }
             if (i == l) {
                 ans += message.substr(i, r - i + 1);
                 break;

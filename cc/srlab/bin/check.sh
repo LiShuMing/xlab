@@ -86,14 +86,15 @@ mkdir -p "$TMP_DIR"
 TMP_LOG="$PROJECT_ROOT/clangd_raw_log.txt"
 
 # Cleanup on exit
-trap "rm -rf '$TMP_DIR'" EXIT
+trap 'rm -rf "$TMP_DIR"' EXIT
 
 # --- Function to check a single file ---
 check_file() {
   local file="$1"
   local build_dir="$2"
   local tmp_dir="$3"
-  local file_hash=$(echo "$file" | md5sum | cut -d' ' -f1)
+  local file_hash
+  file_hash=$(echo "$file" | md5sum | cut -d' ' -f1)
   local output_file="$tmp_dir/$file_hash.log"
 
   # Add file marker
@@ -123,7 +124,7 @@ printf "%s\n" "${FILES[@]}" | xargs -P "$JOBS" -I {} bash -c 'check_file "$@"' _
 
 # --- Merge all temporary logs ---
 echo "📦 Merging results..."
-> "$TMP_LOG"
+: > "$TMP_LOG"
 for log_file in "$TMP_DIR"/*.log; do
   if [ -f "$log_file" ]; then
     cat "$log_file" >> "$TMP_LOG"

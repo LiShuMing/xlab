@@ -12,14 +12,14 @@ namespace tinykv {
 // Slice: a non-owning reference to a byte sequence.
 // Used throughout the API to avoid copying string data.
 class Slice {
-   public:
+public:
     // Constructors
     Slice() noexcept : data_(""), size_(0) {}
     Slice(const char* data, size_t size) noexcept : data_(size == 0 ? "" : data), size_(size) {}
     Slice(const char* str) noexcept : data_(str ? str : ""), size_(str ? std::strlen(str) : 0) {}
     Slice(const std::string& s) noexcept : data_(s.data()), size_(s.size()) {}
     explicit Slice(std::string_view sv) noexcept
-        : data_(sv.empty() ? "" : sv.data()), size_(sv.size()) {}
+            : data_(sv.empty() ? "" : sv.data()), size_(sv.size()) {}
 
     // Copyable (shallow copy - does not own data)
     Slice(const Slice&) noexcept = default;
@@ -81,7 +81,7 @@ class Slice {
         return std::string_view(data_, size_);
     }
 
-   private:
+private:
     const char* data_;
     size_t size_;
 };
@@ -101,6 +101,6 @@ struct SliceHash {
     }
 };
 
-}  // namespace tinykv
+} // namespace tinykv
 
-#endif  // TINYKV_COMMON_SLICE_HPP_
+#endif // TINYKV_COMMON_SLICE_HPP_

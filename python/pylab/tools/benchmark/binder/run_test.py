@@ -1,12 +1,11 @@
-import os
 import subprocess
-import sys
 
 # MySQL 连接信息
-HOST="172.26.81.63"
-PORT="9030"
-USER="root"
-SCHEMA="db2"
+HOST = "172.26.81.63"
+PORT = "9030"
+USER = "root"
+SCHEMA = "db2"
+
 
 def run_command(command, cwd=None):
     """
@@ -18,9 +17,11 @@ def run_command(command, cwd=None):
         return result.stdout.strip()
     except subprocess.CalledProcessError as e:
         print(f"Error running command: {e.stderr.strip()}")
-    
 
-def run_mysqlslap(concurrency: int = 1, query: str = "select 1", iterations: int = 3, number_of_queries: int = 30):
+
+def run_mysqlslap(
+    concurrency: int = 1, query: str = "select 1", iterations: int = 3, number_of_queries: int = 30
+):
     """
     Run mysqlslap with the given parameters.
     """
@@ -37,6 +38,7 @@ def run_mysqlslap(concurrency: int = 1, query: str = "select 1", iterations: int
     ]
     return run_command(command)
 
+
 def run_mysql(sql: str):
     """
     Run a SQL query on MySQL.
@@ -51,6 +53,7 @@ def run_mysql(sql: str):
         sql,
     ]
     return run_command(command)
+
 
 if __name__ == "__main__":
     with open("ddl.sql") as f:

@@ -1,9 +1,9 @@
 #include "../include/fwd.h"
 
 class Checkout {
-    private:
-        queue<int> q;
-        deque<int> max_q;  // Use deque to support removal from both ends
+private:
+    queue<int> q;
+    deque<int> max_q; // Use deque to support removal from both ends
 public:
     Checkout() {}
 

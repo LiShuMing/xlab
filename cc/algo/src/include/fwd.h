@@ -1,54 +1,54 @@
 #pragma once
 
-#include <vector>
-#include <list>
-#include <deque>
-#include <unordered_map>
-#include <unordered_set>
-#include <set>
-#include <map>
-#include <queue>
-#include <stack>
 #include <algorithm>
-#include <iostream>
-#include <string>
-#include <cstring>
+#include <atomic>
+#include <bitset>
+#include <cassert>
+#include <chrono>
+#include <climits>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
-#include <numeric>
+#include <cstring>
+#include <deque>
 #include <functional>
-#include <cassert>
-#include <bitset>
-#include <chrono>
-#include <thread>
-#include <mutex>
-#include <condition_variable>
 #include <future>
-#include <atomic>
-#include <memory>
+#include <iostream>
 #include <limits>
-#include <climits>
+#include <list>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <numeric>
+#include <queue>
+#include <set>
 #include <sstream>
+#include <stack>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 using namespace std;
 
 // single linked list
 struct ListNode {
     int val;
-    ListNode *next;
+    ListNode* next;
     ListNode() : val(0), next(nullptr) {}
     ListNode(int x) : val(x), next(nullptr) {}
-    ListNode(int x, ListNode *next) : val(x), next(next) {}
+    ListNode(int x, ListNode* next) : val(x), next(next) {}
 };
 
 // binary tree
 struct TreeNode {
     int val;
-    TreeNode *left;
-    TreeNode *right;
+    TreeNode* left;
+    TreeNode* right;
     TreeNode() : val(0), left(nullptr), right(nullptr) {}
     TreeNode(int x) : val(x), left(nullptr), right(nullptr) {}
-    TreeNode(int x, TreeNode *left, TreeNode *right) : val(x), left(left), right(right) {}
+    TreeNode(int x, TreeNode* left, TreeNode* right) : val(x), left(left), right(right) {}
 };
 
 // n-ary tree
@@ -72,7 +72,7 @@ string strJoin(const vector<T>& v, const string& delimiter) {
         ss << v[i];
     }
     return ss.str();
-} 
+}
 
 template <typename T>
 void printVector(const vector<T>& v) {

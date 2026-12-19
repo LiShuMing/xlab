@@ -18,18 +18,12 @@ static PyObject* py_c_sum(PyObject* self, PyObject* args) {
 
 // 定义方法列表
 static PyMethodDef MyMethods[] = {
-    {"c_sum", py_c_sum, METH_VARARGS, "Calculate sum of two integers"},
-    {NULL, NULL, 0, NULL}
-};
+        {"c_sum", py_c_sum, METH_VARARGS, "Calculate sum of two integers"}, {NULL, NULL, 0, NULL}};
 
 // 定义模块
-static struct PyModuleDef my_c_extension_module = {
-    PyModuleDef_HEAD_INIT,
-    "my_c_extension",  // 模块名
-    NULL,
-    -1,
-    MyMethods
-};
+static struct PyModuleDef my_c_extension_module = {PyModuleDef_HEAD_INIT,
+                                                   "my_c_extension", // 模块名
+                                                   NULL, -1, MyMethods};
 
 // 初始化模块
 PyMODINIT_FUNC PyInit_my_c_extension(void) {

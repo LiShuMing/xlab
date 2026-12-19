@@ -1,11 +1,9 @@
 import sys
 from pathlib import Path
 
-import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from prefix_cache_lru import PrefixCacheManager, TreeNode
+from prefix_cache_lru import PrefixCacheManager
 
 
 def test_basic_insert_and_leaf_eviction():

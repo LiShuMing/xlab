@@ -9,17 +9,17 @@
 // 但它让后面的 instcombine / licm 能在更大的作用域里做优化。
 
 static int square(int x) {
-  return x * x;
+    return x * x;
 }
 
 int sum_squares(int n) {
-  int acc = 0;
-  for (int i = 1; i <= n; ++i) {
-    acc += square(i);
-  }
-  return acc;
+    int acc = 0;
+    for (int i = 1; i <= n; ++i) {
+        acc += square(i);
+    }
+    return acc;
 }
 
 int main() {
-  return sum_squares(3) == 14 ? 0 : 1;
+    return sum_squares(3) == 14 ? 0 : 1;
 }

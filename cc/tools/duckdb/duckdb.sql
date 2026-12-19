@@ -40,3 +40,10 @@ WHERE date > '1994-11-28';
 
 DELETE FROM weather
 WHERE city = 'Hayward';
+
+-- test ducklake
+
+INSTALL ducklake;
+
+ATTACH 'ducklake:metadata.ducklake' AS my_ducklake;
+USE my_ducklake;

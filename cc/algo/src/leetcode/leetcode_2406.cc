@@ -1,6 +1,6 @@
-#include "../include/fwd.h"
-
 #include <random>
+
+#include "../include/fwd.h"
 
 /**
  * LeetCode 2406. Divide Intervals Into Minimum Number of Groups
@@ -19,7 +19,7 @@ public:
         int groups = 0;
         for (const auto& iv : intervals) {
             if (!ends.empty() && ends.top() < iv[0]) {
-                ends.pop();  // 严格小于才能复用，等于表示端点重叠
+                ends.pop(); // 严格小于才能复用，等于表示端点重叠
             } else {
                 ++groups;
             }
@@ -30,12 +30,12 @@ public:
 
     // 扫描线版：闭区间在端点同时有开始与结束，必须先算开始。
     int minGroupsBySweep(const vector<vector<int>>& intervals) {
-        vector<pair<int, int>> events;  // (时刻, 类型)，0 = 开始，1 = 结束
+        vector<pair<int, int>> events; // (时刻, 类型)，0 = 开始，1 = 结束
         for (const auto& iv : intervals) {
             events.push_back({iv[0], 0});
             events.push_back({iv[1], 1});
         }
-        sort(events.begin(), events.end());  // 同一时刻开始事件排在结束事件之前
+        sort(events.begin(), events.end()); // 同一时刻开始事件排在结束事件之前
         int cur = 0, best = 0;
         for (const auto& ev : events) {
             cur += (ev.second == 0) ? 1 : -1;
@@ -58,10 +58,10 @@ void dfs(const vector<vector<int>>& iv, vector<vector<int>>& groups, int idx, in
         best = min(best, static_cast<int>(groups.size()));
         return;
     }
-    if (static_cast<int>(groups.size()) >= best) return;  // 已不可能更优
+    if (static_cast<int>(groups.size()) >= best) return; // 已不可能更优
     int used = groups.size();
     for (int g = 0; g <= used; ++g) {
-        bool opened = (g == used);  // 新开一组，避免同构枚举
+        bool opened = (g == used); // 新开一组，避免同构枚举
         if (opened) groups.emplace_back();
         bool ok = true;
         for (int other : groups[g]) {
@@ -86,7 +86,7 @@ int minGroups(const vector<vector<int>>& iv) {
     return best;
 }
 
-}  // namespace brute
+} // namespace brute
 
 static void printIntervals(const vector<vector<int>>& iv) {
     cout << "[";
@@ -100,9 +100,9 @@ int main() {
     Solution sol;
 
     vector<vector<vector<int>>> cases = {
-        {{5, 10}, {6, 8}, {1, 5}, {2, 3}, {1, 10}},   // 3：[1,5] 与 [5,10] 在 5 重叠
-        {{1, 3}, {5, 6}, {8, 10}, {11, 13}},          // 1
-        {{1, 2}, {2, 3}}                              // 2：同样的输入在 253 里答案是 1
+            {{5, 10}, {6, 8}, {1, 5}, {2, 3}, {1, 10}}, // 3：[1,5] 与 [5,10] 在 5 重叠
+            {{1, 3}, {5, 6}, {8, 10}, {11, 13}},        // 1
+            {{1, 2}, {2, 3}}                            // 2：同样的输入在 253 里答案是 1
     };
     for (const auto& iv : cases) {
         auto copy = iv;
@@ -122,8 +122,10 @@ int main() {
     int half_open_rooms = 0;
     priority_queue<int, vector<int>, greater<int>> ends;
     for (const auto& iv : half_open) {
-        if (!ends.empty() && ends.top() <= iv[0]) ends.pop();
-        else ++half_open_rooms;
+        if (!ends.empty() && ends.top() <= iv[0])
+            ends.pop();
+        else
+            ++half_open_rooms;
         ends.push(iv[1]);
     }
     cout << "端点相接 [1,2] [2,3]：半开（253 口径）= " << half_open_rooms
@@ -133,11 +135,11 @@ int main() {
 
     mt19937 rng(20261102);
     for (int round = 0; round < 2000; ++round) {
-        int n = rng() % 7;  // 0..6 个区间
+        int n = rng() % 7; // 0..6 个区间
         vector<vector<int>> iv;
         for (int i = 0; i < n; ++i) {
             int s = rng() % 10;
-            int e = s + rng() % 5;  // 允许零长度闭区间 [s, s]
+            int e = s + rng() % 5; // 允许零长度闭区间 [s, s]
             iv.push_back({s, e});
         }
         auto copy = iv;

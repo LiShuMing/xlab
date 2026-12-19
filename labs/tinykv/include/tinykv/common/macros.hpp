@@ -28,4 +28,4 @@
 #define TINYKV_UNLIKELY(x) (x)
 #endif
 
-#endif  // TINYKV_COMMON_MACROS_HPP_
+#endif // TINYKV_COMMON_MACROS_HPP_

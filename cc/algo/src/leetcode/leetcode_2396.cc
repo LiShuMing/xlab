@@ -2,9 +2,7 @@
 
 class Solution {
 public:
-    bool isStrictlyPalindromic(int n) {
-        return false;
-    }
+    bool isStrictlyPalindromic(int n) { return false; }
 };
 
 int main() {

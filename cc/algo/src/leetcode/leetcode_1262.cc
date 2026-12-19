@@ -6,7 +6,7 @@ public:
         int n = nums.size();
         int memo[n][3];
         memset(memo, -1, sizeof(memo));
-        
+
         function<int(int, int)> dfs = [&](int i, int sum) -> int {
             if (i < 0) return sum ? INT_MIN : 0;
             int& res = memo[i][sum];

@@ -28,7 +28,7 @@ public:
         // busy queue: min-heap, tuple<finish_time, weight, id>
         priority_queue<tuple<long long, int, int>, vector<tuple<long long, int, int>>,
                        greater<tuple<long long, int, int>>>
-            busy;
+                busy;
 
         vector<int> res(m);
         long long now = 0;
@@ -111,8 +111,8 @@ int main() {
     check({3, 3, 3}, {1, 2, 3, 4, 5}, {0, 0, 1, 0, 2});
     check({5, 1, 4, 3, 2}, {2, 1, 2, 4, 5, 2, 1}, {1, 4, 1, 4, 1, 3, 2});
     check({10, 20, 30}, {1, 1, 1}, {0, 0, 0});
-    check({7}, {3, 1, 1, 1}, {0, 0, 0, 0});      // 单服务器：必须等待
-    check({1, 1, 1, 1}, {5, 5, 5}, {0, 1, 2});   // 同权重按下标决胜
+    check({7}, {3, 1, 1, 1}, {0, 0, 0, 0});    // 单服务器：必须等待
+    check({1, 1, 1, 1}, {5, 5, 5}, {0, 1, 2}); // 同权重按下标决胜
 
     // 随机对拍：双堆实现 vs 逐秒模拟
     mt19937 rng(20261106);
@@ -124,8 +124,8 @@ int main() {
         for (int& x : tasks) x = 1 + (int)(rng() % 5);
         if (sol.assignTasks(servers, tasks) != bruteForce(servers, tasks)) {
             fail++;
-            cout << "FAIL random servers=" << strJoin(servers, ",") << " tasks="
-                 << strJoin(tasks, ",") << endl;
+            cout << "FAIL random servers=" << strJoin(servers, ",")
+                 << " tasks=" << strJoin(tasks, ",") << endl;
         }
     }
 

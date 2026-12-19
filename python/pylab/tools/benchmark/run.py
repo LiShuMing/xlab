@@ -1,21 +1,20 @@
-import logging as log
 import random
 import time
-from typing import List, Dict
 
 import pymysql
-from locust import User, task
-
 import yaml
+from locust import User, task
 
 
 class StarRocksUser(User):
     abstract = True
-    config = Dict
+    config = dict
 
     def __init__(self, environment):
         super().__init__(environment)
-        self.client: StarRocksClient = StarRocksClient(environment=environment, conn_infos=self.config['conn_infos'])
+        self.client: StarRocksClient = StarRocksClient(
+            environment=environment, conn_infos=self.config["conn_infos"]
+        )
 
     def on_start(self):
         self.client.start()
@@ -30,9 +29,13 @@ class StarRocksClient:
 
         info_index = random.randint(0, len(conn_infos) - 1)
         info = conn_infos[info_index]
-        self.conn = pymysql.connect(host=info['host'], port=info['port'],
-                                    user=info['user'], password=info['pwd'],
-                                    db=info['db'])
+        self.conn = pymysql.connect(
+            host=info["host"],
+            port=info["port"],
+            user=info["user"],
+            password=info["pwd"],
+            db=info["db"],
+        )
         self.cur = None
         self.conn_id = 0
 
@@ -51,7 +54,7 @@ class StarRocksClient:
                 response_time=(time.time() - start_time) * 1000,
                 response_length=0,
                 exception=None,
-                context={}
+                context={},
             )
             # log.info("conn[{}] query res [{}] cost {}".format(self.conn_id, data, time.time() - start_time))
             return data
@@ -62,7 +65,7 @@ class StarRocksClient:
                 response_time=(time.time() - start_time) * 1000,
                 response_length=0,
                 exception=e,
-                context={}
+                context={},
             )
             # log.warning("query failed. sql : {}, err : {}".format(sql, e))
             raise e
@@ -74,31 +77,30 @@ class StarRocksClient:
 
 class TestStarRocksUser(StarRocksUser):
     def __init__(self, environment):
-        with open('config/config.yaml', 'r', encoding='utf-8') as fin:
+        with open("config/config.yaml", encoding="utf-8") as fin:
             self.config = yaml.safe_load(fin)
 
         super().__init__(environment)
 
-        self.query_generator = self._get_query_generator(self.config['query_mode'])
+        self.query_generator = self._get_query_generator(self.config["query_mode"])
 
     @staticmethod
     def _get_query_generator(query_mode):
-        if query_mode == 'point':
+        if query_mode == "point":
             return TestStarRocksUser._gen_query_point
-        elif query_mode == 'select_1':
+        elif query_mode == "select_1":
             return TestStarRocksUser._gen_query_select_1
         else:
             return lambda: query_mode
 
     @staticmethod
     def _gen_query_point():
-        pre = ['00006688', '000054521', '00002836', '00003751', '000048721']
-        tail = ['fd366a', 'b98ae9', '6daf18', '9efe88', 'f23f8f']
+        pre = ["00006688", "000054521", "00002836", "00003751", "000048721"]
+        tail = ["fd366a", "b98ae9", "6daf18", "9efe88", "f23f8f"]
         t = [1698329758631, 1697921330731, 1698476014618, 1698624916097, 1698782836759]
         tr = random.randint(0, 60000)
         pos = random.randint(0, 4)
-        return "select * from ss_gather_plus where rowkey='{}_ss_prod_gather_{}_{}'".format(pre[pos], t[pos] + tr,
-                                                                                            tail[pos])
+        return f"select * from ss_gather_plus where rowkey='{pre[pos]}_ss_prod_gather_{t[pos] + tr}_{tail[pos]}'"
 
     @staticmethod
     def _gen_query_select_1():

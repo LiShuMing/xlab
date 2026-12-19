@@ -6,7 +6,8 @@ including neurons, layers, and multi-layer perceptrons (MLPs).
 """
 
 import random
-from typing import List, Sequence, Union
+from collections.abc import Sequence
+
 from micrograd.engine import Value
 
 
@@ -23,7 +24,7 @@ class Module:
         for p in self.parameters():
             p.grad = 0.0
 
-    def parameters(self) -> List[Value]:
+    def parameters(self) -> list[Value]:
         """Return list of all trainable parameters."""
         return []
 
@@ -44,7 +45,7 @@ class Neuron(Module):
             nin: Number of input features
             nonlin: If True, apply ReLU activation; else linear output
         """
-        self.w: List[Value] = [Value(random.uniform(-1, 1)) for _ in range(nin)]
+        self.w: list[Value] = [Value(random.uniform(-1, 1)) for _ in range(nin)]
         self.b: Value = Value(0.0)
         self.nonlin: bool = nonlin
 
@@ -61,7 +62,7 @@ class Neuron(Module):
         act: Value = sum((wi * xi for wi, xi in zip(self.w, x)), self.b)
         return act.relu() if self.nonlin else act
 
-    def parameters(self) -> List[Value]:
+    def parameters(self) -> list[Value]:
         """Return weights and bias."""
         return self.w + [self.b]
 
@@ -86,9 +87,9 @@ class Layer(Module):
             nout: Number of neurons (outputs) in this layer
             **kwargs: Additional arguments passed to Neuron constructor
         """
-        self.neurons: List[Neuron] = [Neuron(nin, **kwargs) for _ in range(nout)]
+        self.neurons: list[Neuron] = [Neuron(nin, **kwargs) for _ in range(nout)]
 
-    def __call__(self, x: Sequence[Value]) -> Union[Value, List[Value]]:
+    def __call__(self, x: Sequence[Value]) -> Value | list[Value]:
         """
         Forward pass through the layer.
 
@@ -98,10 +99,10 @@ class Layer(Module):
         Returns:
             Single Value if layer has 1 neuron, else list of Values
         """
-        outs: List[Value] = [n(x) for n in self.neurons]
+        outs: list[Value] = [n(x) for n in self.neurons]
         return outs[0] if len(outs) == 1 else outs
 
-    def parameters(self) -> List[Value]:
+    def parameters(self) -> list[Value]:
         """Return parameters of all neurons."""
         return [p for n in self.neurons for p in n.parameters()]
 
@@ -117,7 +118,7 @@ class MLP(Module):
     where each layer's output is fed into the next layer.
     """
 
-    def __init__(self, nin: int, nouts: List[int]) -> None:
+    def __init__(self, nin: int, nouts: list[int]) -> None:
         """
         Initialize an MLP.
 
@@ -126,10 +127,9 @@ class MLP(Module):
             nouts: List of layer sizes (number of neurons per layer).
                   The last layer typically has no activation.
         """
-        sz: List[int] = [nin] + nouts
-        self.layers: List[Layer] = [
-            Layer(sz[i], sz[i+1], nonlin=i != len(nouts)-1)
-            for i in range(len(nouts))
+        sz: list[int] = [nin] + nouts
+        self.layers: list[Layer] = [
+            Layer(sz[i], sz[i + 1], nonlin=i != len(nouts) - 1) for i in range(len(nouts))
         ]
 
     def __call__(self, x: Sequence[Value]) -> Value:
@@ -142,13 +142,13 @@ class MLP(Module):
         Returns:
             Output of the final layer
         """
-        out: Union[Value, List[Value]] = x
+        out: Value | list[Value] = x
         for layer in self.layers:
             out = layer(out)
         assert isinstance(out, Value), "MLP output should be a single Value"
         return out
 
-    def parameters(self) -> List[Value]:
+    def parameters(self) -> list[Value]:
         """Return parameters of all layers."""
         return [p for layer in self.layers for p in layer.parameters()]
 

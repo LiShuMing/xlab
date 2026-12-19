@@ -39,62 +39,62 @@ using llvm::StringRef;
 namespace {
 
 struct FunctionStats {
-  unsigned blocks = 0;
-  unsigned instructions = 0;
-  unsigned phis = 0;
-  unsigned memory_ops = 0;
-  unsigned calls = 0;
+    unsigned blocks = 0;
+    unsigned instructions = 0;
+    unsigned phis = 0;
+    unsigned memory_ops = 0;
+    unsigned calls = 0;
 };
 
 FunctionStats Count(const Function& function) {
-  FunctionStats stats;
-  for (const BasicBlock& block : function) {
-    ++stats.blocks;
-    for (const Instruction& instruction : block) {
-      ++stats.instructions;
-      if (isa<PHINode>(instruction)) {
-        ++stats.phis;
-      }
-      if (isa<LoadInst>(instruction) || isa<StoreInst>(instruction) ||
-          isa<AllocaInst>(instruction)) {
-        ++stats.memory_ops;
-      }
-      if (isa<CallBase>(instruction)) {
-        ++stats.calls;
-      }
+    FunctionStats stats;
+    for (const BasicBlock& block : function) {
+        ++stats.blocks;
+        for (const Instruction& instruction : block) {
+            ++stats.instructions;
+            if (isa<PHINode>(instruction)) {
+                ++stats.phis;
+            }
+            if (isa<LoadInst>(instruction) || isa<StoreInst>(instruction) ||
+                isa<AllocaInst>(instruction)) {
+                ++stats.memory_ops;
+            }
+            if (isa<CallBase>(instruction)) {
+                ++stats.calls;
+            }
+        }
     }
-  }
-  return stats;
+    return stats;
 }
 
 struct IrStatsPass : PassInfoMixin<IrStatsPass> {
-  PreservedAnalyses run(Function& function, FunctionAnalysisManager&) {
-    if (function.isDeclaration()) {
-      return PreservedAnalyses::all();
+    PreservedAnalyses run(Function& function, FunctionAnalysisManager&) {
+        if (function.isDeclaration()) {
+            return PreservedAnalyses::all();
+        }
+        const FunctionStats stats = Count(function);
+        errs() << "[ir-stats] " << function.getName() << ": " << stats.instructions
+               << " instructions, " << stats.blocks << " blocks, " << stats.phis << " phi, "
+               << stats.memory_ops << " memory ops, " << stats.calls << " calls\n";
+        return PreservedAnalyses::all();
     }
-    const FunctionStats stats = Count(function);
-    errs() << "[ir-stats] " << function.getName() << ": " << stats.instructions
-           << " instructions, " << stats.blocks << " blocks, " << stats.phis << " phi, "
-           << stats.memory_ops << " memory ops, " << stats.calls << " calls\n";
-    return PreservedAnalyses::all();
-  }
 
-  // 返回 true 表示即使函数带 optnone 属性也要运行，方便在 -O0 产物上做统计。
-  static bool isRequired() { return true; }
+    // 返回 true 表示即使函数带 optnone 属性也要运行，方便在 -O0 产物上做统计。
+    static bool isRequired() { return true; }
 };
 
-}  // namespace
+} // namespace
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, "ir-stats", LLVM_VERSION_STRING, [](PassBuilder& builder) {
-            builder.registerPipelineParsingCallback(
-                [](StringRef name, FunctionPassManager& function_pm,
-                   ArrayRef<PassBuilder::PipelineElement>) {
-                  if (name != "ir-stats") {
-                    return false;
-                  }
-                  function_pm.addPass(IrStatsPass());
-                  return true;
+    return {LLVM_PLUGIN_API_VERSION, "ir-stats", LLVM_VERSION_STRING, [](PassBuilder& builder) {
+                builder.registerPipelineParsingCallback([](StringRef name,
+                                                           FunctionPassManager& function_pm,
+                                                           ArrayRef<PassBuilder::PipelineElement>) {
+                    if (name != "ir-stats") {
+                        return false;
+                    }
+                    function_pm.addPass(IrStatsPass());
+                    return true;
                 });
-          }};
+            }};
 }

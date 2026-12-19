@@ -6,7 +6,7 @@
 namespace tinykv {
 
 MemTable::MemTable()
-    : list_(std::make_unique<SkipList<Slice, Slice>>(&slice_comparator_, &arena_)) {}
+        : list_(std::make_unique<SkipList<Slice, Slice>>(&slice_comparator_, &arena_)) {}
 
 MemTable::~MemTable() = default;
 
@@ -22,11 +22,11 @@ auto MemTable::Put(const Slice& key, const Slice& value) -> size_t {
     // Allocate copies in Arena since Slice doesn't own memory
     char* key_buf = arena_.Allocate(key.size());
     if (!key.empty()) std::memcpy(key_buf, key.data(), key.size());
-    Slice key_copy(key_buf, key.size());  // Use size-aware constructor
+    Slice key_copy(key_buf, key.size()); // Use size-aware constructor
 
     char* value_buf = arena_.Allocate(value.size());
     if (!value.empty()) std::memcpy(value_buf, value.data(), value.size());
-    Slice value_copy(value_buf, value.size());  // Use size-aware constructor
+    Slice value_copy(value_buf, value.size()); // Use size-aware constructor
 
     list_->Insert(key_copy, value_copy);
 
@@ -62,6 +62,8 @@ auto MemTable::Size() const -> size_t {
     return list_->Size();
 }
 
-auto MemTable::NewIterator() const -> Iterator { return list_->NewIterator(); }
+auto MemTable::NewIterator() const -> Iterator {
+    return list_->NewIterator();
+}
 
-}  // namespace tinykv
+} // namespace tinykv

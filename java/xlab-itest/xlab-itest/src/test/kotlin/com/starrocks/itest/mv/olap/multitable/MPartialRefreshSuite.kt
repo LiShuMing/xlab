@@ -23,7 +23,7 @@ ${joinOp} join
 ($defineSql) b
 on a.lo_orderdate = b.lo_orderdate
 where true and $predicate
-group by ${choose}.lo_orderdate 
+group by ${choose}.lo_orderdate
 """.trimIndent()
     }
 
@@ -37,7 +37,7 @@ from
 union all
 $defineSql) a
 where true and $predicate
-group by a.lo_orderdate 
+group by a.lo_orderdate
 """.trimIndent()
     }
 

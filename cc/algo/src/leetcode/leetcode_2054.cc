@@ -7,7 +7,8 @@ private:
         int startTime;
         int endTime;
         int value;
-        Event(int startTime, int endTime, int value) : startTime(startTime), endTime(endTime), value(value) {}
+        Event(int startTime, int endTime, int value)
+                : startTime(startTime), endTime(endTime), value(value) {}
     };
 
 public:
@@ -18,9 +19,8 @@ public:
             sortedEvents.emplace_back(events[i][0], events[i][1], events[i][2]);
         }
 
-        sort(sortedEvents.begin(), sortedEvents.end(), [](const Event& a, const Event& b) {
-            return a.endTime < b.endTime;
-        });
+        sort(sortedEvents.begin(), sortedEvents.end(),
+             [](const Event& a, const Event& b) { return a.endTime < b.endTime; });
 
         vector<int> ends(n);
         vector<int> best(n + 1, 0);

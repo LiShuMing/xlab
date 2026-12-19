@@ -1,6 +1,5 @@
 import clang.cindex as CX
 
-import pytest
 
 def traverse(node: CX.Cursor, prefix="", is_last=True):
     branch = "└──" if is_last else "├──"
@@ -16,13 +15,15 @@ def traverse(node: CX.Cursor, prefix="", is_last=True):
     for child in children:
         traverse(child, new_prefix, child is children[-1])
 
+
 def traverse_my(node: CX.Cursor):
     if node.kind == CX.CursorKind.NAMESPACE:
         if node.spelling == "local":
-            traverse(node) # forward to the previous function
+            traverse(node)  # forward to the previous function
 
     for child in node.get_children():
         traverse_my(child)
+
 
 def traverse_class(node: CX.Cursor):
     match node.kind:
@@ -37,6 +38,8 @@ def traverse_class(node: CX.Cursor):
 
     for child in node.get_children():
         traverse_class(child)
+
+
 def traverse_comment(node: CX.Cursor):
     if node.brief_comment:
         print(f"brief_comment => {node.brief_comment}")
@@ -45,9 +48,10 @@ def traverse_comment(node: CX.Cursor):
     for child in node.get_children():
         traverse_comment(child)
 
+
 def traverse_macro(node: CX.Cursor):
     if node.kind == CX.CursorKind.MACRO_DEFINITION:
-        if not node.spelling.startswith('_'):  # Exclude internal macros
+        if not node.spelling.startswith("_"):  # Exclude internal macros
             print(f"MACRO: {node.spelling}")
             print([token.spelling for token in node.get_tokens()])
     elif node.kind == CX.CursorKind.MACRO_INSTANTIATION:
@@ -56,6 +60,7 @@ def traverse_macro(node: CX.Cursor):
 
     for child in node.get_children():
         traverse_macro(child)
+
 
 # def rewrite(node: CX.Cursor, rewriter: CX.Rewriter):
 #     if node.kind == CX.CursorKind.VAR_DECL:
@@ -69,21 +74,24 @@ def traverse_macro(node: CX.Cursor):
 #     for child in node.get_children():
 #         rewrite(child, rewriter)
 
+
 def test_traverse():
     index = CX.Index.create(excludeDecls=True)
-    tu = index.parse('main1.cpp', args=['-std=c++20'])
+    tu = index.parse("main1.cpp", args=["-std=c++20"])
     traverse(tu.cursor)
+
 
 def test_traverse_my():
     index = CX.Index.create(excludeDecls=True)
-    tu = index.parse('main2.cpp', args=['-std=c++20'])
+    tu = index.parse("main2.cpp", args=["-std=c++20"])
     # traverse_my(tu.cursor)
     # traverse_class(tu.cursor)
     traverse_comment(tu.cursor)
 
+
 def test_rewrite():
     index = CX.Index.create()
-    tu = index.parse('main3.cpp', args=['-std=c++20'])
+    tu = index.parse("main3.cpp", args=["-std=c++20"])
     # rewriter = CX.Rewriter.create(tu)
     # rewrite(tu.cursor, rewriter)
     # rewriter.overwrite_changed_files()

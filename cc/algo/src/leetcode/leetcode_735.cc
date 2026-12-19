@@ -8,7 +8,7 @@ public:
             if (s.empty() || asteroid > 0) {
                 s.push(asteroid);
             } else {
-                // if the current asteroid is negative 
+                // if the current asteroid is negative
                 // and the top of the stack is positive
                 // and the top of the stack is smaller than the current asteroid
                 while (!s.empty() && s.top() > 0 && s.top() < -asteroid) {
@@ -28,7 +28,7 @@ public:
         while (!s.empty()) {
             result.push_back(s.top());
             s.pop();
-        }   
+        }
         reverse(result.begin(), result.end());
         return result;
     }

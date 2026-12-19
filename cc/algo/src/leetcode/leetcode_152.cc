@@ -24,8 +24,10 @@ public:
         max_product[0] = nums[0];
         min_product[0] = nums[0];
         for (int i = 1; i < n; i++) {
-            max_product[i] = max(max(max_product[i - 1] * nums[i], min_product[i - 1] * nums[i]), nums[i]);
-            min_product[i] = min(min(max_product[i - 1] * nums[i], min_product[i - 1] * nums[i]), nums[i]);
+            max_product[i] =
+                    max(max(max_product[i - 1] * nums[i], min_product[i - 1] * nums[i]), nums[i]);
+            min_product[i] =
+                    min(min(max_product[i - 1] * nums[i], min_product[i - 1] * nums[i]), nums[i]);
         }
         return *max_element(max_product.begin(), max_product.end());
     }

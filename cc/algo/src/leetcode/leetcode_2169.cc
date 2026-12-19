@@ -19,8 +19,10 @@ public:
 int main() {
     Solution solution;
     int num1 = 2, num2 = 3;
-    cout << "num1: " << num1 << ", num2: " << num2 << ", ans: " << solution.countOperations(num1, num2) << endl;
+    cout << "num1: " << num1 << ", num2: " << num2
+         << ", ans: " << solution.countOperations(num1, num2) << endl;
     num1 = 10, num2 = 10;
-    cout << "num1: " << num1 << ", num2: " << num2 << ", ans: " << solution.countOperations(num1, num2) << endl;
+    cout << "num1: " << num1 << ", num2: " << num2
+         << ", ans: " << solution.countOperations(num1, num2) << endl;
     return 0;
 }

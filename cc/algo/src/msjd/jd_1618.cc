@@ -26,7 +26,7 @@ public:
                 int pos = 0;
                 bool correct = true;
                 string value_a, value_b;
-                for (char ch: pattern) {
+                for (char ch : pattern) {
                     if (ch == 'a') {
                         string sub = value.substr(pos, len_a);
                         if (!value_a.size()) {

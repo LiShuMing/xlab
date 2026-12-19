@@ -5,14 +5,15 @@ This module provides functions for visualizing the computational graph
 built during forward passes.
 """
 
-from typing import Set, Tuple, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from graphviz import Digraph
+
     from micrograd.engine import Value
 
 
-def trace(root: "Value") -> Tuple[Set["Value"], Set[Tuple["Value", "Value"]]]:
+def trace(root: "Value") -> tuple[set["Value"], set[tuple["Value", "Value"]]]:
     """
     Trace all nodes and edges in the computational graph.
 
@@ -27,8 +28,8 @@ def trace(root: "Value") -> Tuple[Set["Value"], Set[Tuple["Value", "Value"]]]:
             - nodes: Set of all Value objects in the graph
             - edges: Set of (parent, child) tuples representing dependencies
     """
-    nodes: Set[Value] = set()
-    edges: Set[Tuple[Value, Value]] = set()
+    nodes: set[Value] = set()
+    edges: set[tuple[Value, Value]] = set()
 
     def build(v: "Value") -> None:
         if v not in nodes:
@@ -41,7 +42,7 @@ def trace(root: "Value") -> Tuple[Set["Value"], Set[Tuple["Value", "Value"]]]:
     return nodes, edges
 
 
-def draw_dot(root: "Value", format: str = 'svg', rankdir: str = 'LR') -> "Digraph":
+def draw_dot(root: "Value", format: str = "svg", rankdir: str = "LR") -> "Digraph":
     """
     Draw the computation graph using graphviz.
 
@@ -62,22 +63,20 @@ def draw_dot(root: "Value", format: str = 'svg', rankdir: str = 'LR') -> "Digrap
     try:
         from graphviz import Digraph
     except ImportError as exc:
-        raise ImportError(
-            "graphviz package required. Install with: pip install graphviz"
-        ) from exc
+        raise ImportError("graphviz package required. Install with: pip install graphviz") from exc
 
-    dot = Digraph(format=format, graph_attr={'rankdir': rankdir})
+    dot = Digraph(format=format, graph_attr={"rankdir": rankdir})
     nodes, edges = trace(root)
 
     for n in nodes:
         uid = str(id(n))
         # Create node label with data and grad
         label = f"{{ {n.label or 'Value'} | data {n.data:.4f} | grad {n.grad:.4f} }}"
-        dot.node(name=uid, label=label, shape='record')
+        dot.node(name=uid, label=label, shape="record")
 
         # Add operation node if this was created by an operation
         if n._op:
-            dot.node(name=uid + n._op, label=n._op, shape='circle')
+            dot.node(name=uid + n._op, label=n._op, shape="circle")
             dot.edge(uid + n._op, uid)
 
     for n1, n2 in edges:

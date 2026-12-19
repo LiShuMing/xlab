@@ -27,7 +27,7 @@ int main() {
     // case 1
     // string s = "aabca";
     // case 2
-    vector<string> strs = {"adc", "aabca", "bbcbaba"}  ;
+    vector<string> strs = {"adc", "aabca", "bbcbaba"};
     for (auto& s : strs) {
         int ans = solution.countPalindromicSubsequence(s);
         cout << ans << endl;

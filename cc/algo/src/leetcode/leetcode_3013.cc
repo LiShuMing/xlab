@@ -1,7 +1,8 @@
-#include "../include/fwd.h"
-#include <climits>
 #include <algorithm>
+#include <climits>
 #include <iostream>
+
+#include "../include/fwd.h"
 
 using namespace std;
 
@@ -30,10 +31,10 @@ public:
                 // The positions are: s2, s3, ..., sk (k-1 positions)
                 // This means picking (k-3) intermediate positions from (s2, sk)
 
-                int available = sk - s2 + 1;  // positions in [s2, sk]
-                int need = k - 1;             // total positions needed
+                int available = sk - s2 + 1; // positions in [s2, sk]
+                int need = k - 1;            // total positions needed
 
-                if (available < need) continue;  // not enough positions
+                if (available < need) continue; // not enough positions
 
                 if (k == 2) {
                     // Only s2 (which is also sk)
@@ -63,7 +64,8 @@ public:
                     // Get minimum cost for picking m positions from [s2, sk-1]
                     long long minMid = dp[m][sk - s2 - 1];
                     if (minMid != INF) {
-                        ans = min(ans, static_cast<long long>(nums[0]) + nums[s2] + minMid + nums[sk]);
+                        ans = min(ans,
+                                  static_cast<long long>(nums[0]) + nums[s2] + minMid + nums[sk]);
                     }
                 }
             }
@@ -83,13 +85,13 @@ public:
         }
 
         long long ans = INF;
-        int need = k - 1;  // Number of positions to pick besides s1=0
+        int need = k - 1; // Number of positions to pick besides s1=0
 
         // Use two multisets to track elements in the window
         // 'selected' contains the smallest 'need' elements
         // 'others' contains the remaining elements
-        multiset<int> selected;   // k-1 smallest elements
-        multiset<int> others;     // remaining elements
+        multiset<int> selected; // k-1 smallest elements
+        multiset<int> others;   // remaining elements
         long long selectedSum = 0;
 
         // Initialize: window covers positions [1, dist+1]

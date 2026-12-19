@@ -9,7 +9,6 @@
 class Solution {
 public:
     int numSubarrayProductLessThanK(vector<int>& nums, int k) {
-
         int l = 0, r = 0;
         long ans = 0;
         long p = 1;

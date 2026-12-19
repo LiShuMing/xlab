@@ -1,4 +1,5 @@
 import json
+
 path = "/home/disk1/lishuming/work/StarRocks/clangd_diagnostics.json"
 
 """
@@ -24,15 +25,15 @@ path = "/home/disk1/lishuming/work/StarRocks/clangd_diagnostics.json"
 
 # group by file, sum
 grouped_data = {}
-with open(path, 'r') as f:
+with open(path) as f:
     data = json.load(f)
     for item in data:
-        key = (item['file'])
-        content = (item['line'], item['column'], item['level'], item['error_code'], item['message'])    
+        key = item["file"]
+        content = (item["line"], item["column"], item["level"], item["error_code"], item["message"])
         if key not in grouped_data:
             grouped_data[key] = []
         grouped_data[key].append(content)
 
-# to json  
-with open('grouped_data.json', 'w') as f:
+# to json
+with open("grouped_data.json", "w") as f:
     json.dump(grouped_data, f)

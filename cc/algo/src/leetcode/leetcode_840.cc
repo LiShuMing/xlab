@@ -18,7 +18,7 @@ public:
         }
         return ans;
     }
-    
+
     bool isMagicSquare(vector<vector<int>>& grid, int i, int j) {
         // Check uniqueness: must contain 1-9 exactly once
         int used = 0;
@@ -38,10 +38,10 @@ public:
             }
         }
         // Must have exactly 9 unique numbers (bits 1-9 set)
-        if (used != 0x3FE) {  // Binary: 1111111110 (bits 1-9)
+        if (used != 0x3FE) { // Binary: 1111111110 (bits 1-9)
             return false;
         }
-        
+
         // check the sum of the rows
         for (int x = i; x < i + 3; x++) {
             int sum = 0;

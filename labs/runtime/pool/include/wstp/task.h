@@ -15,6 +15,6 @@ using Task = std::function<void()>;
 template <typename F>
 using ResultType = std::invoke_result_t<F>;
 
-}  // namespace wstp
+} // namespace wstp
 
-#endif  // WSTP_TASK_H_
+#endif // WSTP_TASK_H_

@@ -43,7 +43,7 @@ public:
         while (!pending.empty()) {
             auto [d, u] = pending.top();
             pending.pop();
-            if (d > dist[u]) continue;  // 过期条目，该节点已用更短距离处理过
+            if (d > dist[u]) continue; // 过期条目，该节点已用更短距离处理过
 
             for (auto [v, w] : adjacency[u]) {
                 if (d + w < dist[v]) {
@@ -55,7 +55,7 @@ public:
 
         int ans = 0;
         for (int v = 1; v <= n; v++) {
-            if (dist[v] == kInf) return -1;  // 有节点收不到信号
+            if (dist[v] == kInf) return -1; // 有节点收不到信号
             ans = max(ans, dist[v]);
         }
         return ans;
@@ -85,7 +85,7 @@ int BellmanFord(const vector<vector<int>>& times, int n, int k) {
                 changed = true;
             }
         }
-        if (!changed) break;  // 本轮没有任何更新，已收敛
+        if (!changed) break; // 本轮没有任何更新，已收敛
     }
 
     int ans = 0;
@@ -96,7 +96,7 @@ int BellmanFord(const vector<vector<int>>& times, int n, int k) {
     return ans;
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     Solution sol;
@@ -107,7 +107,7 @@ int main() {
                      bool cross_check) {
         vector<vector<int>> input = times;
         int got = sol.networkDelayTime(input, n, k);
-        bool ok = (got == anchor) && (input == times);  // 不允许修改调用方入参
+        bool ok = (got == anchor) && (input == times); // 不允许修改调用方入参
         if (cross_check && got != BellmanFord(times, n, k)) ok = false;
         if (!ok) fail++;
         cout << (ok ? "PASS " : "FAIL ") << name << " n=" << n << " k=" << k << " -> " << got
@@ -135,12 +135,12 @@ int main() {
     mt19937_64 rng(20261110);
     for (int r = 0; r < kRandomRounds && fail == 0; r++) {
         int n = 1 + (int)(rng() % kMaxRandomN);
-        int edge_count = (int)(rng() % kMaxRandomEdges);  // 允许重边、允许空图
+        int edge_count = (int)(rng() % kMaxRandomEdges); // 允许重边、允许空图
         vector<vector<int>> times;
         for (int e = 0; e < edge_count; e++) {
             int u = 1 + (int)(rng() % n);
             int v = 1 + (int)(rng() % n);
-            if (u == v) continue;  // 题面保证 u_i != v_i
+            if (u == v) continue; // 题面保证 u_i != v_i
             times.push_back({u, v, 1 + (int)(rng() % kMaxRandomWeight)});
         }
         int k = 1 + (int)(rng() % n);

@@ -1,22 +1,22 @@
 #include "../include/fwd.h"
 class Solution {
-    public:
-        vector<int> inventoryManagement(vector<int>& stock, int cnt) {
-           priority_queue<int, vector<int>, less<int>> pq;
-           for (int num : stock) {
-                pq.push(num);
-                if (pq.size() > cnt) {
-                    // remove the greatest element
-                    pq.pop();
-                }
-           }
-           vector<int> ans;
-           while (!pq.empty()) {
+public:
+    vector<int> inventoryManagement(vector<int>& stock, int cnt) {
+        priority_queue<int, vector<int>, less<int>> pq;
+        for (int num : stock) {
+            pq.push(num);
+            if (pq.size() > cnt) {
+                // remove the greatest element
+                pq.pop();
+            }
+        }
+        vector<int> ans;
+        while (!pq.empty()) {
             ans.push_back(pq.top());
             pq.pop();
-           }
-           return ans;
         }
+        return ans;
+    }
 };
 
 int main() {

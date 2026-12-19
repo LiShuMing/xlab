@@ -1,6 +1,6 @@
-#include "../include/fwd.h"
-
 #include <random>
+
+#include "../include/fwd.h"
 
 /**
  * LeetCode 410. Split Array Largest Sum
@@ -20,7 +20,7 @@ public:
             hi += x;
         }
         while (lo < hi) {
-            long long mid = lo + (hi - lo) / 2;  // 不用 (lo + hi) / 2，避免先溢出
+            long long mid = lo + (hi - lo) / 2; // 不用 (lo + hi) / 2，避免先溢出
             if (feasible(nums, mid, k)) {
                 hi = mid;
             } else {
@@ -33,7 +33,7 @@ public:
     // DP 参考解：O(k N^2)，思路与二分完全不同，只用来对拍
     long long splitArrayDp(const vector<int>& nums, int k) {
         int n = nums.size();
-        if (k > n) return -1;  // 题目保证不会出现
+        if (k > n) return -1; // 题目保证不会出现
         const long long kInf = numeric_limits<long long>::max() / 4;
         vector<long long> prefix(n + 1, 0);
         for (int i = 0; i < n; ++i) prefix[i + 1] = prefix[i] + nums[i];
@@ -101,13 +101,13 @@ int main() {
         int expect;
     };
     vector<Case> cases = {
-        {{7, 2, 5, 10, 8}, 2, 18},          // 标准样例
-        {{1, 2, 3, 4, 5}, 2, 9},            // 切在 4 与 5 之间
-        {{1, 4, 4}, 3, 4},                  // k == n，答案就是最大元素
-        {{0, 0, 0}, 2, 0},                  // 全零：下界同样为 0
-        {{2147483647, 2147483647}, 2, 2147483647},  // hi = 2 * INT_MAX，用 int 会溢出
-        {{2147483647, 0}, 1, 2147483647},   // k == 1，答案是总和
-        {{1, 1, 10}, 3, 10}                 // 大元素迫使它独占一段
+            {{7, 2, 5, 10, 8}, 2, 18},                 // 标准样例
+            {{1, 2, 3, 4, 5}, 2, 9},                   // 切在 4 与 5 之间
+            {{1, 4, 4}, 3, 4},                         // k == n，答案就是最大元素
+            {{0, 0, 0}, 2, 0},                         // 全零：下界同样为 0
+            {{2147483647, 2147483647}, 2, 2147483647}, // hi = 2 * INT_MAX，用 int 会溢出
+            {{2147483647, 0}, 1, 2147483647},          // k == 1，答案是总和
+            {{1, 1, 10}, 3, 10}                        // 大元素迫使它独占一段
     };
     for (const auto& c : cases) {
         auto nums = c.nums;
@@ -122,8 +122,8 @@ int main() {
     // 把“下界不能写成 0”做成可执行的证据
     vector<int> trap = {1, 1, 10};
     int wrong = sol.buggyNoLowerBound(trap, 3);
-    cout << "下界写 0 时 nums = " << joinNums(trap) << ", k = 3 -> " << wrong
-         << "（正确值 " << sol.splitArrayDp(trap, 3) << "）" << endl;
+    cout << "下界写 0 时 nums = " << joinNums(trap) << ", k = 3 -> " << wrong << "（正确值 "
+         << sol.splitArrayDp(trap, 3) << "）" << endl;
     assert(wrong == 1);
 
     mt19937 rng(20261102);
@@ -151,7 +151,7 @@ int main() {
         for (int& x : nums) x = INT_MAX - static_cast<int>(rng() % 5);
         int k = 1 + rng() % n;
         long long dp = sol.splitArrayDp(nums, k);
-        if (dp > INT_MAX) continue;  // 题目保证结果能放进 int，越界的输入不参与比较
+        if (dp > INT_MAX) continue; // 题目保证结果能放进 int，越界的输入不参与比较
         auto copy = nums;
         int bs = sol.splitArray(copy, k);
         if (bs != dp) {

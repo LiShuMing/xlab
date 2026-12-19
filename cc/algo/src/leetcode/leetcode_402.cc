@@ -8,7 +8,7 @@ public:
             while (!s.empty() && s.top() > c && k > 0) {
                 s.pop();
                 k--;
-            } 
+            }
             s.push(c);
         }
         while (!s.empty() && k > 0) {

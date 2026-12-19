@@ -1,13 +1,16 @@
-#include <cstdio>
-#include <cstdint>
 #include <cassert>
+#include <cstdint>
+#include <cstdio>
 
 int main() {
     static char buf[1 << 20];
     int bpos = 0, blen = 0;
 
     auto nextc = [&]() -> int {
-        if (bpos >= blen) { blen = (int)fread(buf, 1, sizeof(buf), stdin); bpos = 0; }
+        if (bpos >= blen) {
+            blen = (int)fread(buf, 1, sizeof(buf), stdin);
+            bpos = 0;
+        }
         return blen > 0 ? (unsigned char)buf[bpos++] : -1;
     };
 

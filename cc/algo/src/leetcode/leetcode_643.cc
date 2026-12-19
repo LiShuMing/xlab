@@ -1,4 +1,5 @@
 #include <sys/wait.h>
+
 #include "../include/fwd.h"
 
 class Solution {

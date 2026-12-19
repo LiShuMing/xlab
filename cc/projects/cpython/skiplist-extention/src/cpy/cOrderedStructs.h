@@ -12,5 +12,4 @@
 /// CPython package name.
 #define ORDERED_STRUCTS_MODULE_NAME "orderedstructs"
 
-
 #endif

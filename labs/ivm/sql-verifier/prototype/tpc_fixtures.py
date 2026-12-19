@@ -12,12 +12,20 @@ from collections import Counter
 
 from tpc_queries import SCHEMAS
 
-
 EPOCH_LABELS = (
-    "empty_tick", "multi_input_insert", "insert_duplicate", "delete_one_duplicate",
-    "update_rows_and_move_groups", "null_keys_and_values", "delete_last_matches",
-    "same_tick_cancellation", "delete_all", "empty_after_delete", "restore_base",
-    "seeded_duplicates", "retract_seeded_duplicates",
+    "empty_tick",
+    "multi_input_insert",
+    "insert_duplicate",
+    "delete_one_duplicate",
+    "update_rows_and_move_groups",
+    "null_keys_and_values",
+    "delete_last_matches",
+    "same_tick_cancellation",
+    "delete_all",
+    "empty_after_delete",
+    "restore_base",
+    "seeded_duplicates",
+    "retract_seeded_duplicates",
 )
 
 
@@ -48,11 +56,48 @@ def fixture(seed=7, scale=1):
         (9, "BUILDING", "17-000-0009", -64.0),
     ]
     for number in range(1, 24 * scale + 1):
-        order_date = "1993-08-%02d" % (1 + number % 27) if number % 2 else "1995-02-%02d" % (1 + number % 27)
-        rows["orders"].append((number, 1 if number % 3 else 2, order_date, number % 4, ("1-URGENT", "2-HIGH", "3-MEDIUM")[number % 3], "ordinary order" if number % 5 else "special pending requests"))
+        order_date = (
+            f"1993-08-{1 + number % 27:02d}" if number % 2 else f"1995-02-{1 + number % 27:02d}"
+        )
+        rows["orders"].append(
+            (
+                number,
+                1 if number % 3 else 2,
+                order_date,
+                number % 4,
+                ("1-URGENT", "2-HIGH", "3-MEDIUM")[number % 3],
+                "ordinary order" if number % 5 else "special pending requests",
+            )
+        )
         # Distinct binary-exact prices avoid ambiguous LIMIT boundary ties.
-        rows["lineitem"].append((number, "R" if number % 2 else "N", "O", float(1 + number % 7), float(number * number + 32), 0.25 if number % 2 else 0.0, 0.125, "1995-03-16", "1995-03-20", "1995-03-21"))
-        rows["lineitem"].append((number, "R" if number % 2 else "N", "O", 2.0, float(number * 2), 0.0, 0.0, "1995-03-17", "1995-03-21", "1995-03-21"))
+        rows["lineitem"].append(
+            (
+                number,
+                "R" if number % 2 else "N",
+                "O",
+                float(1 + number % 7),
+                float(number * number + 32),
+                0.25 if number % 2 else 0.0,
+                0.125,
+                "1995-03-16",
+                "1995-03-20",
+                "1995-03-21",
+            )
+        )
+        rows["lineitem"].append(
+            (
+                number,
+                "R" if number % 2 else "N",
+                "O",
+                2.0,
+                float(number * 2),
+                0.0,
+                0.0,
+                "1995-03-17",
+                "1995-03-21",
+                "1995-03-21",
+            )
+        )
     rows["orders"] += [
         (None, 1, "1993-08-01", None, None, "ordinary null order key"),
         (700, None, "1995-02-01", 0, "3-MEDIUM", None),
@@ -88,16 +133,38 @@ def fixture(seed=7, scale=1):
     # item groups force both TPCDS Q3 and Q12 across their LIMIT 100 boundary.
     for number in range(110):
         item_key = 1000 + number
-        rows["item"].append((item_key, item_key, "Bulk brand %03d" % number, 989, "Z%03d" % number, "Limit witness %03d" % number, "Women", "Z volume", 8.0))
+        rows["item"].append(
+            (
+                item_key,
+                item_key,
+                f"Bulk brand {number:03d}",
+                989,
+                f"Z{number:03d}",
+                f"Limit witness {number:03d}",
+                "Women",
+                "Z volume",
+                8.0,
+            )
+        )
         rows["store_sales"].append((10, item_key, 2000 + number, float(100 + number)))
         rows["web_sales"].append((13, item_key, float(4 + number)))
     for number in range(24 * scale):
-        rows["store_sales"].append((10 if number % 3 else 15, 1 + number % 3, 101 + number % 4, float(number + 1)))
-        rows["web_sales"].append((12 if number % 2 else 13, 1 + number % 3, float((number + 1) * 4)))
+        rows["store_sales"].append(
+            (10 if number % 3 else 15, 1 + number % 3, 101 + number % 4, float(number + 1))
+        )
+        rows["web_sales"].append(
+            (12 if number % 2 else 13, 1 + number % 3, float((number + 1) * 4))
+        )
         rows["catalog_sales"].append((10 if number % 2 else 11, 1 + number % 3, 101 + number % 3))
     rows["store_sales"] += [(10, 1, None, 8.0), (None, 1, 101, 8.0), (10, None, 105, None)]
     rows["catalog_sales"] += [(10, 1, None), (None, 1, 101), (10, None, 105)]
-    rows["web_sales"] += [(12, 5, 0.0), (13, 5, None), (12, 1, None), (None, 1, 64.0), (14, 1, 128.0)]
+    rows["web_sales"] += [
+        (12, 5, 0.0),
+        (13, 5, None),
+        (12, 1, None),
+        (None, 1, 64.0),
+        (14, 1, 128.0),
+    ]
     base = {table: Counter(values) for table, values in rows.items()}
     state = {table: values.copy() for table, values in base.items()}
     epochs = []
@@ -117,58 +184,121 @@ def fixture(seed=7, scale=1):
         return delta
 
     append({})
-    append({
-        "customer": {(900, "BUILDING", "13-900-0900", 4096.0): 1},
-        "orders": {(900, 900, "1993-08-20", 1, "1-URGENT", "ordinary new order"): 1},
-        "lineitem": {(900, "R", "O", 8.0, 32768.0, 0.25, 0.125, "1995-03-16", "1995-03-20", "1995-03-21"): 1},
-        "date_dim": {(990, 2000, 11, 1194, "2000-11-16"): 1, (991, 2002, 5, 1212, "2002-05-10"): 1},
-        "item": {(990, 990, "New brand", 989, "I990", "New item", "Women", "Class A", 64.0): 1},
-        "store_sales": {(990, 990, 990, 4096.0): 1},
-        "web_sales": {(991, 990, 256.0): 1},
-        "catalog_sales": {(990, 990, 990): 1},
-    })
+    append(
+        {
+            "customer": {(900, "BUILDING", "13-900-0900", 4096.0): 1},
+            "orders": {(900, 900, "1993-08-20", 1, "1-URGENT", "ordinary new order"): 1},
+            "lineitem": {
+                (
+                    900,
+                    "R",
+                    "O",
+                    8.0,
+                    32768.0,
+                    0.25,
+                    0.125,
+                    "1995-03-16",
+                    "1995-03-20",
+                    "1995-03-21",
+                ): 1
+            },
+            "date_dim": {
+                (990, 2000, 11, 1194, "2000-11-16"): 1,
+                (991, 2002, 5, 1212, "2002-05-10"): 1,
+            },
+            "item": {(990, 990, "New brand", 989, "I990", "New item", "Women", "Class A", 64.0): 1},
+            "store_sales": {(990, 990, 990, 4096.0): 1},
+            "web_sales": {(991, 990, 256.0): 1},
+            "catalog_sales": {(990, 990, 990): 1},
+        }
+    )
     duplicate = {table: {rows[table][0]: 1} for table in ("lineitem", "store_sales", "web_sales")}
     append(duplicate)
-    append({table: {row: -weight for row, weight in delta.items()} for table, delta in duplicate.items()})
+    append(
+        {
+            table: {row: -weight for row, weight in delta.items()}
+            for table, delta in duplicate.items()
+        }
+    )
     old_customer = rows["customer"][0]
     old_item = rows["item"][0]
     old_order = rows["orders"][0]
     old_date = rows["date_dim"][2]
-    append({
-        "customer": replacement("customer", old_customer, (1, "AUTOMOBILE", old_customer[2], 8192.0)),
-        "item": replacement("item", old_item, old_item[:2] + ("Renamed brand",) + old_item[3:7] + ("Moved class", old_item[8])),
-        "orders": replacement("orders", old_order, old_order[:5] + ("special new requests",)),
-        "date_dim": replacement("date_dim", old_date, old_date[:4] + ("2002-05-04",)),
-    })
-    append({
-        "customer": {(None, "BUILDING", "13-null-key", 16384.0): 1},
-        "orders": {(None, 4, "1993-08-15", None, "1-URGENT", "ordinary nullable key"): 1},
-        "lineitem": {(None, "R", "O", None, None, None, None, "1995-03-16", "1995-03-20", "1995-03-21"): 1},
-        "store_sales": {(10, None, 1099, 16.0): 1},
-        "catalog_sales": {(10, None, 1099): 1},
-        "web_sales": {(13, 2, None): 1},
-    })
+    append(
+        {
+            "customer": replacement(
+                "customer", old_customer, (1, "AUTOMOBILE", old_customer[2], 8192.0)
+            ),
+            "item": replacement(
+                "item",
+                old_item,
+                old_item[:2] + ("Renamed brand",) + old_item[3:7] + ("Moved class", old_item[8]),
+            ),
+            "orders": replacement("orders", old_order, old_order[:5] + ("special new requests",)),
+            "date_dim": replacement("date_dim", old_date, old_date[:4] + ("2002-05-04",)),
+        }
+    )
+    append(
+        {
+            "customer": {(None, "BUILDING", "13-null-key", 16384.0): 1},
+            "orders": {(None, 4, "1993-08-15", None, "1-URGENT", "ordinary nullable key"): 1},
+            "lineitem": {
+                (
+                    None,
+                    "R",
+                    "O",
+                    None,
+                    None,
+                    None,
+                    None,
+                    "1995-03-16",
+                    "1995-03-20",
+                    "1995-03-21",
+                ): 1
+            },
+            "store_sales": {(10, None, 1099, 16.0): 1},
+            "catalog_sales": {(10, None, 1099): 1},
+            "web_sales": {(13, 2, None): 1},
+        }
+    )
     # Remove every match for one order; removing just one matching row would
     # not test the semi join's transition back to absence.
-    append({
-        "lineitem": {row: -weight for row, weight in state["lineitem"].items() if row[0] == 3},
-        "catalog_sales": {row: -weight for row, weight in state["catalog_sales"].items() if row[1:] == (990, 990)},
-        # The first item is visible in Q12's ascending list, the last in
-        # Q3's descending revenue list. Both deletions must reveal a row
-        # previously hidden beyond LIMIT 100.
-        "item": {row: -weight for row, weight in state["item"].items() if row[0] in (1000, 1109)},
-    })
+    append(
+        {
+            "lineitem": {row: -weight for row, weight in state["lineitem"].items() if row[0] == 3},
+            "catalog_sales": {
+                row: -weight
+                for row, weight in state["catalog_sales"].items()
+                if row[1:] == (990, 990)
+            },
+            # The first item is visible in Q12's ascending list, the last in
+            # Q3's descending revenue list. Both deletions must reveal a row
+            # previously hidden beyond LIMIT 100.
+            "item": {
+                row: -weight for row, weight in state["item"].items() if row[0] in (1000, 1109)
+            },
+        }
+    )
     cancelled = Counter({rows["lineitem"][0]: 1})
     cancelled[rows["lineitem"][0]] -= 1
     append({"lineitem": cancelled})
-    append({table: {row: -weight for row, weight in values.items()} for table, values in state.items()})
+    append(
+        {table: {row: -weight for row, weight in values.items()} for table, values in state.items()}
+    )
     append({})
     append(base)
     random_duplicates = {}
     for table, values in base.items():
         choices = list(values)
-        random_duplicates[table] = Counter(rng.choice(choices) for _ in range(min(5 * scale, len(choices))))
+        random_duplicates[table] = Counter(
+            rng.choice(choices) for _ in range(min(5 * scale, len(choices)))
+        )
     append(random_duplicates)
-    append({table: {row: -weight for row, weight in delta.items()} for table, delta in random_duplicates.items()})
+    append(
+        {
+            table: {row: -weight for row, weight in delta.items()}
+            for table, delta in random_duplicates.items()
+        }
+    )
     assert len(epochs) == len(EPOCH_LABELS)
     return base, epochs

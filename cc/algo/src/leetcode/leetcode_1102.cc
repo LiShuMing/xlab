@@ -1,5 +1,6 @@
-#include "../include/fwd.h"
 #include <climits>
+
+#include "../include/fwd.h"
 
 class Solution {
 public:
@@ -23,18 +24,18 @@ public:
                 max_value = max(max_value, grid[i][j]);
             }
         }
-        
+
         // Binary search: find the maximum value such that canReach(value) is true
         // If canReach(mid) is true, we can try a higher value (left = mid + 1)
         // If canReach(mid) is false, we need a lower value (right = mid - 1)
         int left = min_value;
         int right = max_value;
         int result = min_value;
-        
+
         while (left <= right) {
             int mid = left + (right - left) / 2;
             if (canReach(grid, mid)) {
-                result = mid;  // This value works, try to find a higher one
+                result = mid; // This value works, try to find a higher one
                 left = mid + 1;
             } else {
                 right = mid - 1;
@@ -46,14 +47,14 @@ public:
     bool canReach(vector<vector<int>>& grid, int value) {
         int n = grid.size();
         int m = grid[0].size();
-        
+
         // Check if start and end cells meet the minimum value requirement
         if (grid[0][0] < value || grid[n - 1][m - 1] < value) {
             return false;
         }
-        
+
         vector<vector<bool>> visited(n, vector<bool>(m, false));
-        queue<pair<int, int> > q;
+        queue<pair<int, int>> q;
         q.push(make_pair(0, 0));
         visited[0][0] = true;
         vector<pair<int, int>> dirs;
@@ -61,21 +62,22 @@ public:
         dirs.push_back(make_pair(1, 0));
         dirs.push_back(make_pair(-1, 0));
         dirs.push_back(make_pair(0, -1));
-        
+
         while (!q.empty()) {
             pair<int, int> curr = q.front();
             q.pop();
             int x = curr.first;
             int y = curr.second;
-            
+
             if (x == n - 1 && y == m - 1) {
                 return true;
             }
-            
+
             for (size_t i = 0; i < dirs.size(); i++) {
                 int nx = x + dirs[i].first;
                 int ny = y + dirs[i].second;
-                if (nx >= 0 && nx < n && ny >= 0 && ny < m && !visited[nx][ny] && grid[nx][ny] >= value) {
+                if (nx >= 0 && nx < n && ny >= 0 && ny < m && !visited[nx][ny] &&
+                    grid[nx][ny] >= value) {
                     q.push(make_pair(nx, ny));
                     visited[nx][ny] = true;
                 }

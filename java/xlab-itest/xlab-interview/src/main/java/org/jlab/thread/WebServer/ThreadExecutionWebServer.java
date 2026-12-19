@@ -11,19 +11,19 @@ import java.util.concurrent.Executors;
  * 使用Executor来实现WebServer
  */
 public class ThreadExecutionWebServer {
-	private static final int THREADNUM = 100;
-	private static final Executor exec = Executors.newFixedThreadPool(THREADNUM);
+    private static final int THREADNUM = 100;
+    private static final Executor exec = Executors.newFixedThreadPool(THREADNUM);
 
-	public static void main(String[] args) throws IOException {
-		ServerSocket socket = new ServerSocket(80);
-		while (true) {
-			Socket connection = socket.accept();
-			Runnable task = new Runnable() {
-				public void run() {
-					//执行任务
-				}
-			};
-			exec.execute(task);
-		}
-	}
+    public static void main(String[] args) throws IOException {
+        ServerSocket socket = new ServerSocket(80);
+        while (true) {
+            Socket connection = socket.accept();
+            Runnable task = new Runnable() {
+                public void run() {
+                    //执行任务
+                }
+            };
+            exec.execute(task);
+        }
+    }
 }

@@ -47,63 +47,63 @@ using llvm::Value;
 namespace {
 
 bool IsPowerOfTwoShift(const ConstantInt* multiplier, unsigned& shift) {
-  if (multiplier == nullptr || !multiplier->getValue().isPowerOf2()) {
-    return false;
-  }
-  shift = multiplier->getValue().logBase2();
-  // 乘 1 换成移位没有收益，留给 instcombine。
-  return shift != 0;
+    if (multiplier == nullptr || !multiplier->getValue().isPowerOf2()) {
+        return false;
+    }
+    shift = multiplier->getValue().logBase2();
+    // 乘 1 换成移位没有收益，留给 instcombine。
+    return shift != 0;
 }
 
 struct MulToShiftPass : PassInfoMixin<MulToShiftPass> {
-  PreservedAnalyses run(Function& function, FunctionAnalysisManager&) {
-    bool changed = false;
-    for (BasicBlock& block : function) {
-      for (Instruction& instruction : make_early_inc_range(block)) {
-        auto* mul = dyn_cast<BinaryOperator>(&instruction);
-        if (mul == nullptr || mul->getOpcode() != Instruction::Mul) {
-          continue;
+    PreservedAnalyses run(Function& function, FunctionAnalysisManager&) {
+        bool changed = false;
+        for (BasicBlock& block : function) {
+            for (Instruction& instruction : make_early_inc_range(block)) {
+                auto* mul = dyn_cast<BinaryOperator>(&instruction);
+                if (mul == nullptr || mul->getOpcode() != Instruction::Mul) {
+                    continue;
+                }
+                // 乘法可交换，常量可能在左也可能在右。
+                for (unsigned constant_index : {1u, 0u}) {
+                    auto* multiplier = dyn_cast<ConstantInt>(mul->getOperand(constant_index));
+                    unsigned shift = 0;
+                    if (!IsPowerOfTwoShift(multiplier, shift)) {
+                        continue;
+                    }
+                    // 常量在 eraseFromParent 之后仍可用（它是 uniqued 对象），但值先拷出来更省心。
+                    const APInt factor = multiplier->getValue();
+                    IRBuilder<> builder(mul);
+                    Value* shifted = builder.CreateShl(mul->getOperand(1 - constant_index),
+                                                       ConstantInt::get(mul->getType(), shift),
+                                                       Twine(mul->getName()) + ".shl");
+                    mul->replaceAllUsesWith(shifted);
+                    mul->eraseFromParent();
+                    changed = true;
+                    errs() << "[mul-to-shift] " << function.getName() << ": mul by " << factor
+                           << " -> shl " << shift << "\n";
+                    break;
+                }
+            }
         }
-        // 乘法可交换，常量可能在左也可能在右。
-        for (unsigned constant_index : {1u, 0u}) {
-          auto* multiplier = dyn_cast<ConstantInt>(mul->getOperand(constant_index));
-          unsigned shift = 0;
-          if (!IsPowerOfTwoShift(multiplier, shift)) {
-            continue;
-          }
-          // 常量在 eraseFromParent 之后仍可用（它是 uniqued 对象），但值先拷出来更省心。
-          const APInt factor = multiplier->getValue();
-          IRBuilder<> builder(mul);
-          Value* shifted = builder.CreateShl(
-              mul->getOperand(1 - constant_index), ConstantInt::get(mul->getType(), shift),
-              Twine(mul->getName()) + ".shl");
-          mul->replaceAllUsesWith(shifted);
-          mul->eraseFromParent();
-          changed = true;
-          errs() << "[mul-to-shift] " << function.getName() << ": mul by " << factor
-                 << " -> shl " << shift << "\n";
-          break;
-        }
-      }
+        return changed ? PreservedAnalyses::none() : PreservedAnalyses::all();
     }
-    return changed ? PreservedAnalyses::none() : PreservedAnalyses::all();
-  }
 
-  static bool isRequired() { return true; }
+    static bool isRequired() { return true; }
 };
 
-}  // namespace
+} // namespace
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, "mul-to-shift", LLVM_VERSION_STRING, [](PassBuilder& builder) {
-            builder.registerPipelineParsingCallback(
-                [](StringRef name, FunctionPassManager& function_pm,
-                   ArrayRef<PassBuilder::PipelineElement>) {
-                  if (name != "mul-to-shift") {
-                    return false;
-                  }
-                  function_pm.addPass(MulToShiftPass());
-                  return true;
+    return {LLVM_PLUGIN_API_VERSION, "mul-to-shift", LLVM_VERSION_STRING, [](PassBuilder& builder) {
+                builder.registerPipelineParsingCallback([](StringRef name,
+                                                           FunctionPassManager& function_pm,
+                                                           ArrayRef<PassBuilder::PipelineElement>) {
+                    if (name != "mul-to-shift") {
+                        return false;
+                    }
+                    function_pm.addPass(MulToShiftPass());
+                    return true;
                 });
-          }};
+            }};
 }

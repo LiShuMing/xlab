@@ -69,7 +69,7 @@ public:
         }
         Node* node = new Node(r->val);
         visited[r] = node;
-        for (auto* ng: r->neighbors) {
+        for (auto* ng : r->neighbors) {
             node->neighbors.push_back(dfs(ng, visited));
         }
         return node;

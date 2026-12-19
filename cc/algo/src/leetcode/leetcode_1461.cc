@@ -2,17 +2,17 @@
 
 /**
 * Given a binary string s and an integer k, return true if all binary codes of length k are a substring of s. Otherwise, return false.
-* 
+*
 * Example 1:
 * Input: s = "00110110", k = 2
 * Output: true
 * Explanation: The binary codes of length 2 are "00", "01", "10" and "11". They can be all found as substrings in s.
-* 
+*
 * Example 2:
 * Input: s = "0110", k = 2
 * Output: false
 * Explanation: The binary codes of length 2 are "00", "01", "10" and "11". "00" is missing from s.
-* 
+*
 * Example 3:
 * Input: s = "0110", k = 3
 * Output: false
@@ -47,7 +47,7 @@ public:
 
 int main() {
     Solution solution;
-    cout << solution.hasAllCodes("00110110", 2) << endl;  // true
-    cout << solution.hasAllCodes("0110", 2) << endl;      // false
+    cout << solution.hasAllCodes("00110110", 2) << endl; // true
+    cout << solution.hasAllCodes("0110", 2) << endl;     // false
     return 0;
 }

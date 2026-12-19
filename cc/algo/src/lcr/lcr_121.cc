@@ -1,26 +1,26 @@
 #include "../include/fwd.h"
 
 class Solution {
-    public:
-        bool findTargetIn2DPlants(vector<vector<int>>& plants, int target) {
-            if (plants.empty()) return false;
-            int n = plants.size();
-            int m = plants[0].size();
-        
-            int i = 0, j = m - 1;
-            while (i < n && j >= 0) {
-                if (plants[i][j] == target) {
-                    return true;
-                }
-                if (plants[i][j] < target) {
-                    i++;
-                } else {
-                    j--;
-                }
+public:
+    bool findTargetIn2DPlants(vector<vector<int>>& plants, int target) {
+        if (plants.empty()) return false;
+        int n = plants.size();
+        int m = plants[0].size();
+
+        int i = 0, j = m - 1;
+        while (i < n && j >= 0) {
+            if (plants[i][j] == target) {
+                return true;
             }
-            return false;
+            if (plants[i][j] < target) {
+                i++;
+            } else {
+                j--;
+            }
         }
-    };
+        return false;
+    }
+};
 
 int main() {
     Solution solution;

@@ -40,16 +40,16 @@ public:
         if (data.empty() || data == "null") return nullptr;
         vector<string> tokens = split(data, ",");
         if (tokens.empty() || tokens[0] == "null") return nullptr;
-        
+
         TreeNode* root = new TreeNode(stoi(tokens[0]));
         queue<TreeNode*> q;
         q.push(root);
         int idx = 1;
-        
+
         while (!q.empty() && idx < tokens.size()) {
             TreeNode* node = q.front();
             q.pop();
-            
+
             // Left child
             if (idx < tokens.size()) {
                 if (tokens[idx] != "null") {
@@ -58,7 +58,7 @@ public:
                 }
                 idx++;
             }
-            
+
             // Right child
             if (idx < tokens.size()) {
                 if (tokens[idx] != "null") {
@@ -70,7 +70,8 @@ public:
         }
         return root;
     }
-    private:
+
+private:
     vector<string> split(string data, string delimiter) {
         vector<string> tokens;
         size_t pos = 0;
@@ -90,7 +91,7 @@ public:
 // TreeNode* ans = deser.deserialize(ser.serialize(root));
 int main() {
     Codec codec;
-    
+
     // Test case 1: Simple tree
     TreeNode* root = new TreeNode(1, new TreeNode(2), new TreeNode(3));
     string serialized = codec.serialize(root);
@@ -100,17 +101,15 @@ int main() {
         cout << "Deserialized root: " << deserialized->val << endl;
         if (deserialized->left) cout << "Left: " << deserialized->left->val << endl;
         if (deserialized->right) cout << "Right: " << deserialized->right->val << endl;
-        
+
         // Verify by serializing again
         string reserialized = codec.serialize(deserialized);
         cout << "Reserialized: " << reserialized << endl;
         cout << "Match: " << (serialized == reserialized ? "Yes" : "No") << endl;
     }
-    
+
     // Test case 2: Tree with null nodes
-    TreeNode* root2 = new TreeNode(1, 
-                                   new TreeNode(2, nullptr, new TreeNode(4)), 
-                                   new TreeNode(3));
+    TreeNode* root2 = new TreeNode(1, new TreeNode(2, nullptr, new TreeNode(4)), new TreeNode(3));
     string serialized2 = codec.serialize(root2);
     cout << "\nSerialized (with nulls): " << serialized2 << endl;
     TreeNode* deserialized2 = codec.deserialize(serialized2);
@@ -119,12 +118,13 @@ int main() {
         cout << "Reserialized: " << reserialized2 << endl;
         cout << "Match: " << (serialized2 == reserialized2 ? "Yes" : "No") << endl;
     }
-    
+
     // Test case 3: Empty tree
     string empty = codec.serialize(nullptr);
     cout << "\nEmpty tree serialized: '" << empty << "'" << endl;
     TreeNode* emptyDeserialized = codec.deserialize(empty);
-    cout << "Empty tree deserialized: " << (emptyDeserialized == nullptr ? "nullptr" : "not nullptr") << endl;
-    
+    cout << "Empty tree deserialized: "
+         << (emptyDeserialized == nullptr ? "nullptr" : "not nullptr") << endl;
+
     return 0;
 }

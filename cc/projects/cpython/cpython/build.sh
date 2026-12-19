@@ -4,9 +4,9 @@
 # to calculate the square root of 9.0 in c++ project.
 BUILD_TYPE=Release
 BUILD_DIR=build_$BUILD_TYPE
-mkdir -p $BUILD_DIR
-cd $BUILD_DIR
-cmake -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
+mkdir -p "$BUILD_DIR"
+cd "$BUILD_DIR" || exit 1
+cmake -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
     -DCMAKE_C_COMPILER=clang \
     -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
@@ -17,7 +17,6 @@ cmake -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
     -DBUILD_TESTING=OFF \
     -DBENCHMARK_ENABLE_TESTING=OFF \
     -DFMT_INSTALL=ON \
-    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-    .. 
+    ..
 make
 ./EmbedPython

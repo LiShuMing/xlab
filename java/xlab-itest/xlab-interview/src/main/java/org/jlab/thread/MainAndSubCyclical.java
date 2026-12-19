@@ -6,58 +6,58 @@ package org.jlab.thread;
  */
 public class MainAndSubCyclical {
 
-	public static void main(String[] args) {
+    public static void main(String[] args) {
 
-		final Common common = new Common();
-		new Thread(
-				new Runnable() {
-					public void run() {
-						for (int i = 1; i <= 50; i++) {
-							common.sub(i);
-						}
-					}
-				}
-		).start();
+        final Common common = new Common();
+        new Thread(
+                new Runnable() {
+                    public void run() {
+                        for (int i = 1; i <= 50; i++) {
+                            common.sub(i);
+                        }
+                    }
+                }
+        ).start();
 
 
-		for (int i = 1; i <= 50; i++) {
-			common.main(i);
-		}
+        for (int i = 1; i <= 50; i++) {
+            common.main(i);
+        }
 
-	}
+    }
 }
 
 class Common {
-	private boolean sub = true;
+    private boolean sub = true;
 
-	public synchronized void sub(int i) {
-		while (!sub) {   //用while而不用if可以避免虚假唤醒
-			try {
-				this.wait();   //等待，主main运行完
-			} catch (InterruptedException e) {
-				e.printStackTrace();
-			}
-		}
-		for (int j = 1; j <= 10; j++) {
-			System.out.println("sub  " + j + " loop of " + i);
-		}
-		sub = false;
-		this.notify();
-	}
+    public synchronized void sub(int i) {
+        while (!sub) {   //用while而不用if可以避免虚假唤醒
+            try {
+                this.wait();   //等待，主main运行完
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
+        }
+        for (int j = 1; j <= 10; j++) {
+            System.out.println("sub  " + j + " loop of " + i);
+        }
+        sub = false;
+        this.notify();
+    }
 
-	public synchronized void main(int i) {
-		while (sub) {
-			try {
-				this.wait();  //等待让sub运行完
-			} catch (InterruptedException e) {
-				e.printStackTrace();
-			}
-		}
-		for (int j = 1; j <= 10; j++) {
-			System.out.println("main " + j + " loop of  " + i);
-		}
-		sub = true;
-		this.notify();
-	}
+    public synchronized void main(int i) {
+        while (sub) {
+            try {
+                this.wait();  //等待让sub运行完
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
+        }
+        for (int j = 1; j <= 10; j++) {
+            System.out.println("main " + j + " loop of  " + i);
+        }
+        sub = true;
+        this.notify();
+    }
 }
 

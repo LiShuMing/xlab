@@ -11,30 +11,30 @@ package org.jlab.thread.Volatile;
  * 于是出现线程安全问题，所以volatile不能保证复合操作具有原子性；解决办法就是给increment方法加锁(lock/synchronized)或将变量原子类类型。
  */
 public class VolatileTest1 {
-	private static volatile int value;  //将value变量声明成volatile类型
+    private static volatile int value;  //将value变量声明成volatile类型
 
-	public static void main(String[] args) {
-		final VolatileTest1 volatileTest1 = new VolatileTest1();
+    public static void main(String[] args) {
+        final VolatileTest1 volatileTest1 = new VolatileTest1();
 
-		for (int i = 0; i < 1000; i++) {
-			new Thread(new Runnable() {
-				public void run() {
-					volatileTest1.increment();
-				}
-			}).start();
-		}
+        for (int i = 0; i < 1000; i++) {
+            new Thread(new Runnable() {
+                public void run() {
+                    volatileTest1.increment();
+                }
+            }).start();
+        }
 
-		System.out.println(value);
-	}
+        System.out.println(value);
+    }
 
-	//TODO: 错误，不能保障原子性： public void increment() {
-	public synchronized void increment() {
-		try {
-			Thread.sleep(10);
-			value++;
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
+    //TODO: 错误，不能保障原子性： public void increment() {
+    public synchronized void increment() {
+        try {
+            Thread.sleep(10);
+            value++;
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
 
-	}
+    }
 }

@@ -39,9 +39,17 @@ def forward(params, cfg: Config, idx: np.ndarray, targets=None):
         h1, t = gelu_forward(z1)  # (B,T,4d)
         ffn_out = h1 @ params[f"{pre}_w2"]
         x = x_mid + ffn_out  # 残差 2
-        cache[f"l{i}"] = dict(x_in=x_in, inv1=inv1, attn=attn_cache,
-                              x_mid=x_mid, inv2=inv2, normed2=normed2,
-                              z1=z1, h1=h1, t=t)
+        cache[f"l{i}"] = dict(
+            x_in=x_in,
+            inv1=inv1,
+            attn=attn_cache,
+            x_mid=x_mid,
+            inv2=inv2,
+            normed2=normed2,
+            z1=z1,
+            h1=h1,
+            t=t,
+        )
 
     x_last = x
     normed_f, invf = rmsnorm_forward(x, params["lnf_g"])

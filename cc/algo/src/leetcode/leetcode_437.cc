@@ -45,7 +45,7 @@ public:
         }
         // visited[x]：根 -> 当前节点这条路径上，前缀和 x 出现的「次数」。
         // 先放入 {0: 1} 代表「空前缀」，这样「路径正好从根开始」的情况才能被数到。
-        unordered_map<long long, int> visited{{0, 1}};
+        unordered_map<long long, int> visited {{0, 1}};
         long long prefix = 0;
         return dfs(root, targetSum, prefix, visited);
     }
@@ -60,11 +60,10 @@ public:
         auto it = visited.find(prefix - target);
         int ans = (it == visited.end()) ? 0 : it->second;
 
-        ++visited[prefix];  // 把自己加入「当前路径」，供子树查询
-        ans += dfs(r->left, target, prefix, visited) +
-               dfs(r->right, target, prefix, visited);
-        --visited[prefix];  // 回溯：离开本节点后，它就不在当前路径上了
-        prefix -= r->val;   // 回溯：前缀和也必须还原，否则兄弟子树会拿到被污染的值
+        ++visited[prefix]; // 把自己加入「当前路径」，供子树查询
+        ans += dfs(r->left, target, prefix, visited) + dfs(r->right, target, prefix, visited);
+        --visited[prefix]; // 回溯：离开本节点后，它就不在当前路径上了
+        prefix -= r->val; // 回溯：前缀和也必须还原，否则兄弟子树会拿到被污染的值
         return ans;
     }
 };

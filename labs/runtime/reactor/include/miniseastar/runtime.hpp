@@ -63,7 +63,7 @@ public:
      *
      * @param task The task to spawn (moved into the runtime)
      */
-    template<typename T>
+    template <typename T>
     void spawn(Task<T> task) {
         // Schedule the task but don't start it yet
         // The scheduler's run() will process it
@@ -77,9 +77,7 @@ public:
      *
      * @return Number of tasks executed
      */
-    std::size_t run() {
-        return scheduler_.run();
-    }
+    std::size_t run() { return scheduler_.run(); }
 
     /**
      * Run the event loop with a maximum iteration count.
@@ -87,23 +85,17 @@ public:
      * @param max_iterations Maximum number of tasks to execute
      * @return Number of tasks actually executed
      */
-    std::size_t run(std::size_t max_iterations) {
-        return scheduler_.run(max_iterations);
-    }
+    std::size_t run(std::size_t max_iterations) { return scheduler_.run(max_iterations); }
 
     /**
      * Check if the runtime has work pending.
      */
-    bool has_work() const noexcept {
-        return scheduler_.has_work();
-    }
+    bool has_work() const noexcept { return scheduler_.has_work(); }
 
     /**
      * Get the number of ready tasks.
      */
-    std::size_t ready_count() const noexcept {
-        return scheduler_.ready_count();
-    }
+    std::size_t ready_count() const noexcept { return scheduler_.ready_count(); }
 
 private:
     Scheduler scheduler_;
@@ -122,11 +114,11 @@ private:
  * Note: The global scheduler must be running (via run()) for
  * the spawned task to execute.
  */
-template<typename T>
+template <typename T>
 void spawn(Task<T> task) {
     global_scheduler().schedule(task.handle());
 }
 
-}  // namespace miniseastar
+} // namespace miniseastar
 
-#endif  // MINISEASTAR_RUNTIME_HPP
+#endif // MINISEASTAR_RUNTIME_HPP

@@ -1,8 +1,7 @@
 #include <arrow/api.h>
 #include <gtest/gtest.h>
 
-TEST(ArrowArrayTest, BuildsExpectedArray)
-{
+TEST(ArrowArrayTest, BuildsExpectedArray) {
     arrow::Int32Builder builder;
     auto status = builder.AppendValues({1, 2, 3, 4});
     ASSERT_TRUE(status.ok()) << "AppendValues failed: " << status.ToString();
@@ -22,10 +21,8 @@ TEST(ArrowArrayTest, BuildsExpectedArray)
 }
 
 #ifdef SRLAB_NEEDS_GTEST_MAIN
-int main(int argc, char** argv)
-{
+int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }
 #endif
-

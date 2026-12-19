@@ -1,5 +1,6 @@
+#include <random> // fwd.h 没有带入随机数设施，对拍需要
+
 #include "../include/fwd.h"
-#include <random>  // fwd.h 没有带入随机数设施，对拍需要
 
 /**
 1．编程：按字节授予额度的 FIFO 调度器｜中高，25 分钟，20 分
@@ -87,7 +88,7 @@ public:
     std::vector<int> WaitingIds() const;
     std::vector<int> GrantedIds() const;
     long long GrantedBytes() const;
-    long long NextWaitingBytes() const;  // 队列为空时返回 -1
+    long long NextWaitingBytes() const; // 队列为空时返回 -1
 
 private:
     // 队首只要还放得下就连续授予，每授予一个请求追加一条通知。
@@ -112,7 +113,7 @@ GrantStatus QuotaScheduler::Request(int id, long long bytes) {
         return GrantStatus::kGranted;
     }
     // 严格 FIFO：队列非空时，即使当前额度够，新请求也不许越过队首。
-    waiting_.push_back(PendingRequest{id, bytes});
+    waiting_.push_back(PendingRequest {id, bytes});
     waiting_index_[id] = std::prev(waiting_.end());
     return GrantStatus::kWaiting;
 }
@@ -120,7 +121,7 @@ GrantStatus QuotaScheduler::Request(int id, long long bytes) {
 bool QuotaScheduler::Cancel(int id) {
     auto index = waiting_index_.find(id);
     if (index == waiting_index_.end()) {
-        return false;  // 已授予，或从未出现过的 id
+        return false; // 已授予，或从未出现过的 id
     }
     waiting_.erase(index->second);
     waiting_index_.erase(index);
@@ -133,7 +134,7 @@ bool QuotaScheduler::Cancel(int id) {
 bool QuotaScheduler::Release(int id) {
     auto granted = granted_.find(id);
     if (granted == granted_.end()) {
-        return false;  // 未知 id，或同一条请求被重复释放
+        return false; // 未知 id，或同一条请求被重复释放
     }
     available_ += granted->second;
     granted_.erase(granted);
@@ -158,7 +159,7 @@ std::vector<int> QuotaScheduler::WaitingIds() const {
     for (const PendingRequest& request : waiting_) {
         ids.push_back(request.id);
     }
-    return ids;  // 保持 FIFO 顺序，对拍时要比较的正是这个顺序
+    return ids; // 保持 FIFO 顺序，对拍时要比较的正是这个顺序
 }
 
 std::vector<int> QuotaScheduler::GrantedIds() const {
@@ -167,7 +168,7 @@ std::vector<int> QuotaScheduler::GrantedIds() const {
     for (const auto& entry : granted_) {
         ids.push_back(entry.first);
     }
-    std::sort(ids.begin(), ids.end());  // 哈希表无序，排序后便于比对
+    std::sort(ids.begin(), ids.end()); // 哈希表无序，排序后便于比对
     return ids;
 }
 
@@ -208,7 +209,7 @@ public:
             granted_[id] = bytes;
             return GrantStatus::kGranted;
         }
-        pending_.push_back(PendingRequest{id, bytes});
+        pending_.push_back(PendingRequest {id, bytes});
         return GrantStatus::kWaiting;
     }
 
@@ -277,12 +278,12 @@ private:
 
 std::string ToString(GrantStatus status) {
     switch (status) {
-        case GrantStatus::kGranted:
-            return "GRANTED";
-        case GrantStatus::kWaiting:
-            return "WAITING";
-        case GrantStatus::kTooLarge:
-            return "TOO_LARGE";
+    case GrantStatus::kGranted:
+        return "GRANTED";
+    case GrantStatus::kWaiting:
+        return "WAITING";
+    case GrantStatus::kTooLarge:
+        return "TOO_LARGE";
     }
     return "UNKNOWN";
 }
@@ -343,7 +344,7 @@ int PickId(const QuotaScheduler& scheduler, std::mt19937* rng) {
     return candidates[pick(*rng)];
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     int failures = 0;
@@ -390,7 +391,8 @@ int main() {
         expect(scheduler.Request(2, 10) == GrantStatus::kGranted, "恰好用满 10/10 直接授予");
         expect(scheduler.available() == 0, "可用额度归零");
         expect(scheduler.Request(3, 1) == GrantStatus::kWaiting, "剩余 0，再请求 1 只能等待");
-        expect(scheduler.Request(4, 11) == GrantStatus::kTooLarge, "队列非空时超预算仍是 TOO_LARGE");
+        expect(scheduler.Request(4, 11) == GrantStatus::kTooLarge,
+               "队列非空时超预算仍是 TOO_LARGE");
         std::cout << "\n";
     }
 
@@ -523,7 +525,7 @@ int main() {
             }
         }
         expect(mismatches == 0, std::to_string(kRandomOperations) +
-                                    " 步随机操作与参照实现逐步一致，且四条不变量始终成立");
+                                        " 步随机操作与参照实现逐步一致，且四条不变量始终成立");
         std::cout << "\n";
     }
 

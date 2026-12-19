@@ -5,7 +5,6 @@ public:
     double separateSquares(vector<vector<int> >& squares) {
         // use binary search to find the minimum distance
         int n = squares.size();
-        
 
         double total_area = 0;
         double max_y = 0;
