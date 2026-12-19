@@ -25,8 +25,27 @@ EXPERIMENTS = {
     "09": ("operators", "四段执行计划、算子融合、算子级并行度与流水线重叠"),
     "10": ("shuffle", "五条 shuffle 路径、分区数与输入块数解耦、热 key 倾斜"),
     "11": ("multimodal", "图像/音频/文本混存、列裁剪、按模态解码与先窄化再 shuffle"),
+    "12": ("object_spilling", "Plasma 内存压力、对象落盘 spill、回读校验与空间回收"),
     "13": ("object_lifecycle", "两节点副本生命周期：按需复制、节点级共享与引用计数释放"),
 }
+
+LIBS_DIR = ROOT.parent / "libs"
+if str(LIBS_DIR) not in sys.path:
+    sys.path.insert(0, str(LIBS_DIR))
+
+from bench_report import (  # noqa: E402
+    SCHEMA_VERSION_V1_1,
+    append_ledger,
+    build_report,
+    collect_env_info,
+    diff_reports,
+    make_metric_spec,
+    make_row,
+    make_run_info,
+    make_section,
+    render_diff_markdown,
+    write_report,
+)
 
 
 def _detect_git_revision(start: Path) -> str:
@@ -181,6 +200,126 @@ def run_one(key, timeout_s, suite_dir):
     return summary
 
 
+def export_suite_to_bench_report(suite_dir: Path, out_path: Path | None = None) -> Path:
+    """Convert a raylab `results/<stamp>` suite directory into `bench-report-v1.1`."""
+    summary_path = suite_dir / "summary.json"
+    if not summary_path.exists():
+        raise FileNotFoundError(f"missing summary.json in {suite_dir}")
+    entries = json.loads(summary_path.read_text(encoding="utf-8"))
+    if not isinstance(entries, list) or not entries:
+        raise ValueError(f"summary.json must be a non-empty list: {summary_path}")
+
+    env = collect_env_info(ROOT)
+    rows = []
+    passed = 0
+    total_elapsed = 0.0
+    spill_rows = []
+    for item in entries:
+        key = str(item.get("experiment", "unknown"))
+        slug = EXPERIMENTS.get(key, ("unknown", ""))[0]
+        status = str(item.get("status", "UNKNOWN"))
+        elapsed_s = float(item.get("elapsed_s", 0.0))
+        total_elapsed += elapsed_s
+        if status == "PASS":
+            passed += 1
+        metrics: dict[str, object] = {
+            "elapsed_s": round(elapsed_s, 3),
+            "status": status,
+        }
+        exp_dir = suite_dir / f"{key}_{slug}"
+        res_file = exp_dir / "result.json"
+        if res_file.exists():
+            res_payload = json.loads(res_file.read_text(encoding="utf-8"))
+            obs = res_payload.get("observations")
+            if isinstance(obs, dict):
+                for obs_key in (
+                    "spilled_summary_mib",
+                    "spill_disk_mib",
+                    "restore_ms",
+                    "restore_throughput_mib_s",
+                    "restored_summary_mib",
+                    "produce_ms",
+                ):
+                    if isinstance(obs.get(obs_key), (int, float)):
+                        metrics[obs_key] = obs[obs_key]
+                if key == "12":
+                    spill_rows.append(
+                        make_row(
+                            "12_object_spilling",
+                            {
+                                k: v
+                                for k, v in obs.items()
+                                if isinstance(v, (int, float, str, bool))
+                            },
+                        )
+                    )
+        rows.append(make_row(f"{key}_{slug}", metrics))
+
+    run_id = suite_dir.name
+    sections = [make_section("Ray Experiments Execution", rows)]
+    if spill_rows:
+        sections.append(make_section("Object Spilling Telemetry (Exp 12)", spill_rows))
+
+    report = build_report(
+        lab="raylab",
+        title=f"Ray Learning Lab Suite ({len(entries)} experiment(s))",
+        seed=0,
+        env=env,
+        suite="single-node" if len(entries) > 1 else f"exp-{entries[0].get('experiment')}",
+        schema_version=SCHEMA_VERSION_V1_1,
+        summary={
+            "experiments_run": len(entries),
+            "experiments_passed": passed,
+            "total_elapsed_s": round(total_elapsed, 3),
+            "all_passed": passed == len(entries),
+        },
+        sections=sections,
+        notes=[
+            "Single-node Ray mechanism experiments with bounded CPUs and Plasma store memory.",
+            "Exported from raylab suite artifacts into bench-report-v1.1 for longitudinal tracking.",
+        ],
+        run=make_run_info(
+            run_id=run_id,
+            command=f"python3 labs/raylab/lab.py export-bench {suite_dir.name}",
+            tags=["ray", "mechanism"],
+            duration_s=round(total_elapsed, 3),
+            status="ok" if passed == len(entries) else "failed",
+        ),
+        metric_specs={
+            "elapsed_s": make_metric_spec(
+                direction="lower_is_better",
+                unit="s",
+                warn_pct=25.0,
+                fail_pct=60.0,
+                kind="latency",
+            ),
+            "restore_ms": make_metric_spec(
+                direction="lower_is_better",
+                unit="ms",
+                warn_pct=20.0,
+                fail_pct=50.0,
+                kind="latency",
+            ),
+            "restore_throughput_mib_s": make_metric_spec(
+                direction="higher_is_better",
+                unit="MiB/s",
+                warn_pct=20.0,
+                fail_pct=50.0,
+                kind="throughput",
+            ),
+        },
+    )
+    target = (
+        out_path
+        if out_path is not None
+        else ROOT / ".local" / "runs" / run_id / "bench-report.json"
+    )
+    write_report(target, report)
+    if out_path is None:
+        append_ledger(ROOT / ".local" / "ledger.jsonl", target, report)
+    return target
+
+
 def main():
     parser = argparse.ArgumentParser(description="当前机器的 Ray 学习实验室")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -189,6 +328,13 @@ def main():
     run = sub.add_parser("run", help="执行一个实验或 all")
     run.add_argument("experiment", choices=[*EXPERIMENTS, "all"])
     run.add_argument("--timeout", type=int, default=180, help="每个实验超时秒数")
+    exp_cmd = sub.add_parser("export-bench", help="将已有 results/<stamp> 导出为 bench-report-v1.1")
+    exp_cmd.add_argument("suite_dir", nargs="?", help="suite 目录路径（默认选最新 results/*）")
+    exp_cmd.add_argument("--out", type=Path, help="输出 bench-report.json 路径")
+    diff_cmd = sub.add_parser("diff", help="对比两份 bench-report-v1.1 报告")
+    diff_cmd.add_argument("baseline", type=Path)
+    diff_cmd.add_argument("candidate", type=Path)
+    diff_cmd.add_argument("--fail-on-regression", action="store_true")
     args = parser.parse_args()
     if args.command == "doctor":
         print(json.dumps(doctor(), ensure_ascii=False, indent=2))
@@ -196,6 +342,28 @@ def main():
     if args.command == "list":
         for key, (_, description) in EXPERIMENTS.items():
             print(f"{key}  {description}")
+        return
+    if args.command == "export-bench":
+        if args.suite_dir:
+            suite_path = Path(args.suite_dir)
+        else:
+            candidates = sorted(
+                (p for p in (ROOT / "results").glob("*") if (p / "summary.json").exists()),
+                key=lambda p: p.name,
+            )
+            if not candidates:
+                raise SystemExit("未找到包含 summary.json 的 results/* 目录")
+            suite_path = candidates[-1]
+        out = export_suite_to_bench_report(suite_path, args.out)
+        print(f"BENCH_REPORT={out}")
+        return
+    if args.command == "diff":
+        base_doc = json.loads(args.baseline.read_text(encoding="utf-8"))
+        cand_doc = json.loads(args.candidate.read_text(encoding="utf-8"))
+        diff_res = diff_reports(base_doc, cand_doc)
+        print(render_diff_markdown(diff_res))
+        if args.fail_on_regression and diff_res.status == "REGRESS":
+            raise SystemExit(1)
         return
     if args.timeout < 1:
         parser.error("--timeout 必须为正数")
@@ -210,7 +378,9 @@ def main():
         if results[-1]["status"] != "PASS":
             break  # Fail closed: inspect the failing experiment before continuing.
     (suite_dir / "summary.json").write_text(json.dumps(results, ensure_ascii=False, indent=2))
+    bench_path = export_suite_to_bench_report(suite_dir)
     print(f"\n本次结果：{suite_dir / 'summary.json'}")
+    print(f"基准报告：{bench_path}")
     if any(result["status"] != "PASS" for result in results):
         raise SystemExit(1)
 

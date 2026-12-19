@@ -23,19 +23,24 @@ signal.signal(signal.SIGTERM, interrupted)
 
 
 @contextmanager
-def session(*, num_cpus=4, num_gpus=0):
+def session(
+    *, num_cpus=4, num_gpus=0, object_store_memory=256 * 1024**2, system_config=None, temp_dir=None
+):
     import ray
 
     try:
-        info = ray.init(
-            address="local",
-            num_cpus=num_cpus,
-            num_gpus=num_gpus,
-            object_store_memory=256 * 1024**2,
-            include_dashboard=False,
-            _node_ip_address="127.0.0.1",
-            _temp_dir=str(ROOT / "tmp"),
-        )
+        init_kwargs = {
+            "address": "local",
+            "num_cpus": num_cpus,
+            "num_gpus": num_gpus,
+            "object_store_memory": object_store_memory,
+            "include_dashboard": False,
+            "_node_ip_address": "127.0.0.1",
+            "_temp_dir": str(temp_dir if temp_dir is not None else ROOT / "tmp"),
+        }
+        if system_config is not None:
+            init_kwargs["_system_config"] = system_config
+        info = ray.init(**init_kwargs)
         (RUN_DIR / "ray_session.json").write_text(
             json.dumps(
                 {

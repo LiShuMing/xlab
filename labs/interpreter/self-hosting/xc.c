@@ -1,11 +1,13 @@
+#include <fcntl.h>
 #include <memory.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #define int long long // to work with 64bit address
 
-int debug = 1;    // print the executed instructions
-int assembly = 1; // print out the assembly and source
+int debug;    // print the executed instructions (enable with -d)
+int assembly; // print out the assembly and source (enable with -s)
 
 int token; // current token
 
@@ -255,9 +257,21 @@ void next() {
             return;
         } else if (token == '/') {
             if (*src == '/') {
-                // skip comments
+                // skip line comments
                 while (*src != 0 && *src != '\n') {
                     ++src;
+                }
+            } else if (*src == '*') {
+                // skip /* ... */ block comments
+                ++src;
+                while (*src != 0 && !(*src == '*' && src[1] == '/')) {
+                    if (*src == '\n') {
+                        ++line;
+                    }
+                    ++src;
+                }
+                if (*src == '*' && src[1] == '/') {
+                    src = src + 2;
                 }
             } else {
                 // divide operator

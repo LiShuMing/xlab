@@ -4,7 +4,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, State};
-use axum::http::StatusCode;
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -66,6 +66,7 @@ pub fn build_router(state: KvServerState) -> Router {
 pub fn build_router_with_body_limit(state: KvServerState, max_body_bytes: usize) -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/metrics", get(prometheus_metrics))
         .route("/v1/stats", get(stats))
         .route("/v1/kv/{key}", get(get_kv).put(put_kv).delete(delete_kv))
         .layer(DefaultBodyLimit::max(max_body_bytes))
@@ -74,6 +75,54 @@ pub fn build_router_with_body_limit(state: KvServerState, max_body_bytes: usize)
 
 async fn health() -> impl IntoResponse {
     (StatusCode::OK, Json(json!({ "status": "ok" })))
+}
+
+async fn prometheus_metrics(State(state): State<KvServerState>) -> impl IntoResponse {
+    let s = state.counted.snapshot();
+    let body = format!(
+        concat!(
+            "# HELP slatedb_oss_put_ops_total Total object store PUT operations.\n",
+            "# TYPE slatedb_oss_put_ops_total counter\n",
+            "slatedb_oss_put_ops_total {}\n",
+            "# HELP slatedb_oss_put_create_ops_total Total atomic PutMode::Create CAS operations.\n",
+            "# TYPE slatedb_oss_put_create_ops_total counter\n",
+            "slatedb_oss_put_create_ops_total {}\n",
+            "# HELP slatedb_oss_put_bytes_total Total bytes uploaded to object store.\n",
+            "# TYPE slatedb_oss_put_bytes_total counter\n",
+            "slatedb_oss_put_bytes_total {}\n",
+            "# HELP slatedb_oss_get_ops_total Total object store GET operations.\n",
+            "# TYPE slatedb_oss_get_ops_total counter\n",
+            "slatedb_oss_get_ops_total {}\n",
+            "# HELP slatedb_oss_get_range_ops_total Total object store range-GET operations.\n",
+            "# TYPE slatedb_oss_get_range_ops_total counter\n",
+            "slatedb_oss_get_range_ops_total {}\n",
+            "# HELP slatedb_oss_get_bytes_total Total bytes downloaded from object store.\n",
+            "# TYPE slatedb_oss_get_bytes_total counter\n",
+            "slatedb_oss_get_bytes_total {}\n",
+            "# HELP slatedb_oss_list_ops_total Total object store LIST operations.\n",
+            "# TYPE slatedb_oss_list_ops_total counter\n",
+            "slatedb_oss_list_ops_total {}\n",
+            "# HELP slatedb_oss_delete_ops_total Total object store DELETE operations.\n",
+            "# TYPE slatedb_oss_delete_ops_total counter\n",
+            "slatedb_oss_delete_ops_total {}\n"
+        ),
+        s.put_ops,
+        s.put_create_ops,
+        s.put_bytes,
+        s.get_ops,
+        s.get_range_ops,
+        s.get_bytes,
+        s.list_ops,
+        s.delete_ops,
+    );
+    (
+        StatusCode::OK,
+        [(
+            header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
+        body,
+    )
 }
 
 async fn stats(State(state): State<KvServerState>) -> impl IntoResponse {
@@ -191,6 +240,14 @@ mod tests {
         .await?;
         assert!(stats_resp.starts_with("HTTP/1.1 200"));
         assert!(stats_resp.contains("put_ops"));
+
+        let metrics_resp = raw_http(
+            addr,
+            "GET /metrics HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await?;
+        assert!(metrics_resp.starts_with("HTTP/1.1 200"));
+        assert!(metrics_resp.contains("slatedb_oss_put_ops_total"));
 
         server.abort();
         db.close().await?;

@@ -304,14 +304,19 @@ fn scheduler(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)
             .map_err(|_| BenchError::Channel("scheduler reply channel disconnected"))?;
     }
     let start = Instant::now();
-    let mut rounds = 0;
+    let mut rounds = 0usize;
+    let mut samples_us = Vec::with_capacity(8192);
     while start.elapsed() < duration {
+        let t0 = Instant::now();
         request_tx
             .send(())
             .map_err(|_| BenchError::Channel("scheduler request channel disconnected"))?;
         reply_rx
             .recv()
             .map_err(|_| BenchError::Channel("scheduler reply channel disconnected"))?;
+        if samples_us.len() < 16384 {
+            samples_us.push(t0.elapsed().as_secs_f64() * 1e6);
+        }
         rounds += 1;
     }
     let elapsed = start.elapsed();
@@ -320,11 +325,24 @@ fn scheduler(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)
     worker
         .join()
         .map_err(|_| BenchError::WorkerPanicked("scheduler worker panicked"))?;
-    Ok(vec![(
-        "channel request/reply mean",
-        "µs/roundtrip",
-        elapsed.as_secs_f64() * 1e6 / rounds as f64,
-    )])
+    samples_us.sort_by(f64::total_cmp);
+    let quantile = |q: f64| -> f64 {
+        if samples_us.is_empty() {
+            return 0.0;
+        }
+        let idx = ((samples_us.len() - 1) as f64 * q).round() as usize;
+        samples_us[idx.min(samples_us.len() - 1)]
+    };
+    Ok(vec![
+        (
+            "channel request/reply mean",
+            "µs/roundtrip",
+            elapsed.as_secs_f64() * 1e6 / rounds as f64,
+        ),
+        ("channel request/reply p50", "µs/roundtrip", quantile(0.50)),
+        ("channel request/reply p95", "µs/roundtrip", quantile(0.95)),
+        ("channel request/reply p99", "µs/roundtrip", quantile(0.99)),
+    ])
 }
 fn tcp(duration: Duration) -> Result<Vec<(&'static str, &'static str, f64)>, BenchError> {
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;

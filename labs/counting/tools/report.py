@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import sys
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 LAB_ROOT = Path(__file__).resolve().parents[1]
@@ -18,9 +20,13 @@ if str(LIBS_ROOT) not in sys.path:
     sys.path.insert(0, str(LIBS_ROOT))
 
 from bench_report import (  # noqa: E402
+    SCHEMA_VERSION_V1_1,
+    append_ledger,
     build_report,
     collect_env_info,
+    make_metric_spec,
     make_row,
+    make_run_info,
     make_section,
     run_checked_command,
     write_report,
@@ -34,11 +40,12 @@ DEFAULT_IMPLS: tuple[str, ...] = (
     "05_lim_atomic",
     "06_lim_sig",
     "07_striped",
+    "08_lim_membarrier",
 )
 
 SUITES: dict[str, dict[str, object]] = {
     "quick": {
-        "threads": (1, 4),
+        "threads": (1, 4, 16),
         "duration_ms": 120,
         "warmup_ms": 40,
         "repeats": 1,
@@ -46,8 +53,16 @@ SUITES: dict[str, dict[str, object]] = {
         "batch": 1024,
     },
     "standard": {
-        "threads": (1, 2, 4, 8),
+        "threads": (1, 2, 4, 8, 16),
         "duration_ms": 300,
+        "warmup_ms": 80,
+        "repeats": 3,
+        "read_pct": 0.0,
+        "batch": 1024,
+    },
+    "manycore": {
+        "threads": (1, 4, 16, 48, 96),
+        "duration_ms": 250,
         "warmup_ms": 80,
         "repeats": 3,
         "read_pct": 0.0,
@@ -58,7 +73,7 @@ SUITES: dict[str, dict[str, object]] = {
 
 @dataclass(frozen=True)
 class BenchRecord:
-    """One parsed line emitted by `bench_runner.c --csv`."""
+    """One parsed line emitted by `bench_runner.c --csv` or `--json`."""
 
     name: str
     os_name: str
@@ -72,6 +87,41 @@ class BenchRecord:
     mops_s: float
     ns_per_op: float
     fairness_min_max: float
+    cv_pct: float = 0.0
+    limit_rejects: int = 0
+
+
+def parse_json_lines(lines: Iterable[str]) -> list[BenchRecord]:
+    """Parse newline-delimited JSON objects from `bench_runner --json`."""
+    records: list[BenchRecord] = []
+    for line_no, raw_line in enumerate(lines, 1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        doc = json.loads(stripped)
+        records.append(
+            BenchRecord(
+                name=str(doc["name"]).strip(),
+                os_name=str(doc["os"]).strip(),
+                arch=str(doc["arch"]).strip(),
+                cache_line_size=int(doc["cache_line_size"]),
+                threads=int(doc["threads"]),
+                read_pct=_parse_finite_float(str(doc["read_pct"]), "read_pct", line_no),
+                batch=int(doc["batch"]),
+                total_ops=int(doc["total_ops"]),
+                elapsed_ms=_parse_finite_float(str(doc["elapsed_ms"]), "elapsed_ms", line_no),
+                mops_s=_parse_finite_float(str(doc["mops_s"]), "mops_s", line_no),
+                ns_per_op=_parse_finite_float(str(doc["ns_per_op"]), "ns_per_op", line_no),
+                fairness_min_max=_parse_finite_float(
+                    str(doc["fairness_min_max"]), "fairness_min_max", line_no
+                ),
+                cv_pct=_parse_finite_float(str(doc.get("cv_pct", 0.0)), "cv_pct", line_no),
+                limit_rejects=int(doc.get("limit_rejects", 0)),
+            )
+        )
+    if not records:
+        raise ValueError("no JSON benchmark records found")
+    return records
 
 
 def _parse_finite_float(raw: str, field: str, line_no: int) -> float:
@@ -152,6 +202,7 @@ def build_bench_report(
                         "mops_s": round(item.mops_s, 2),
                         "ns_per_op": round(item.ns_per_op, 2),
                         "fairness_min_max": round(item.fairness_min_max, 3),
+                        "cv_pct": round(item.cv_pct, 2),
                         "total_ops": item.total_ops,
                         "elapsed_ms": round(item.elapsed_ms, 2),
                         "speedup_vs_atomic": speedup,
@@ -174,6 +225,8 @@ def build_bench_report(
             "speedup_vs_atomic compares each implementation against 01_atomic in the same group.",
         ]
     )
+    sha8 = str(resolved_env.get("git_sha", "unknown"))[:8]
+    run_id = f"{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{sha8}"
 
     return build_report(
         lab="counting",
@@ -181,6 +234,7 @@ def build_bench_report(
         seed=seed,
         env=resolved_env,
         suite=suite,
+        schema_version=SCHEMA_VERSION_V1_1,
         generated_at=generated_at,
         summary={
             "suite": suite,
@@ -195,6 +249,31 @@ def build_bench_report(
         metadata={
             "os_targets": sorted({rec.os_name for rec in records}),
             "arches": sorted({rec.arch for rec in records}),
+        },
+        run=make_run_info(
+            run_id=run_id,
+            command=f"python3 tools/report.py --run --suite {suite}",
+            tags=[suite, "counting"],
+            status="ok",
+        ),
+        metric_specs={
+            "mops_s": make_metric_spec(
+                direction="higher_is_better",
+                unit="Mops/s",
+                warn_pct=10,
+                fail_pct=25,
+                kind="throughput",
+            ),
+            "ns_per_op": make_metric_spec(
+                direction="lower_is_better", unit="ns", warn_pct=10, fail_pct=25, kind="latency"
+            ),
+            "fairness_min_max": make_metric_spec(
+                direction="higher_is_better", unit="ratio", kind="ratio"
+            ),
+            "cv_pct": make_metric_spec(direction="lower_is_better", unit="%", kind="ratio"),
+            "speedup_vs_atomic": make_metric_spec(
+                direction="higher_is_better", unit="x", kind="ratio"
+            ),
         },
     )
 
@@ -233,12 +312,12 @@ def run_benchmark_matrix(
                 str(read_pct),
                 "--batch",
                 str(batch),
-                "--csv",
+                "--json",
             ]
             timeout_s = max(30, int(((duration_ms + warmup_ms) * repeats) / 1000) + 30)
             proc = run_checked_command(cmd, cwd=LAB_ROOT, timeout=timeout_s)
             csv_lines.extend(proc.stdout.splitlines())
-    return parse_csv_lines(csv_lines)
+    return parse_json_lines(csv_lines)
 
 
 def _parse_int_csv(raw: str) -> list[int]:
@@ -295,13 +374,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             batch=args.batch if args.batch is not None else preset["batch"],  # type: ignore[arg-type]
         )
     elif args.input == "-":
-        records = parse_csv_lines(sys.stdin)
+        raw_lines = sys.stdin.read().splitlines()
+        first = next(
+            (ln.strip() for ln in raw_lines if ln.strip() and not ln.strip().startswith("#")), ""
+        )
+        records = (
+            parse_json_lines(raw_lines) if first.startswith("{") else parse_csv_lines(raw_lines)
+        )
     else:
-        records = parse_csv_lines(Path(args.input).read_text(encoding="utf-8").splitlines())
+        raw_lines = Path(args.input).read_text(encoding="utf-8").splitlines()
+        first = next(
+            (ln.strip() for ln in raw_lines if ln.strip() and not ln.strip().startswith("#")), ""
+        )
+        records = (
+            parse_json_lines(raw_lines) if first.startswith("{") else parse_csv_lines(raw_lines)
+        )
 
     payload = build_bench_report(records, suite=args.suite, title=args.title)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     out_path = write_report(args.output, payload)
+    if args.run:
+        append_ledger(LAB_ROOT / ".local" / "ledger.jsonl", out_path, payload)
     print(f"BENCH_REPORT={out_path}")
     return 0
 

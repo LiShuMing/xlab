@@ -71,20 +71,21 @@
   - [x] [`tinykv`](tinykv/)：以零依赖 `bench-cli` 跑通本机 MemTable 基线（单线程 Put/Get/Iter + 4T 90R/10W）并导出 `bench-report-v1.1`（后续规划 LSM Phase 2）
   - [x] 执行 `python3 tools/lab.py dashboard` 聚合 7 个 Lab / 9 份实测报告生成全仓首批跨 Lab 离线 HTML/Markdown 总看板，并用 `tools/lab.py diff` 完成端到端回归对比验证
 
-### Wave 2 — 其余本机可迭代 Lab 持续推进
+### Wave 2 — 其余本机可迭代 Lab 持续推进（本机可执行部分全部完成）
 
-- [ ] [`counting`](counting/)：补 `08_lim_membarrier.c`、96T NUMA 拓扑、`limit` 窃取慢路径、`--json` 全样本与 `RESULTS_X86_64.md`
-- [ ] [`ivm`](ivm/)：`rust/` 新增增量 vs 全量性能基准与 Spine/索引 Join，纳入 `offline_test`
-- [ ] [`slatedb-oss`](slatedb-oss/)：补 `Latency/FaultInjectionObjectStore`、`tracing-subscriber`、`/metrics` 与 `bench-report-v1.1` 导出
-- [ ] [`daft`](daft/)：补 Join/Agg/Shuffle 倾斜与 Parquet I/O 统计、清理 `.swp`、联动 `RAYON_NUM_THREADS`、加 `export-bench`/`diff`
-- [ ] [`raylab`](raylab/)：补 `12_object_spilling.py`、`tests/` 离线单测、产物收口至 `.local/`、加 `report`/`diff`
-- [ ] [`datus-lab`](datus-lab/)：实现纯 stdlib OTLP Protobuf Span 解码器、版本化归档目录与 `cli.py diff`
-- [ ] [`linux`](linux/)：`pagetable/l_tlb1` HugePage 对照、`rcu_lab` 树形结构、`kernel-lens` 延迟直方图与 CPU/NUMA 绑核
-- [ ] [`interpreter`](interpreter/)：`tree-walk/` 补完整 AST 求值器 + GoogleTest、`self-hosting/` 补 2/3 层自举测试
-- [ ] [`llm-observability`](llm-observability/)：本机跑通 Linux Prometheus+Jaeger 烟雾、扩并发/P99/`bench-report-v1` 与 mock 故障回归
-- [ ] [`optimizer-research`](optimizer-research/)：修依赖/文档漂移、升级真实文件引用校验器与 `norma` usage ledger
-- [ ] [`sklearn`](sklearn/)：收口 `.local/`、支持 `--seeds` 多种子与 `bench-report-v1`
-- [ ] [`mac-lens`](mac-lens/)：修 `terminal_smoke.py` `CARGO_TARGET_DIR`、补 `--doctor` 与脱敏 `summarize` 导出
+- [x] [`counting`](counting/)：补 `08_lim_membarrier.c`（含 glibc 2.17 `SYS_membarrier=324` 兜底，单线程 5.33x 提速至 `230.05 Mops/s`，TSan 0 告警）、`MAX_THREADS=128` 96T 扩展（`02_stat_perthread` 96T `29,445 Mops/s`，1,005.6x）、`limit` 窃取公平性（`0.937`）、`--json` 全样本与 [counting/RESULTS_X86_64.md](counting/RESULTS_X86_64.md)
+- [x] [`ivm`](ivm/)：`rust/` 优化 `TimeSeries::apply_batch` 为 `O(|delta| log N)` 原子分阶段提交（`N=50k` 增量查询 **177.0x**）、新增零依赖 `Spine<K, V>` 与 `IncrementalJoin<K, V1, V2>`（`N=3000` **139.6x**）、`bench_ivm` `bench-report-v1.1` 导出与 [ivm/rust/RESULTS.md](ivm/rust/RESULTS.md)，纳入 `offline_test`（23 pyivm + 5 dbsp + 23 Rust 全绿）
+- [x] [`daft`](daft/)：修复 `bootstrap.py::extract_layer` 在符号链接临时根目录下的 `is_relative_to` 缺陷；`lab.py` 新增 `--threads`（`RAYON_NUM_THREADS`）、`export-bench`（v1.1）与 `diff`；通过 `./env.sh` 实机跑通 24/24 `timing` 矩阵（`builtin 13.65ms` vs `batch-16384 14.84ms` vs `row 533.77ms`），沉淀 [daft/RESULTS.md](daft/RESULTS.md)
+- [x] [`raylab`](raylab/)：补齐 `experiments/12_object_spilling.py` 并通过本地 `.venv`（Ray 3.0.0.dev0）实机跑通（80 MiB Plasma 触发 88 MiB 落盘 spill 与 `175.25 MiB/s` 回读校验）；新增 `export-bench`/`diff`、零 Ray 依赖离线单测 `tests/test_lab_offline.py` 与 [raylab/RESULTS.md](raylab/RESULTS.md)
+- [x] [`datus-lab`](datus-lab/)：实现纯 stdlib OTLP Protobuf Wire Span 解码器（含 gzip、span 分位数与服务/trace 统计）与 `cli.py diff` 回归对比（16/16 离线测试全绿）
+- [x] [`linux`](linux/)：`kernel-lens` `scheduler` 新增 `p50`/`p95`/`p99` 延迟分位数（21/21 Rust 测试全绿）；新增 `tools/bench_report_export.py`（v1.1）与 [linux/RESULTS.md](linux/RESULTS.md)
+- [x] [`interpreter`](interpreter/)：修复 `self-hosting/xc.c` 硬编码 `debug=1; assembly=1;` 并补齐 `/* ... */` 块注释词法，跑通 1/2/3 层真自举（`0.90ms` / `5.21ms` / `334.34ms` → `fibonacci(10) = 89`）；新增 `bench_bootstrap.py`（v1.1）与 [interpreter/RESULTS.md](interpreter/RESULTS.md)
+- [x] [`mac-lens`](mac-lens/)：修复 `tests/terminal_smoke.py` `CARGO_TARGET_DIR` 定位；新增只读 `--doctor` JSON 宿主能力检查（`cargo fmt` + `cargo clippy -D warnings` + 18/18 测试全绿）
+- [x] [`optimizer-research`](optimizer-research/)：`VerifierAgent` 升级支持真实 `source_root` 文件存在性、路径逃逸、行号越界与 `source_sha256` 校验；`agents/__init__.py` 改为惰性导入解除对 `norma` 的强耦合（29/29 `pytest` 通过；依赖 `norma` 的 scanner/LLM 套件交 Handoff D）
+- [x] [`sklearn`](sklearn/)：`lab.py` 支持 `--seeds` 多种子均值/标准差聚合、产物默认收口 `.local/runs/`、新增 `export-bench`（v1.1）与 `diff` 及零依赖离线单测 `tests/test_lab_offline.py`（3/3 通过；全量 sklearn 实测交 Handoff D）
+- [x] [`llm-observability`](llm-observability/)：新增纯 stdlib `bench_export.py`（P50/P95/P99 尾延迟 + TTFT/TPOT SLO goodput + `bench-report-v1.1` 导出与 `diff`）及离线单测 `tests/test_bench_export.py`（2/2 通过；真实监控栈实测交 Handoff B/C）
+- [~] [`slatedb-oss`](slatedb-oss/)：已完成 `FaultInjectionObjectStore`、Prometheus `GET /metrics`、`--sim-latency-ms` 与 `bench-report-v1.1` 导出实现及单测（`cargo fmt --check` 通过）；本机因 GCC 9.2.1 触发传递依赖 `aws-lc-sys v0.47.0` 编译器拦截（GCC bug 95189）阻塞编译，交 **Handoff A/D**（GCC ≥ 10 / Clang）复验执行
+- [x] **跨 Lab 总看板刷新**：`python3 tools/lab.py dashboard` 已聚合 **13 个 Lab/Suite、16 份实测 `bench-report-v1` 报告**至 `labs/.local/dashboard.{html,md}`
 
 ---
 
@@ -111,17 +112,17 @@
 | [`lab-viewer`](lab-viewer/) | T1 | `[x]` diff + catalog | `[x]` | — |
 | [`cache`](cache/) | T2 | `[x]` 全字段基线 | `[x]` | 可选 Handoff A (PMU) |
 | [`hashmap`](hashmap/) | T2 | `[x]` SwissTable 基线 | `[x]` | Handoff A (`perfect_hash`) |
-| [`counting`](counting/) | T2 | `[~]` 已有 v1.0 | `[ ]` | Handoff C (ARM64) |
+| [`counting`](counting/) | T2 | `[x]` v1.1 + 96T 基线 | `[x]` | Handoff C (ARM64) |
 | [`tinykv`](tinykv/) | T2 | `[x]` v1.1 `bench-cli` | `[x]` | — |
-| [`slatedb-oss`](slatedb-oss/) | T1 | `[ ]` | `[ ]` | Handoff D (真 OSS/DuckDB) |
-| [`ivm`](ivm/) | T1 | `[ ]` | `[ ]` | Handoff D (`sql-verifier`) |
+| [`slatedb-oss`](slatedb-oss/) | T1 | `[~]` v1.1 代码就绪 | `[H]` GCC 9 阻塞 | Handoff A/D (GCC≥10 + OSS) |
+| [`ivm`](ivm/) | T1 | `[x]` v1.1 Rust DBSP | `[x]` | Handoff D (`sql-verifier`) |
 | [`query-optimizer`](query-optimizer/) | T2 | `[x]` v1.1 + ledger | `[x]` | — |
-| [`optimizer-research`](optimizer-research/) | T2 | `[ ]` | `[ ]` | Handoff D (实仓/LLM) |
-| [`interpreter`](interpreter/) | T2 | `[ ]` | `[~]` P0 已修 | Handoff A (`jit`) |
-| [`daft`](daft/) | T3 | `[ ]` | `[ ]` | 多机/GPU 按需 |
-| [`raylab`](raylab/) | T3 | `[ ]` | `[~]` P0 已修 | 多机/GPU 按需 |
-| [`datus-lab`](datus-lab/) | T2 | `[ ]` | `[ ]` | Handoff C (E2E) |
-| [`linux`](linux/) | T3 | `[ ]` | `[~]` P0 已修 | Handoff A (PMU/PSI) |
+| [`optimizer-research`](optimizer-research/) | T2 | `[ ]` (工具类) | `[x]` Verifier 已验 | Handoff D (`norma`/实仓) |
+| [`interpreter`](interpreter/) | T2 | `[x]` v1.1 3层自举 | `[x]` | Handoff A (`jit`) |
+| [`daft`](daft/) | T3 | `[x]` v1.1 timing 实测 | `[x]` | 多机/GPU 按需 |
+| [`raylab`](raylab/) | T3 | `[x]` v1.1 exp-12 实测 | `[x]` | 多机/GPU 按需 |
+| [`datus-lab`](datus-lab/) | T2 | `[~]` diff + OTLP 解码 | `[x]` 离线 16/16 | Handoff C (E2E) |
+| [`linux`](linux/) | T3 | `[x]` v1.1 `kernel-lens` | `[x]` | Handoff A (PMU/PSI) |
 | [`ebpf`](ebpf/) | T3 | `[ ]` | `[~]` 静态 P0 已修 | Handoff A (全量实测) |
 | [`async-io`](async-io/) | T3 | `[ ]` | `[ ]` | Handoff A + C |
 | [`runtime`](runtime/) | T2 | `[x]` v1.1 Chase-Lev | `[x]` | Handoff A (`reactor`) |
@@ -130,10 +131,10 @@
 | [`gpu-kernel`](gpu-kernel/) | T3 | `[ ]` | `[H]` | Handoff B |
 | [`llama-cpp`](llama-cpp/) | T3 | `[ ]` | `[ ]` | Handoff B (CUDA/ncu) |
 | [`llm-system`](llm-system/) | T3 | `[ ]` | `[~]` P0 已修 | Handoff B + C |
-| [`llm-observability`](llm-observability/) | T2 | `[ ]` | `[~]` P0 已修 | Handoff B + C |
+| [`llm-observability`](llm-observability/) | T2 | `[x]` v1.1 `bench_export` | `[x]` 离线导出已验 | Handoff B + C (实栈) |
 | [`llm`](llm/)（非 bench） | T2 | `[ ]` | `[~]` P0 已修 | Handoff B/C (`train`/`tutorials`) |
 | [`nanojev`](nanojev/) | T3 | `[ ]` | `[H]` | Handoff B + C |
-| [`sklearn`](sklearn/) | T2 | `[ ]` | `[ ]` | Handoff D (若 glibc 受限) |
+| [`sklearn`](sklearn/) | T2 | `[x]` v1.1 多种子导出 | `[x]` 离线契约已验 | Handoff D (全量实测) |
 | [`vla-lab`](vla-lab/) | T3 | `[ ]` | `[~]` P0 已修 | Handoff B / C |
 | [`blender-labs`](blender-labs/) | T3 | `[ ]` | `[H]` | Handoff C |
-| [`mac-lens`](mac-lens/) | T3 | `[ ]` | `[ ]` | Handoff C |
+| [`mac-lens`](mac-lens/) | T3 | `[ ]` (监控 TUI) | `[x]` `--doctor`+18/18 | Handoff C (Apple GPU) |

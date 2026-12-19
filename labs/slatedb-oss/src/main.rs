@@ -11,13 +11,13 @@ use slatedb::db_cache::foyer::FoyerCache;
 use slatedb::Db;
 use uuid::Uuid;
 
-use slatedb_oss::bench::{run_bench, BenchConfig};
+use slatedb_oss::bench::{run_bench, to_bench_report_v1, write_bench_report_v1, BenchConfig};
 use slatedb_oss::config::{OssConfig, DEFAULT_OSS_BUCKET};
 use slatedb_oss::e2e::run_e2e;
 use slatedb_oss::kv_server::{serve_until_ctrl_c, KvServerState};
 use slatedb_oss::store::{
     build_memory_store, build_oss_store, cleanup_prefix, ensure_cas_supported, inspect_layout,
-    CountingObjectStore,
+    CountingObjectStore, FaultConfig, FaultInjectionObjectStore,
 };
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -104,9 +104,15 @@ enum Command {
         /// Comma-separated flush intervals in ms.
         #[arg(long, default_value = "50,200,1000")]
         flush_intervals_ms: String,
-        /// Optional path to write structured JSON benchmark report.
+        /// Optional path to write raw JSON benchmark report.
         #[arg(long)]
         json_out: Option<PathBuf>,
+        /// Optional path to write contract-compliant bench-report-v1.1 JSON ('auto' writes under .local/runs/<ts>/bench-report.json).
+        #[arg(long)]
+        bench_report: Option<String>,
+        /// Simulated object-store PUT/GET RTT latency in ms (offline FaultInjectionObjectStore).
+        #[arg(long, default_value_t = 0)]
+        sim_latency_ms: u64,
         #[arg(long, default_value_t = false)]
         keep_data: bool,
     },
@@ -246,16 +252,32 @@ async fn main() -> Result<()> {
             read_keys,
             flush_intervals_ms,
             json_out,
+            bench_report,
+            sim_latency_ms,
             keep_data,
         }) => {
+            let start_all = std::time::Instant::now();
             let run_prefix =
                 prefix.unwrap_or_else(|| format!("bench/run-{}", Uuid::new_v4().simple()));
-            let (store, backend_name, bucket_name) = open_backend(
+            let (raw_store, backend_name, bucket_name) = open_backend(
                 backend,
                 env_file.as_deref(),
                 bucket.as_deref(),
                 endpoint.as_deref(),
             )?;
+            let store: Arc<dyn ObjectStore> = if sim_latency_ms > 0 {
+                let delay = Duration::from_millis(sim_latency_ms);
+                FaultInjectionObjectStore::new(
+                    raw_store,
+                    FaultConfig {
+                        put_delay: delay,
+                        get_delay: delay,
+                        list_delay: delay,
+                    },
+                )
+            } else {
+                raw_store
+            };
             println!("Prefix  : {run_prefix}");
 
             let intervals: Vec<u64> = flush_intervals_ms
@@ -328,6 +350,27 @@ async fn main() -> Result<()> {
                     }
                     std::fs::write(&out_path, serde_json::to_string_pretty(report)?)?;
                     println!("\n[JSON] Wrote benchmark report to {}", out_path.display());
+                }
+                if let Some(br_arg) = bench_report {
+                    let v1 = to_bench_report_v1(
+                        report,
+                        sim_latency_ms,
+                        start_all.elapsed().as_secs_f64(),
+                    );
+                    let run_id = v1["run"]["run_id"].as_str().unwrap_or("latest");
+                    let br_path = if br_arg == "auto" {
+                        PathBuf::from(".local")
+                            .join("runs")
+                            .join(run_id)
+                            .join("bench-report.json")
+                    } else {
+                        PathBuf::from(&br_arg)
+                    };
+                    write_bench_report_v1(&br_path, &v1)?;
+                    println!(
+                        "\n[BENCH_REPORT_V1] Wrote bench-report-v1.1 to {}",
+                        br_path.display()
+                    );
                 }
             }
 

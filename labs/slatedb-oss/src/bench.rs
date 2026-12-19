@@ -1,9 +1,12 @@
+use std::path::Path;
+use std::process::Command;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use object_store::ObjectStore;
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use slatedb::config::{
     CompactorOptions, DbReaderOptions, FlushOptions, FlushType, GarbageCollectorOptions, Settings,
 };
@@ -408,6 +411,166 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
     sorted[idx.min(sorted.len() - 1)]
 }
 
+/// Convert a `slatedb-oss` [`BenchReport`] into a standard `bench-report-v1.1` JSON envelope.
+pub fn to_bench_report_v1(report: &BenchReport, sim_latency_ms: u64, duration_s: f64) -> Value {
+    let git_sha = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()
+        .and_then(|o| {
+            if o.status.success() {
+                Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
+            } else {
+                None
+            }
+        })
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".to_string());
+    let sha8: String = git_sha.chars().take(8).collect();
+    let epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let run_id = format!("run-{epoch}-{sha8}");
+    let cpu = std::fs::read_to_string("/proc/cpuinfo")
+        .ok()
+        .and_then(|txt| {
+            txt.lines()
+                .find_map(|ln| {
+                    ln.strip_prefix("model name")
+                        .and_then(|r| r.split_once(':'))
+                })
+                .map(|(_, rhs)| rhs.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap_or_else(|| format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH));
+    let cores = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1);
+
+    let flush_rows: Vec<Value> = report
+        .flush_sweep
+        .iter()
+        .map(|r| {
+            json!({
+                "label": format!("flush_{}ms", r.flush_interval_ms),
+                "metrics": {
+                    "ops_per_sec": r.ops_per_sec,
+                    "wall_ms": r.wall_ms,
+                    "p50_ms": r.latency.p50_ms,
+                    "p95_ms": r.latency.p95_ms,
+                    "p99_ms": r.latency.p99_ms,
+                    "put_ops": r.store_delta.put_ops,
+                    "put_bytes": r.store_delta.put_bytes,
+                }
+            })
+        })
+        .collect();
+
+    let cache_rows: Vec<Value> = report
+        .cache_comparison
+        .iter()
+        .map(|r| {
+            json!({
+                "label": format!("{}_{}", r.cache_mode, r.phase),
+                "metrics": {
+                    "wall_ms": r.wall_ms,
+                    "p50_ms": r.latency.p50_ms,
+                    "p99_ms": r.latency.p99_ms,
+                    "get_ops": r.store_delta.get_ops,
+                    "get_range_ops": r.store_delta.get_range_ops,
+                    "get_bytes": r.store_delta.get_bytes,
+                }
+            })
+        })
+        .collect();
+
+    let worker_rows = vec![json!({
+        "label": "compactor_and_gc",
+        "metrics": {
+            "wall_ms": report.detached_workers.wall_ms,
+            "l0_flushes": report.detached_workers.l0_flushes,
+            "compactor_ok": report.detached_workers.compactor_ok,
+            "gc_ok": report.detached_workers.gc_ok,
+            "put_ops": report.detached_workers.store_delta.put_ops,
+            "get_ops": report.detached_workers.store_delta.get_ops,
+            "list_ops": report.detached_workers.store_delta.list_ops,
+        }
+    })];
+
+    let warm_foyer = report
+        .cache_comparison
+        .iter()
+        .find(|r| r.cache_mode == "foyer_memory" && r.phase == "round2_warm");
+    let warm_uncached = report
+        .cache_comparison
+        .iter()
+        .find(|r| r.cache_mode == "uncached" && r.phase == "round2_warm");
+
+    json!({
+        "schema_version": "1.1",
+        "lab": "slatedb-oss",
+        "title": format!("SlateDB Object-Store LSM Benchmark ({}, sim_rtt={}ms)", report.backend, sim_latency_ms),
+        "seed": 42,
+        "suite": if sim_latency_ms > 0 { "sim-oss" } else { "memory" },
+        "env": {
+            "os": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+            "cpu": cpu,
+            "git_sha": git_sha,
+            "arch": std::env::consts::ARCH,
+            "cpu_cores_logical": cores,
+            "runtime": "rust-tokio-slatedb",
+        },
+        "summary": {
+            "backend": report.backend,
+            "sim_latency_ms": sim_latency_ms,
+            "foyer_warm_p50_ms": warm_foyer.map(|r| r.latency.p50_ms).unwrap_or(0.0),
+            "uncached_warm_p50_ms": warm_uncached.map(|r| r.latency.p50_ms).unwrap_or(0.0),
+            "foyer_warm_get_ops": warm_foyer.map(|r| r.store_delta.get_ops).unwrap_or(0),
+            "compactor_ok": report.detached_workers.compactor_ok,
+            "gc_ok": report.detached_workers.gc_ok,
+        },
+        "sections": [
+            { "heading": "Flush Interval Sweep (Group Commit vs Object PUTs)", "rows": flush_rows },
+            { "heading": "Foyer Cache vs Uncached Reads", "rows": cache_rows },
+            { "heading": "Detached Compactor + GC", "rows": worker_rows },
+        ],
+        "notes": [
+            "Runs completely offline over InMemory or FaultInjectionObjectStore without cloud credentials.",
+            "PutMode::Create CAS semantics are verified before every benchmark run.",
+        ],
+        "run": {
+            "run_id": run_id,
+            "command": format!("slatedb-oss bench --backend {} --sim-latency-ms {}", report.backend, sim_latency_ms),
+            "tags": [report.backend, "slatedb", "foyer"],
+            "duration_s": round2(duration_s),
+            "status": "ok",
+        },
+        "metric_specs": {
+            "ops_per_sec": { "unit": "ops/s", "direction": "higher_is_better", "warn_pct": 15, "fail_pct": 35, "kind": "throughput" },
+            "wall_ms": { "unit": "ms", "direction": "lower_is_better", "warn_pct": 15, "fail_pct": 35, "kind": "latency" },
+            "p50_ms": { "unit": "ms", "direction": "lower_is_better", "warn_pct": 15, "fail_pct": 35, "kind": "latency" },
+            "p95_ms": { "unit": "ms", "direction": "lower_is_better", "warn_pct": 20, "fail_pct": 40, "kind": "latency" },
+            "p99_ms": { "unit": "ms", "direction": "lower_is_better", "warn_pct": 20, "fail_pct": 40, "kind": "latency" },
+            "put_ops": { "unit": "count", "direction": "lower_is_better", "kind": "counter" },
+            "get_ops": { "unit": "count", "direction": "lower_is_better", "kind": "counter" },
+        }
+    })
+}
+
+/// Atomically write a `bench-report-v1.1` JSON document to `path`.
+pub fn write_bench_report_v1(path: &Path, report: &Value) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(report)?)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
 fn round2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
@@ -444,6 +607,12 @@ mod tests {
             .expect("missing foyer warm phase");
         assert_eq!(warm_foyer.store_delta.get_ops, 0);
         assert_eq!(warm_foyer.store_delta.get_range_ops, 0);
+
+        // Verify bench-report-v1.1 envelope conversion stays valid.
+        let v1 = to_bench_report_v1(&report, 0, 1.0);
+        assert_eq!(v1["schema_version"], "1.1");
+        assert_eq!(v1["lab"], "slatedb-oss");
+        assert_eq!(v1["sections"].as_array().map(Vec::len), Some(3));
 
         cleanup_prefix(&store, &cfg.prefix).await?;
         Ok(())

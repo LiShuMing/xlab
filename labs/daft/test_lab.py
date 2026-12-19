@@ -62,5 +62,61 @@ class DataOwnershipTests(unittest.TestCase):
                 self.assertEqual(conflict.read_bytes(), b"user-data")
 
 
+class BenchExportTests(unittest.TestCase):
+    def test_export_run_to_bench_report_and_regression_diff(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            local = Path(temporary)
+            run_dir = local / "runs" / "20261219T000001Z-deadbeef"
+            run_dir.mkdir(parents=True)
+            (run_dir / "summary.json").write_text(
+                json.dumps(
+                    {
+                        "run_id": run_dir.name,
+                        "case": "compute",
+                        "mode": "timing",
+                        "repeats": 2,
+                        "threads": 4,
+                        "status": "passed",
+                        "failures": [],
+                    }
+                )
+            )
+            (run_dir / "input.json").write_text(json.dumps({"rows": 100_000, "files": []}))
+            for variant, secs in (("builtin", [0.012, 0.014]), ("row", [0.250, 0.260])):
+                for idx, val in enumerate(secs):
+                    vdir = run_dir / f"compute-{variant}-{idx}"
+                    vdir.mkdir()
+                    (vdir / "result.json").write_text(
+                        json.dumps(
+                            {
+                                "case": "compute",
+                                "variant": variant,
+                                "status": "passed",
+                                "query_seconds": val,
+                                "observations": {
+                                    "peak_pss_bytes": 100 * 1024 * 1024,
+                                    "batch_calls": None,
+                                    "udf_input_rows": None,
+                                    "initializations": None,
+                                },
+                            }
+                        )
+                    )
+            with patch.object(lab, "LOCAL", local):
+                out = lab.export_run_to_bench_report(run_dir)
+                br = lab._import_bench_report()
+                rep = json.loads(out.read_text(encoding="utf-8"))
+                br.validate_report(rep)
+                self.assertEqual(rep["schema_version"], "1.1")
+                self.assertEqual(rep["lab"], "daft")
+                self.assertEqual(rep["summary"]["threads"], 4)
+                self.assertTrue((local / "ledger.jsonl").exists())
+
+                cand = json.loads(out.read_text(encoding="utf-8"))
+                cand["sections"][0]["rows"][0]["metrics"]["query_ms"] = 40.0
+                diff_res = br.diff_reports(rep, cand)
+                self.assertEqual(diff_res.status, "REGRESS")
+
+
 if __name__ == "__main__":
     unittest.main()

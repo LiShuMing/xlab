@@ -29,12 +29,10 @@ SAMPLE_CSV = """\
 
 
 def _lab_viewer_command() -> list[str] | None:
-    viewer_dir = LAB_ROOT.parent / "lab-viewer"
-    tsx = viewer_dir / "node_modules/.bin/tsx"
-    if tsx.is_file():
-        return [str(tsx), str(viewer_dir / "src/cli.ts")]
-    if shutil.which("tsx"):
-        return ["tsx", str(viewer_dir / "src/cli.ts")]
+    viewer_cli = LAB_ROOT.parent / "lab-viewer" / "src" / "cli.ts"
+    node = shutil.which("node")
+    if node and viewer_cli.is_file():
+        return [node, str(viewer_cli)]
     return None
 
 
@@ -102,6 +100,39 @@ class CountingReportTests(unittest.TestCase):
                 )
                 self.assertIn("Parallel Counter Benchmark", proc.stdout)
                 self.assertIn("07_striped", proc.stdout)
+
+    def test_parse_json_lines_and_v1_1_schema(self):
+        sample_json = json.dumps(
+            {
+                "name": "08_lim_membarrier",
+                "os": "linux",
+                "arch": "native",
+                "cache_line_size": 64,
+                "threads": 16,
+                "read_pct": 0.0,
+                "batch": 1024,
+                "limit": 0,
+                "total_ops": 500000000,
+                "limit_rejects": 0,
+                "elapsed_ms": 250.0,
+                "mops_s": 2000.0,
+                "ns_per_op": 8.0,
+                "fairness_min_max": 0.99,
+                "cv_pct": 1.25,
+            }
+        )
+        records = counting_report.parse_json_lines([sample_json])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0].name, "08_lim_membarrier")
+        self.assertAlmostEqual(records[0].cv_pct, 1.25)
+        payload = counting_report.build_bench_report(
+            records,
+            suite="manycore",
+            env={"os": "Linux 4.19", "cpu": "Test CPU", "git_sha": "deadbeef"},
+        )
+        validate_report(payload)
+        self.assertEqual(payload["schema_version"], "1.1")
+        self.assertIn("mops_s", payload["metric_specs"])
 
 
 if __name__ == "__main__":

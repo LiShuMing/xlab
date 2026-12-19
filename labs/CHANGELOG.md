@@ -10,6 +10,42 @@
 
 > 执行宿主机画像：Linux 4.19 x86_64 · Intel Xeon Platinum 8163 (48C/96T, AVX2 + AVX-512) · 503 GiB RAM · glibc 2.17 · 无 GPU · GCC 9.2.1 · Rust 1.94.0 · Go 1.26.2 · Node 22.18.0 · Python 3.11.7。
 
+### Wave 2（12 个本机可迭代 Lab 全面落地 + 跨 Lab 总看板扩至 13 轨道 / 16 报告）
+
+- **[`counting`](counting/)（`membarrier` 精准限流计数器 + 96 线程实测）**：
+  - `MAX_THREADS` 升至 `128`；新增 `impl/08_lim_membarrier.c`（Linux `MEMBARRIER_CMD_PRIVATE_EXPEDITED` + glibc 2.17 `SYS_membarrier=324` 兜底 + TSan/便携回退）；`bench_runner.c` 支持 `--json` 全样本；`tools/report.py` 升级 `bench-report-v1.1` + `manycore` 96T 预设；`tests/test_report.py` 切为原生 `node`。
+  - 实测（详见 [counting/RESULTS_X86_64.md](counting/RESULTS_X86_64.md)）：96T `01_atomic` `29.28 Mops/s` vs `02_stat_perthread` **`29,445.32 Mops/s`（1,005.6x）**；`08_lim_membarrier` 单线程 **`230.05 Mops/s`（较回退路径快 5.33x，零信号匹配 `06_lim_sig`）**、limit-steal 公平性 **`0.937`**；16T 伪共享 `cl8 369.51` → `cl64 7,742.72 Mops/s`（**20.95x**）。
+  - 验证：`passed`（`make test` 8/8、TSan 0 告警、`tools/lab.py test counting` 4/4、`tools/lab.py lint counting`、`manycore-96t` 实测）。
+- **[`ivm`](ivm/)（Rust DBSP `TimeSeries` O(|δ| log N) + 零依赖 `Spine` & `IncrementalJoin`）**：
+  - 优化 `rust/src/time_series.rs` 消除 `O(N)` 全量克隆（保持原子错误语义）；新增 `rust/src/spine.rs`（二项堆几何合并 `Spine<K, V>` 与增量双线性 `IncrementalJoin`）、`tests/spine_join.rs`（50 批次随机差分对拍）、`examples/bench_ivm.rs`（`bench-report-v1.1`）并纳入 `tools/modules.toml` `offline_test`。
+  - 实测（详见 [ivm/rust/RESULTS.md](ivm/rust/RESULTS.md)）：`TimeSeries` `N=50k` 增量更新 `61.84 µs`、增量查询 **`1.73 µs` vs 全量扫描 `305.42 µs`（177.0x）**；`Spine IncrementalJoin` `N=3000` **`175.91 µs` vs 全量 Join `24,554.41 µs`（139.6x）**。
+  - 验证：`passed`（`cargo fmt --check`、`cargo clippy -D warnings`、`tools/lab.py test ivm` 23 pyivm + 5 dbsp + 23 Rust、`bench_ivm`）。
+- **[`daft`](daft/)（隔离容器实机 `timing` 基线 + `bootstrap.py` 缺陷修复）**：
+  - 修复 `bootstrap.py::extract_layer` 在符号链接临时根目录下的 `is_relative_to` 误报；`lab.py` 新增 `--threads`（`RAYON_NUM_THREADS`）、`export-bench`（v1.1）与 `diff`；补充 `test_lab.py` 回归单测。
+  - 实测（10 万行 Parquet，`RAYON_NUM_THREADS=4`，24/24 `timing` 变体全绿，详见 [daft/RESULTS.md](daft/RESULTS.md)）：`builtin` **`13.65 ms`（7.33M rows/s）** vs `batch-16384` **`14.84 ms`（6.74M rows/s，1.09x）** vs `batch-1024` `100.12 ms` vs `row` `533.77 ms`（**39.1x 慢**）；`stateful-thread` `139.75 ms` 较 `stateless-thread` `1,406.07 ms` 快 **10.06x**。
+  - 验证：`passed`（`tools/lab.py test daft` 10/10、`./env.sh python lab.py run --case all --mode timing --repeats 2 --threads 4` 24/24、`export-bench`）。
+- **[`raylab`](raylab/)（实机 Ray `12_object_spilling` + 离线测试 + `bench-report-v1.1`）**：
+  - 新增 `experiments/12_object_spilling.py`、`lab.py export-bench`/`diff`、纯 stdlib `tests/test_lab_offline.py` 并纳入 `tools/modules.toml`。
+  - 实测（Ray `3.0.0.dev0`，80 MiB Plasma 写入 16×8 MiB = 128 MiB，详见 [raylab/RESULTS.md](raylab/RESULTS.md)）：Plasma 稳态占 `64.0 MiB`，真实落盘 **`88.0 MiB`（4 个融合 spill 文件）**，全量 `ray.get()` 回读校验 16/16 通过（`730.39 ms`，**`175.25 MiB/s`**），释放引用后 Plasma 回落至 `8.0 MiB`。
+  - 验证：`passed`（`tools/lab.py test raylab` 2/2、`labs/raylab/.venv/bin/python labs/raylab/lab.py run 12`）。
+- **[`interpreter`](interpreter/)（3 层真自举修复与扩展基准）**：
+  - 修复 `self-hosting/xc.c` 硬编码 `debug = 1; assembly = 1;` 与缺少 `/* ... */` 块注释词法支持，消除编译告警；新增 `self-hosting/bench_bootstrap.py`（v1.1）。
+  - 实测（详见 [interpreter/RESULTS.md](interpreter/RESULTS.md)）：`layer1_direct 0.90 ms`（`1.00x`）→ `layer2_self_host 5.21 ms`（`5.79x`）→ `layer3_double_self_host 334.34 ms`（`371.49x`），三层均验证输出 `fibonacci(10) = 89`。
+  - 验证：`passed`（`tools/lab.py test interpreter`、`tools/lab.py bench interpreter`）。
+- **[`linux`](linux/)（`kernel-lens` 调度分位数 + `bench-report-v1.1`）**：
+  - `kernel-lens/src/bench.rs` 新增 `scheduler` 往返延迟 `p50`/`p95`/`p99` 分位数；新增 `tools/bench_report_export.py`。
+  - 实测（详见 [linux/RESULTS.md](linux/RESULTS.md)）：`cpu 413.37 M iters/s`、`memory 6.70 GiB/s`、`scheduler mean 9.57 µs / p50 9.35 µs / p95 9.67 µs / p99 12.25 µs`、`tcp-loopback 4.17 GiB/s`。
+  - 验证：`passed`（`cargo test --offline --locked` 21/21、`tools/lab.py bench linux`）。
+- **[`datus-lab`](datus-lab/) & [`mac-lens`](mac-lens/)**：
+  - `datus-lab`：纯 stdlib OTLP Protobuf Wire Span 解码器（支持 gzip + span 时延分位数）与 `cli.py diff`；验证：`passed`（`tools/lab.py test datus-lab` 16/16、`ruff check`）。
+  - `mac-lens`：修复 `tests/terminal_smoke.py` `CARGO_TARGET_DIR` 查找；新增 `--doctor` JSON 能力自检；验证：`passed`（`cargo fmt --check`、`cargo clippy -D warnings`、`cargo test --offline --locked` 18/18）；Apple 原生 GPU 实测交 Handoff C。
+- **[`optimizer-research`](optimizer-research/)、[`sklearn`](sklearn/)、[`llm-observability`](llm-observability/)、[`slatedb-oss`](slatedb-oss/)**：
+  - `optimizer-research`：`VerifierAgent` 新增 `source_root` 真实文件/逃逸/行号/SHA-256 校验，惰性化 `agents/__init__.py`；验证：`passed`（`test_verifier_agent.py` + `test_verifier_source_refs.py` 29/29）；`blocked`（依赖 `norma` 的 scanner/LLM 套件，交 Handoff D）。
+  - `sklearn`：`--seeds` 多种子聚合、默认输出迁至 `.local/runs/`、`export-bench`/`diff`；验证：`passed`（`tests/test_lab_offline.py` 3/3、`ruff check`）；`blocked`（本机无 `sklearn` wheel，交 Handoff D）。
+  - `llm-observability`：新增零依赖 `bench_export.py`（P50/P95/P99 + SLO goodput + v1.1 + `diff`）；验证：`passed`（`tests/test_bench_export.py` 2/2、`ruff check`）；`blocked`（本机无 `prometheus_client`/`opentelemetry`，实栈交 Handoff B/C）。
+  - `slatedb-oss`：实现 `FaultInjectionObjectStore`、Prometheus `GET /metrics`、`--sim-latency-ms` 与 `to_bench_report_v1` + 单测；验证：`passed`（`cargo fmt --check` 与静态核验）；`blocked`（编译阶段传递依赖 `aws-lc-sys v0.47.0` 拦截宿主机 GCC 9.2.1 / GCC bug 95189，交 Handoff A/D）。
+- **全仓跨 Lab 总看板**：`python3 tools/lab.py dashboard` 现已聚合 **13 个 Lab/Suite、16 份实测报告**生成 `labs/.local/dashboard.{html,md}`。
+
 ### Wave 1（旗舰打样 + 配套基线 + 全仓总看板）
 
 - **Flagship 1 — [`hashmap`](hashmap/)（SIMD SwissTable + GCC 9 解锁 + 基线）**：

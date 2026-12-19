@@ -17,6 +17,7 @@
 pub mod batch;
 pub mod indexed_batch;
 pub mod radix_tree;
+pub mod spine;
 pub mod time_series;
 pub mod zset;
 
@@ -25,6 +26,7 @@ use std::fmt;
 pub use batch::Batch;
 pub use indexed_batch::{Cursor, IndexedBatch};
 pub use radix_tree::{Aggregate, Child, NodeDelta, Prefix, QueryStats, RadixTree, TreeNode};
+pub use spine::{IncrementalJoin, Spine};
 pub use time_series::{Aggregator, MinValue, Minimum, SumCount, SumCountAggregator, TimeSeries};
 pub use zset::ZSet;
 

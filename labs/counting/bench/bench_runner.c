@@ -5,6 +5,7 @@
  */
 
 #include "os_platform.h"
+#include <math.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -24,12 +25,14 @@ typedef struct {
     uint32_t read_threshold; /* 万分比读概率阈值（0..10000，例如 1% -> 100） */
     _Atomic int *phase;      /* 全局阶段字：0=wait, 1=warmup, 2=measure, 3=stop */
     uint64_t ops;
+    uint64_t rejects;        /* counter_add 返回 false 的次数（触发上限窃取/拒绝） */
     uint64_t read_sink;      /* 累加读结果，防止编译器死代码消除 counter_read() */
 } bench_worker_t;
 
 /* 单轮采样的聚合指标；多轮采样按 mops_s 排序取中位数以抑制抖动。 */
 typedef struct {
     uint64_t total_ops;
+    uint64_t limit_rejects;
     double elapsed_ms;
     double mops_s;
     double ns_per_op;
@@ -70,10 +73,13 @@ static void *bench_thread(void *arg) {
     }
 
     uint64_t ops = 0;
+    uint64_t rejects = 0;
     if (w->read_threshold == 0) {
         while (atomic_load_explicit(w->phase, memory_order_relaxed) == 2) {
             for (int k = 0; k < 64; k++) {
-                counter_add(1);
+                if (!counter_add(1)) {
+                    rejects++;
+                }
             }
             ops += 64;
         }
@@ -83,8 +89,8 @@ static void *bench_thread(void *arg) {
                 uint32_t r = xorshift32(&rng) % 10000U;
                 if (r < w->read_threshold) {
                     sink += counter_read();
-                } else {
-                    counter_add(1);
+                } else if (!counter_add(1)) {
+                    rejects++;
                 }
             }
             ops += 64;
@@ -92,6 +98,7 @@ static void *bench_thread(void *arg) {
     }
 
     w->ops = ops;
+    w->rejects = rejects;
     w->read_sink = sink;
     counter_thread_unregister(w->tid);
     return NULL;
@@ -143,12 +150,14 @@ static sample_t run_once(int nthreads, uint32_t duration_ms, uint32_t warmup_ms,
     uint64_t t1 = os_monotonic_ns();
 
     uint64_t total_ops = 0;
+    uint64_t total_rejects = 0;
     uint64_t total_sink = 0;
     uint64_t min_ops = UINT64_MAX;
     uint64_t max_ops = 0;
     for (int i = 0; i < nthreads; i++) {
         os_thread_join(th[i]);
         total_ops += workers[i].ops;
+        total_rejects += workers[i].rejects;
         total_sink += workers[i].read_sink;
         if (workers[i].ops < min_ops) min_ops = workers[i].ops;
         if (workers[i].ops > max_ops) max_ops = workers[i].ops;
@@ -161,6 +170,7 @@ static sample_t run_once(int nthreads, uint32_t duration_ms, uint32_t warmup_ms,
     double elapsed_s = (double)(t1 - t0) / 1e9;
     return (sample_t){
         .total_ops = total_ops,
+        .limit_rejects = total_rejects,
         .elapsed_ms = elapsed_s * 1000.0,
         .mops_s = ((double)total_ops / elapsed_s) / 1e6,
         .ns_per_op = ((double)(t1 - t0) * (double)nthreads) / (double)(total_ops ? total_ops : 1),
@@ -171,7 +181,7 @@ static sample_t run_once(int nthreads, uint32_t duration_ms, uint32_t warmup_ms,
 static void usage(const char *prog) {
     fprintf(stderr,
             "Usage: %s [--threads N] [--duration-ms MS] [--warmup-ms MS] "
-            "[--repeats R] [--read-pct P] [--batch B] [--limit L] [--csv]\n",
+            "[--repeats R] [--read-pct P] [--batch B] [--limit L] [--csv|--json]\n",
             prog);
 }
 
@@ -184,6 +194,7 @@ int main(int argc, char **argv) {
     uint64_t batch = 1024;
     uint64_t limit = 0;
     bool csv = false;
+    bool json_out = false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--threads") == 0 && i + 1 < argc) {
@@ -202,6 +213,8 @@ int main(int argc, char **argv) {
             limit = strtoull(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--csv") == 0) {
             csv = true;
+        } else if (strcmp(argv[i], "--json") == 0) {
+            json_out = true;
         } else {
             usage(argv[0]);
             return 1;
@@ -230,7 +243,48 @@ int main(int argc, char **argv) {
     sample_t med = samples[repeats / 2];
 
     counter_info_t info = counter_info();
-    if (csv) {
+    if (json_out) {
+        double sum = 0.0;
+        for (int r = 0; r < repeats; r++) {
+            sum += samples[r].mops_s;
+        }
+        double mean = sum / (double)repeats;
+        double var = 0.0;
+        for (int r = 0; r < repeats; r++) {
+            double d = samples[r].mops_s - mean;
+            var += d * d;
+        }
+        double stddev = (repeats > 1) ? sqrt(var / (double)(repeats - 1)) : 0.0;
+        double cv_pct = (mean > 0.0) ? (stddev / mean) * 100.0 : 0.0;
+        printf("{\"name\":\"%s\",\"os\":\"%s\",\"arch\":\"%s\",\"cache_line_size\":%d,"
+               "\"threads\":%d,\"read_pct\":%.2f,\"batch\":%llu,\"limit\":%llu,"
+               "\"total_ops\":%llu,\"limit_rejects\":%llu,\"elapsed_ms\":%.2f,"
+               "\"mops_s\":%.2f,\"ns_per_op\":%.2f,\"fairness_min_max\":%.3f,"
+               "\"min_mops_s\":%.2f,\"max_mops_s\":%.2f,\"cv_pct\":%.2f,\"repeats\":%d,"
+               "\"samples_mops_s\":[",
+               info.name,
+               OS_NAME,
+               ARCH_TAG,
+               CACHE_LINE_SIZE,
+               nthreads,
+               read_pct,
+               (unsigned long long)batch,
+               (unsigned long long)limit,
+               (unsigned long long)med.total_ops,
+               (unsigned long long)med.limit_rejects,
+               med.elapsed_ms,
+               med.mops_s,
+               med.ns_per_op,
+               med.fairness_min_max,
+               samples[0].mops_s,
+               samples[repeats - 1].mops_s,
+               cv_pct,
+               repeats);
+        for (int r = 0; r < repeats; r++) {
+            printf("%s%.2f", (r > 0 ? "," : ""), samples[r].mops_s);
+        }
+        printf("]}\n");
+    } else if (csv) {
         printf("%s,%s,%s,%d,%d,%.2f,%llu,%llu,%.2f,%.2f,%.2f,%.3f\n",
                info.name,
                OS_NAME,

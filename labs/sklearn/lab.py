@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import inspect
 import json
+import math
 import os
 import platform
+import statistics
 import sys
 import time
 from dataclasses import dataclass
@@ -16,8 +19,24 @@ from pathlib import Path
 from typing import Any
 
 LAB_ROOT = Path(__file__).resolve().parent
-if str(LAB_ROOT) not in sys.path:
-    sys.path.insert(0, str(LAB_ROOT))
+LIBS_DIR = LAB_ROOT.parent / "libs"
+for _path in (LAB_ROOT, LIBS_DIR):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+from bench_report import (  # noqa: E402
+    SCHEMA_VERSION_V1_1,
+    append_ledger,
+    build_report,
+    collect_env_info,
+    diff_reports,
+    make_metric_spec,
+    make_row,
+    make_run_info,
+    make_section,
+    render_diff_markdown,
+    write_report,
+)
 
 
 @dataclass(frozen=True)
@@ -190,12 +209,140 @@ def _resolve_targets(targets: list[str]) -> list[ExperimentSpec]:
     return resolved
 
 
-def cmd_run(targets: list[str], save_results: bool) -> int:
+def parse_seeds(raw: str | None) -> list[int]:
+    if not raw:
+        return [42]
+    seeds = [int(tok.strip()) for tok in raw.split(",") if tok.strip()]
+    if not seeds:
+        raise SystemExit("--seeds must contain at least one integer")
+    return seeds
+
+
+def aggregate_seed_metrics(seed_runs: list[dict[str, Any]]) -> dict[str, Any]:
+    """Aggregate metric dicts across seeds into scalar mean/std values."""
+    if not seed_runs:
+        return {}
+    if len(seed_runs) == 1:
+        return dict(seed_runs[0])
+    keys: list[str] = []
+    for run_metrics in seed_runs:
+        for k in run_metrics:
+            if k not in keys:
+                keys.append(k)
+    aggregated: dict[str, Any] = {}
+    for key in keys:
+        vals = [m[key] for m in seed_runs if key in m]
+        numeric = [
+            float(v)
+            for v in vals
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+        ]
+        if len(numeric) == len(vals) and numeric:
+            aggregated[key] = round(statistics.fmean(numeric), 6)
+            aggregated[f"{key}_std"] = round(
+                statistics.pstdev(numeric) if len(numeric) > 1 else 0.0, 6
+            )
+        elif vals:
+            aggregated[key] = vals[0]
+    return aggregated
+
+
+def export_summary_to_bench_report(
+    records: list[dict[str, Any]],
+    *,
+    seeds: list[int],
+    run_id: str,
+    out_path: Path | None = None,
+) -> Path:
+    """Export sklearn experiment summary records to `bench-report-v1.1`."""
+    rows = []
+    total_ms = 0.0
+    passed_count = 0
+    for rec in records:
+        elapsed_ms = float(rec.get("elapsed_ms", 0.0))
+        total_ms += elapsed_ms
+        passed = bool(rec.get("passed", False))
+        if passed:
+            passed_count += 1
+        metrics: dict[str, Any] = {
+            "elapsed_ms": round(elapsed_ms, 2),
+            "passed": passed,
+        }
+        for k, v in (rec.get("metrics") or {}).items():
+            if isinstance(v, (int, float, str, bool)):
+                if isinstance(v, float) and not math.isfinite(v):
+                    continue
+                metrics[k] = v
+        rows.append(make_row(f"{rec['exp_id']}_{rec['slug']}", metrics))
+
+    env = collect_env_info(LAB_ROOT)
+    report = build_report(
+        lab="sklearn",
+        title=f"scikit-learn Reproducible Experiments ({len(records)} exp, seeds={seeds})",
+        seed=seeds[0] if seeds else 42,
+        env=env,
+        suite="multi-seed" if len(seeds) > 1 else "single-seed",
+        schema_version=SCHEMA_VERSION_V1_1,
+        summary={
+            "experiments_run": len(records),
+            "experiments_passed": passed_count,
+            "seed_count": len(seeds),
+            "total_elapsed_ms": round(total_ms, 2),
+            "all_passed": passed_count == len(records),
+        },
+        sections=[make_section("Sklearn Mechanism & Model Experiments", rows)],
+        notes=[
+            "Deterministic local scikit-learn experiments covering leakage, CV, regularization, HGB, calibration, and routing.",
+            f"Aggregated across seeds: {seeds}.",
+        ],
+        run=make_run_info(
+            run_id=run_id,
+            command=f"python3 labs/sklearn/lab.py run all --seeds {','.join(map(str, seeds))}",
+            tags=["sklearn", "ml"],
+            duration_s=round(total_ms / 1000.0, 3),
+            status="ok" if passed_count == len(records) else "failed",
+        ),
+        metric_specs={
+            "elapsed_ms": make_metric_spec(
+                direction="lower_is_better",
+                unit="ms",
+                warn_pct=25.0,
+                fail_pct=60.0,
+                kind="latency",
+            ),
+        },
+    )
+    target = (
+        out_path
+        if out_path is not None
+        else LAB_ROOT / ".local" / "runs" / run_id / "bench-report.json"
+    )
+    write_report(target, report)
+    if out_path is None:
+        append_ledger(LAB_ROOT / ".local" / "ledger.jsonl", target, report)
+    return target
+
+
+def _invoke_experiment(module: Any, seed: int) -> dict[str, Any]:
+    sig = inspect.signature(module.run)
+    if "seed" in sig.parameters:
+        return module.run(seed=seed)
+    return module.run()
+
+
+def cmd_run(
+    targets: list[str],
+    save_results: bool,
+    seeds: list[int] | None = None,
+    results_dir: Path | None = None,
+) -> int:
     specs = _resolve_targets(targets)
+    active_seeds = seeds or [42]
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     run_dir: Path | None = None
     if save_results:
-        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        run_dir = LAB_ROOT / "results" / stamp
+        base_out = results_dir if results_dir is not None else LAB_ROOT / ".local" / "runs"
+        run_dir = base_out / stamp
         run_dir.mkdir(parents=True, exist_ok=True)
         (run_dir / "environment.json").write_text(
             json.dumps(collect_environment(), indent=2, ensure_ascii=False) + "\n",
@@ -207,17 +354,23 @@ def cmd_run(targets: list[str], save_results: bool) -> int:
 
     for spec in specs:
         print(f"\n{'=' * 72}")
-        print(f"[{spec.exp_id}] {spec.title}")
+        print(f"[{spec.exp_id}] {spec.title} (seeds={active_seeds})")
         print(f"{'=' * 72}")
         t0 = time.perf_counter()
         module = importlib.import_module(spec.module)
-        result: dict[str, Any] = module.run()
+        seed_metrics: list[dict[str, Any]] = []
+        checks: dict[str, Any] = {}
+        takeaway = ""
+        passed = True
+        for seed in active_seeds:
+            result = _invoke_experiment(module, seed)
+            seed_metrics.append(result.get("metrics", {}))
+            checks = result.get("checks", {})
+            takeaway = result.get("takeaway", takeaway)
+            if not bool(result.get("passed", False)):
+                passed = False
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-
-        passed = bool(result.get("passed", False))
-        checks = result.get("checks", {})
-        metrics = result.get("metrics", {})
-        takeaway = result.get("takeaway", "")
+        metrics = aggregate_seed_metrics(seed_metrics)
 
         for k, v in metrics.items():
             print(f"  metric  {k:<38}: {v}")
@@ -232,6 +385,7 @@ def cmd_run(targets: list[str], save_results: bool) -> int:
             "exp_id": spec.exp_id,
             "slug": spec.slug,
             "title": spec.title,
+            "seeds": active_seeds,
             "passed": passed,
             "elapsed_ms": elapsed_ms,
             "metrics": metrics,
@@ -254,14 +408,21 @@ def cmd_run(targets: list[str], save_results: bool) -> int:
     if run_dir is not None:
         (run_dir / "summary.json").write_text(
             json.dumps(
-                {"all_passed": all_passed, "experiments": summary},
+                {"all_passed": all_passed, "seeds": active_seeds, "experiments": summary},
                 indent=2,
                 ensure_ascii=False,
             )
             + "\n",
             encoding="utf-8",
         )
-        print(f"\nResults saved to: {run_dir.relative_to(LAB_ROOT)}")
+        bench_path = export_summary_to_bench_report(
+            summary,
+            seeds=active_seeds,
+            run_id=stamp,
+            out_path=run_dir / "bench-report.json",
+        )
+        print(f"\nResults saved to: {run_dir}")
+        print(f"Bench report   : {bench_path}")
 
     print(f"\nSummary: {sum(r['passed'] for r in summary)}/{len(summary)} passed.")
     return 0 if all_passed else 1
@@ -283,10 +444,30 @@ def build_parser() -> argparse.ArgumentParser:
         help="Experiment IDs (e.g. 01 04), slugs, or 'all'",
     )
     run_p.add_argument(
+        "--seeds",
+        default="42",
+        help="Comma-separated random seeds for multi-seed mean/std aggregation (default: 42)",
+    )
+    run_p.add_argument(
+        "--results-dir",
+        type=Path,
+        default=None,
+        help="Override base output directory (defaults to .local/runs/)",
+    )
+    run_p.add_argument(
         "--no-save",
         action="store_true",
-        help="Do not write JSON artifacts under results/",
+        help="Do not write JSON artifacts under .local/runs/",
     )
+
+    exp_p = sub.add_parser("export-bench", help="Export a saved summary.json to bench-report-v1.1")
+    exp_p.add_argument("summary_json", type=Path)
+    exp_p.add_argument("--out", type=Path, default=None)
+
+    diff_p = sub.add_parser("diff", help="Diff two bench-report-v1.1 reports")
+    diff_p.add_argument("baseline", type=Path)
+    diff_p.add_argument("candidate", type=Path)
+    diff_p.add_argument("--fail-on-regression", action="store_true")
     return parser
 
 
@@ -297,7 +478,28 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "list":
         return cmd_list()
     if args.command == "run":
-        return cmd_run(args.targets, save_results=not args.no_save)
+        return cmd_run(
+            args.targets,
+            save_results=not args.no_save,
+            seeds=parse_seeds(args.seeds),
+            results_dir=args.results_dir,
+        )
+    if args.command == "export-bench":
+        payload = json.loads(args.summary_json.read_text(encoding="utf-8"))
+        out = export_summary_to_bench_report(
+            payload["experiments"],
+            seeds=payload.get("seeds", [42]),
+            run_id=args.summary_json.parent.name,
+            out_path=args.out,
+        )
+        print(f"BENCH_REPORT={out}")
+        return 0
+    if args.command == "diff":
+        base_doc = json.loads(args.baseline.read_text(encoding="utf-8"))
+        cand_doc = json.loads(args.candidate.read_text(encoding="utf-8"))
+        diff_res = diff_reports(base_doc, cand_doc)
+        print(render_diff_markdown(diff_res))
+        return 1 if args.fail_on_regression and diff_res.status == "REGRESS" else 0
     return 2
 
 

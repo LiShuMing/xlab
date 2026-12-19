@@ -39,6 +39,7 @@ impl From<InferenceError> for CliError {
 struct Options {
     config: Config,
     snapshot: bool,
+    doctor: bool,
     samples: u32,
 }
 
@@ -46,6 +47,7 @@ fn options(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, Cl
     let mut options = Options {
         config: Config::default(),
         snapshot: false,
+        doctor: false,
         samples: 2,
     };
     let mut args = args.into_iter();
@@ -53,10 +55,11 @@ fn options(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, Cl
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => {
-                println!("mac-lens / read-only macOS inference monitor\n\nUsage: mac-lens [--interval-ms 1000] [--no-gpu]\n       mac-lens --snapshot [--samples 2]\n\n--metrics-url http://127.0.0.1:8000/metrics   Optional local vLLM Prometheus reader\n--process vllm,python,ollama,llama,mlx        Candidate name substrings (not detection)\n--pid PID                                  Mark one process instead of name matches\n--interval-ms 500..5000                     Collection interval; native/HTTP costs may add time\n--no-gpu                                   Disable Apple native GPU collection\n--snapshot --samples 1..120                 JSON Lines to stdout; may contain local process names\n\nTUI: q/Ctrl-C quit; Space pause; Tab/1/2 pages; f candidates; m CPU/RAM sort; j/k details scroll.\nNo sudo, server startup, benchmarks, proxy use, credentials or automatic file exports.");
+                println!("mac-lens / read-only macOS inference monitor\n\nUsage: mac-lens [--interval-ms 1000] [--no-gpu]\n       mac-lens --snapshot [--samples 2]\n       mac-lens --doctor\n\n--metrics-url http://127.0.0.1:8000/metrics   Optional local vLLM Prometheus reader\n--process vllm,python,ollama,llama,mlx        Candidate name substrings (not detection)\n--pid PID                                  Mark one process instead of name matches\n--interval-ms 500..5000                     Collection interval; native/HTTP costs may add time\n--no-gpu                                   Disable Apple native GPU collection\n--snapshot --samples 1..120                 JSON Lines to stdout; may contain local process names\n--doctor                                   Print JSON capability summary for this host and exit\n\nTUI: q/Ctrl-C quit; Space pause; Tab/1/2 pages; f candidates; m CPU/RAM sort; j/k details scroll.\nNo sudo, server startup, benchmarks, proxy use, credentials or automatic file exports.");
                 return Ok(None);
             }
             "--snapshot" => options.snapshot = true,
+            "--doctor" => options.doctor = true,
             "--no-gpu" => options.config.gpu = false,
             "--interval-ms" => {
                 let value = args
@@ -115,7 +118,29 @@ fn options(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, Cl
     if samples_given && !options.snapshot {
         return Err(CliError::InvalidOption("--samples requires --snapshot"));
     }
+    if options.doctor && options.snapshot {
+        return Err(CliError::InvalidOption(
+            "--doctor cannot be combined with --snapshot",
+        ));
+    }
     Ok(Some(options))
+}
+
+fn doctor(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
+    let is_macos = cfg!(target_os = "macos");
+    let is_apple_silicon = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+    let report = serde_json::json!({
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "interactive_tty": io::stdout().is_terminal() && io::stdin().is_terminal(),
+        "apple_native_gpu_supported": is_apple_silicon && options.config.gpu,
+        "macos_native_telemetry": is_macos,
+        "snapshot_mode_supported": true,
+        "metrics_url_configured": options.config.metrics_url.is_some(),
+        "status": if is_apple_silicon { "full" } else { "portable_fallback" },
+    });
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(())
 }
 
 fn snapshots(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
@@ -216,7 +241,9 @@ fn main() {
         let Some(options) = options(std::env::args().skip(1))? else {
             return Ok(());
         };
-        if options.snapshot {
+        if options.doctor {
+            doctor(&options)
+        } else if options.snapshot {
             snapshots(&options)
         } else {
             tui(options.config)

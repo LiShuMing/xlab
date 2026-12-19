@@ -3,9 +3,9 @@ UNAME_M  := $(shell uname -m)
 
 CC       ?= $(shell command -v clang >/dev/null 2>&1 && echo clang || echo cc)
 CFLAGS   ?= -std=c11 -O3 -Wall -Wextra -Wpedantic -pthread -Icommon
-LDFLAGS  ?= -pthread
+LDFLAGS  ?= -pthread -lm
 
-IMPLS    := 01_atomic 02_stat_perthread 03_stat_end 04_lim_simple 05_lim_atomic 06_lim_sig 07_striped
+IMPLS    := 01_atomic 02_stat_perthread 03_stat_end 04_lim_simple 05_lim_atomic 06_lim_sig 07_striped 08_lim_membarrier
 COMMON_H := common/counter.h common/os_platform.h
 
 BIN_DIR  ?= bin
@@ -123,19 +123,25 @@ bench-rw-mix: $(BIN_DIR)/bench_01_atomic $(BIN_DIR)/bench_02_stat_perthread $(BI
 		echo "---"; \
 	done
 
-bench-batch: $(BIN_DIR)/bench_04_lim_simple $(BIN_DIR)/bench_05_lim_atomic $(BIN_DIR)/bench_06_lim_sig
+bench-batch: $(BIN_DIR)/bench_04_lim_simple $(BIN_DIR)/bench_05_lim_atomic $(BIN_DIR)/bench_06_lim_sig $(BIN_DIR)/bench_08_lim_membarrier
 	@echo "=== Experiment 5: Limit Counter Batch-Size Scaling (8 threads) ==="
 	@for b in 256 1024 8192 65536; do \
-		for impl in 04_lim_simple 05_lim_atomic 06_lim_sig; do \
+		for impl in 04_lim_simple 05_lim_atomic 06_lim_sig 08_lim_membarrier; do \
 			"$(RUN_DIR)/bench_$$impl" --threads 8 --batch $$b --duration-ms $(DURATION_MS) --warmup-ms $(WARMUP_MS) --repeats $(REPEATS); \
 		done; \
 		echo "---"; \
 	done
 
+bench-limit-steal: $(BIN_DIR)/bench_04_lim_simple $(BIN_DIR)/bench_05_lim_atomic $(BIN_DIR)/bench_06_lim_sig $(BIN_DIR)/bench_08_lim_membarrier
+	@echo "=== Experiment 6: Exact Limit Stealing Slow Path (8 threads, limit=500000, batch=1024) ==="
+	@for impl in 04_lim_simple 05_lim_atomic 06_lim_sig 08_lim_membarrier; do \
+		"$(RUN_DIR)/bench_$$impl" --threads 8 --limit 500000 --batch 1024 --duration-ms $(DURATION_MS) --warmup-ms 20 --repeats $(REPEATS) --json; \
+	done
+
 bench: bench-scaling bench-arm-atomics bench-false-sharing bench-rw-mix bench-batch
 
 REPORT_SUITE ?= quick
-REPORT_OUT   ?= .local/bench-report.json
+REPORT_OUT   ?= .local/runs/latest/bench-report.json
 
 report: $(BENCHES)
 	python3 tools/report.py --run --bin-dir "$(BIN_DIR)" --suite "$(REPORT_SUITE)" --output "$(REPORT_OUT)"

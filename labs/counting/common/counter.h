@@ -13,8 +13,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* 每线程静态槽位上限，tid 必须严格落在 [0, MAX_THREADS) 范围内。 */
-#define MAX_THREADS 64
+/* 每线程静态槽位上限，tid 必须严格落在 [0, MAX_THREADS) 范围内（支持 96/128 核多路服务器）。 */
+#define MAX_THREADS 128
 
 /* 描述当前链接实现的元信息与语义保证，供测试不变量校验和压测报告使用。 */
 typedef struct {

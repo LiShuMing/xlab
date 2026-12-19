@@ -1,7 +1,9 @@
 """Verifier Agent for validating analysis results and checking data quality."""
 
+import hashlib
 from os import makedirs
 from os.path import exists, join
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -70,6 +72,7 @@ class VerifierAgent(BaseAgent):
         work_dir: str,
         analysis_result: dict[str, Any],
         llm_client: object | None = None,
+        source_root: str | None = None,
     ):
         """Initialize the verifier agent.
 
@@ -79,10 +82,13 @@ class VerifierAgent(BaseAgent):
             analysis_result: Dictionary containing analysis results to verify.
                 Expected keys: 'rules', 'framework', 'lifecycle'.
             llm_client: Optional LLM client for enhanced verification.
+            source_root: Optional engine repository root for real file-path, line-range,
+                and SHA-256 verification of Evidence records.
         """
         super().__init__(engine, work_dir)
         self.analysis_result = analysis_result
         self.llm_client = llm_client
+        self.source_root = Path(source_root).resolve() if source_root else None
 
     def execute(self) -> AgentResult:
         """Execute the verification task.
@@ -139,7 +145,13 @@ class VerifierAgent(BaseAgent):
             warning_count = sum(1 for i in all_issues if i.severity == "warning")
 
             # Create verification result
+            scope = (
+                "structural_and_source_refs"
+                if self.source_root is not None
+                else "structural_completeness_only"
+            )
             verification_result = VerificationResult(
+                verification_scope=scope,
                 engine=self.engine,
                 passed=error_count == 0,
                 issues=all_issues,
@@ -170,11 +182,12 @@ class VerifierAgent(BaseAgent):
                 ),
                 metadata={
                     "passed": verification_result.passed,
-                    "verification_scope": "structural_completeness_only",
+                    "verification_scope": scope,
                     "errors": error_count,
                     "warnings": warning_count,
                     "checked_items": checked_items,
                     "has_llm_client": self.llm_client is not None,
+                    "source_root_verified": self.source_root is not None,
                 },
             )
 
@@ -246,6 +259,114 @@ class VerifierAgent(BaseAgent):
                     )
                 )
 
+            if self.source_root is not None and getattr(evidence, "file_path", None):
+                issues.extend(self._verify_evidence_source_ref(evidence, idx + 1))
+
+        return issues
+
+    def _verify_evidence_source_ref(self, evidence: Any, index: int) -> list[VerificationIssue]:
+        """Verify that evidence.file_path exists inside source_root with valid lines and hash."""
+        assert self.source_root is not None
+        issues: list[VerificationIssue] = []
+        raw_path = str(evidence.file_path)
+        rel = Path(raw_path)
+        if rel.is_absolute() or ".." in rel.parts:
+            issues.append(
+                VerificationIssue(
+                    severity="error",
+                    category="evidence",
+                    message=f"Evidence #{index} file_path escapes source_root: {raw_path}",
+                    engine=self.engine,
+                    file_path=raw_path,
+                    suggestion="Use a relative path strictly inside source_root",
+                )
+            )
+            return issues
+        resolved = (self.source_root / rel).resolve()
+        if not resolved.is_relative_to(self.source_root):
+            issues.append(
+                VerificationIssue(
+                    severity="error",
+                    category="evidence",
+                    message=f"Evidence #{index} resolved symlink escapes source_root: {raw_path}",
+                    engine=self.engine,
+                    file_path=raw_path,
+                    suggestion="Ensure file_path does not symlink outside source_root",
+                )
+            )
+            return issues
+        if not resolved.is_file():
+            issues.append(
+                VerificationIssue(
+                    severity="error",
+                    category="evidence",
+                    message=f"Evidence #{index} referenced file does not exist: {raw_path}",
+                    engine=self.engine,
+                    file_path=raw_path,
+                    suggestion="Check file_path spelling or repository revision",
+                )
+            )
+            return issues
+
+        raw_bytes = resolved.read_bytes()
+        expected_sha = getattr(evidence, "source_sha256", None)
+        if expected_sha:
+            actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+            if actual_sha != expected_sha:
+                issues.append(
+                    VerificationIssue(
+                        severity="error",
+                        category="evidence",
+                        message=(
+                            f"Evidence #{index} source_sha256 mismatch for {raw_path}: "
+                            f"expected {expected_sha[:12]}, got {actual_sha[:12]}"
+                        ),
+                        engine=self.engine,
+                        file_path=raw_path,
+                        suggestion="Re-extract evidence from the pinned repository revision",
+                    )
+                )
+
+        line_start = getattr(evidence, "line_start", None)
+        line_end = getattr(evidence, "line_end", None)
+        if line_start is not None or line_end is not None:
+            total_lines = raw_bytes.count(b"\n") + (0 if raw_bytes.endswith(b"\n") else 1)
+            if total_lines == 0:
+                total_lines = 1
+            if line_start is not None and (line_start < 1 or line_start > total_lines):
+                issues.append(
+                    VerificationIssue(
+                        severity="error",
+                        category="evidence",
+                        message=(
+                            f"Evidence #{index} line_start={line_start} out of range "
+                            f"[1, {total_lines}] in {raw_path}"
+                        ),
+                        engine=self.engine,
+                        file_path=raw_path,
+                        line_number=line_start,
+                        suggestion="Update line_start to match the referenced file",
+                    )
+                )
+            if line_end is not None and (
+                line_end < 1
+                or line_end > total_lines
+                or (line_start is not None and line_end < line_start)
+            ):
+                issues.append(
+                    VerificationIssue(
+                        severity="error",
+                        category="evidence",
+                        message=(
+                            f"Evidence #{index} line_end={line_end} invalid for "
+                            f"line_start={line_start}, total_lines={total_lines} in {raw_path}"
+                        ),
+                        engine=self.engine,
+                        file_path=raw_path,
+                        line_number=line_end,
+                        suggestion="Ensure 1 <= line_start <= line_end <= file line count",
+                    )
+                )
         return issues
 
     def verify_lifecycle(self, lifecycle: LifecycleInfo) -> list[VerificationIssue]:

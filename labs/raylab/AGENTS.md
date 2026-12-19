@@ -1,10 +1,10 @@
 # AGENTS.md — labs/raylab（Tier 3 Ray 调度、数据流水线与容错实验）
 
-先读根 `RULES.md` 与 `AGENTS.md`。本目录包含 12 组 Ray 单机机制实验（`01`..`11` 与 `13`，编号 `12` 预留给 object spilling），覆盖调度、算子融合、shuffle、背压、容错与对象生命周期。
+先读根 `RULES.md` 与 `AGENTS.md`。本目录包含 13 组 Ray 单机机制实验（`01`..`13`，含 `12_object_spilling`），覆盖调度、算子融合、shuffle、背压、容错、对象落盘 spill 与对象生命周期。
 
 ## 定位与前置条件
 
-- `experiments/01_core.py`..`11_multimodal.py` 与 `13_object_lifecycle.py` 通过 `lab.py` 与 `run.sh` 统一调度；学习记录见 `TUTORIAL.md` 与 `daily-learning/`。
+- `experiments/01_core.py`..`13_object_lifecycle.py` 通过 `lab.py` 与 `run.sh` 统一调度；学习记录见 `TUTORIAL.md` 与 `daily-learning/`；`lab.py export-bench` / `diff` 导出与对比 `bench-report-v1.1`。
 - **宿主要求**：Linux + Python 3.11 + 已安装 Ray/NumPy 的独立环境（依赖见 `requirements.txt` / `requirements-local.lock.txt`）。
 
 ## 硬性不变量
@@ -16,6 +16,7 @@
 ## 验证命令
 
 ```bash
+python3 tools/lab.py test raylab
 python3 tools/lab.py doctor raylab
 python3 tools/lab.py lint raylab
 ```

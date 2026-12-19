@@ -93,6 +93,7 @@ def sha256(path: Path) -> str:
 
 def extract_layer(blob: Path, root: Path) -> None:
     """Keep every extracted path and link inside this private rootfs."""
+    root = root.resolve()
     with tarfile.open(blob) as archive:
         for member in archive:
             relative = Path(member.name)

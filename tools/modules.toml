@@ -188,9 +188,10 @@ tier = 3
 langs = ["python", "shell"]
 network_policy = "forbidden"
 doctor = "python3 -m unittest labs/daft/test_bootstrap.py -v"
-offline_test = "python3 -m unittest labs/daft/test_bootstrap.py -v"
+offline_test = "cd labs/daft && python3 -m unittest test_bootstrap.py test_lab.py -v"
 ruff_paths = ["labs/daft"]
 ruff_format = true
+allowed_deps = ["libs", "lab-viewer"]
 
 [labs.datus-lab]
 tier = 2
@@ -232,8 +233,10 @@ tier = 2
 langs = ["c", "cpp", "shell"]
 network_policy = "forbidden"
 offline_test = "make -C labs/interpreter/self-hosting test"
+bench_quick = "make -C labs/interpreter/self-hosting bench"
 ruff_paths = ["labs/interpreter"]
 ruff_format = true
+allowed_deps = ["libs", "lab-viewer"]
 
 [labs.ivm]
 tier = 1
@@ -282,7 +285,9 @@ langs = ["c", "rust"]
 network_policy = "forbidden"
 doctor = "make -C labs/linux test_kernel_lens"
 offline_test = "make -C labs/linux test_kernel_lens"
+bench_quick = "python3 labs/linux/tools/bench_report_export.py"
 ruff_paths = ["labs/linux"]
+allowed_deps = ["libs", "lab-viewer"]
 ruff_format = true
 
 [labs.llama-cpp]
@@ -309,6 +314,7 @@ doctor = "bash labs/llm-observability/scripts/doctor.sh"
 offline_test = "bash labs/llm-observability/scripts/check.sh"
 ruff_paths = ["labs/llm-observability"]
 ruff_format = true
+allowed_deps = ["libs", "lab-viewer"]
 
 [labs.llm-system]
 tier = 3
@@ -373,8 +379,10 @@ tier = 3
 langs = ["python", "shell"]
 network_policy = "forbidden"
 doctor = "bash labs/raylab/run.sh doctor"
+offline_test = "python3 -m unittest discover -s labs/raylab/tests -p 'test_*.py' -v"
 ruff_paths = ["labs/raylab"]
 ruff_format = true
+allowed_deps = ["libs", "lab-viewer"]
 
 [labs.runtime]
 tier = 2
@@ -394,6 +402,7 @@ doctor = "make -C labs/sklearn doctor"
 offline_test = "make -C labs/sklearn test"
 ruff_paths = ["labs/sklearn"]
 ruff_format = true
+allowed_deps = ["libs", "lab-viewer"]
 
 [labs.slatedb-oss]
 tier = 1

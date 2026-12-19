@@ -1,8 +1,13 @@
 //! Recompute affected timestamp buckets, then maintain the range index.
 
-use std::{collections::BTreeSet, marker::PhantomData};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    marker::PhantomData,
+};
 
-use crate::{radix_tree::NodeDelta, Aggregate, Batch, Error, RadixTree, Result, ZSet};
+use crate::{
+    narrow_weight, radix_tree::NodeDelta, Aggregate, Batch, Error, RadixTree, Result, ZSet,
+};
 
 pub trait Aggregator {
     type Acc: Aggregate;
@@ -115,26 +120,50 @@ impl<G: Aggregator> TimeSeries<G> {
         self.tree.query(from, to)
     }
 
-    /// Atomic educational transaction. Input cloning costs O(N); only the tree
-    /// index is path-local. This is not a production trace implementation.
+    /// Atomic O(|delta| log N) incremental transaction without cloning `self.input`.
+    /// Preflights every modified entry and computes affected timestamp buckets before
+    /// mutating the radix tree or underlying ZSet, so any error leaves state unchanged.
     pub fn apply_batch(&mut self, delta: &Batch<(u64, i64)>) -> Result<NodeDelta<G::Acc>> {
-        let mut next_input = self.input.clone();
-        next_input.apply_batch(delta)?;
-        let times: BTreeSet<_> = delta.iter().map(|((timestamp, _), _)| *timestamp).collect();
-        let mut updates = Vec::with_capacity(times.len());
-        for timestamp in times {
-            if next_input
-                .range((timestamp, i64::MIN)..=(timestamp, i64::MAX))
-                .any(|(_, weight)| weight < 0)
-            {
+        let mut staged = BTreeMap::<(u64, i64), i64>::new();
+        let mut times = BTreeSet::<u64>::new();
+        for (&(timestamp, value), delta_w) in delta.iter() {
+            let cur = self.input.weight(&(timestamp, value));
+            let next = narrow_weight(i128::from(cur) + i128::from(delta_w))?;
+            if next < 0 {
                 return Err(Error::NegativeMultiplicity);
             }
-            let values = next_input.range((timestamp, i64::MIN)..=(timestamp, i64::MAX));
-            let aggregate = G::reduce(values.map(|((_, value), weight)| (*value, weight)))?;
+            staged.insert((timestamp, value), next);
+            times.insert(timestamp);
+        }
+
+        let mut updates = Vec::with_capacity(times.len());
+        for timestamp in times {
+            let mut merged = Vec::new();
+            for (&(ts, val), w) in self
+                .input
+                .range((timestamp, i64::MIN)..=(timestamp, i64::MAX))
+            {
+                if let Some(&override_w) = staged.get(&(ts, val)) {
+                    if override_w > 0 {
+                        merged.push((val, override_w));
+                    }
+                } else {
+                    merged.push((val, w));
+                }
+            }
+            for (&(_, val), &override_w) in
+                staged.range((timestamp, i64::MIN)..=(timestamp, i64::MAX))
+            {
+                if override_w > 0 && !self.input.contains(&(timestamp, val)) {
+                    merged.push((val, override_w));
+                }
+            }
+            let aggregate = G::reduce(merged.into_iter())?;
             updates.push((timestamp, aggregate));
         }
+
         let node_delta = self.tree.apply_updates(updates)?;
-        self.input = next_input;
+        self.input.apply_batch(delta)?;
         Ok(node_delta)
     }
 }

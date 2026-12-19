@@ -70,7 +70,9 @@ class EnvLoaderTests(unittest.TestCase):
             diag = inspect_llm_env(env_file, base_environ={})
             self.assertEqual(diag["env_llm_endpoint_scope"], "loopback")
 
-            child_env, injected = cli.build_datus_child_env(env_file=env_file, base_environ={"PATH": "/usr/bin"})
+            child_env, injected = cli.build_datus_child_env(
+                env_file=env_file, base_environ={"PATH": "/usr/bin"}
+            )
             self.assertEqual(injected, ["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL", "LLM_TIMEOUT"])
             self.assertEqual(child_env["OPENAI_TIMEOUT"], "90")
             self.assertNotIn("UNRELATED_TOKEN", child_env)
@@ -187,9 +189,13 @@ class CygnusExportTests(unittest.TestCase):
                     },
                 ],
             }
-            (cygnus_repo / "catalog" / "collections.json").write_text(json.dumps(catalog), encoding="utf-8")
+            (cygnus_repo / "catalog" / "collections.json").write_text(
+                json.dumps(catalog), encoding="utf-8"
+            )
 
-            res = export_governance_csv(local_dir=root / "local", cygnus_repo=cygnus_repo, synthetic=False)
+            res = export_governance_csv(
+                local_dir=root / "local", cygnus_repo=cygnus_repo, synthetic=False
+            )
             self.assertEqual(res.source_mode, "cygnus_catalog")
             self.assertEqual(res.row_count, 2)
             self.assertEqual(res.unverified_count, 1)
@@ -333,7 +339,9 @@ class MechanismAndCliTests(unittest.TestCase):
 
             buf_export = io.StringIO()
             with redirect_stdout(buf_export):
-                rc_export = cli.main(["prepare-cygnus", "--synthetic", "--local-dir", str(root / "local")])
+                rc_export = cli.main(
+                    ["prepare-cygnus", "--synthetic", "--local-dir", str(root / "local")]
+                )
             self.assertEqual(rc_export, 0)
             self.assertTrue((root / "local" / "workspace" / "cygnus_catalog.csv").is_file())
 
@@ -375,7 +383,13 @@ class OtlpAndE2eHelpersTests(unittest.TestCase):
         sample = "\n".join(
             [
                 "non-json warning line",
-                json.dumps({"content": [{"type": "call-tool", "payload": {"toolName": "load_file_as_table"}}]}),
+                json.dumps(
+                    {
+                        "content": [
+                            {"type": "call-tool", "payload": {"toolName": "load_file_as_table"}}
+                        ]
+                    }
+                ),
                 json.dumps(
                     {
                         "content": [
@@ -392,7 +406,16 @@ class OtlpAndE2eHelpersTests(unittest.TestCase):
                         ]
                     }
                 ),
-                json.dumps({"content": [{"type": "text", "payload": {"content": "Total rows: 37, unverified: 35"}}]}),
+                json.dumps(
+                    {
+                        "content": [
+                            {
+                                "type": "text",
+                                "payload": {"content": "Total rows: 37, unverified: 35"},
+                            }
+                        ]
+                    }
+                ),
             ]
         )
         parsed = parse_print_mode_jsonl(sample)
@@ -453,6 +476,106 @@ class OtlpAndE2eHelpersTests(unittest.TestCase):
             dry = json.loads(buf.getvalue())
             self.assertEqual(dry["argv"][1], "bootstrap-kb")
             self.assertEqual(dry["argv"][2], "--config")
+
+    def test_otlp_protobuf_wire_decoder_and_loopback_summary(self):
+        import gzip
+        import struct
+        import urllib.request
+
+        def _varint(v: int) -> bytes:
+            out = bytearray()
+            while True:
+                b = v & 0x7F
+                v >>= 7
+                if v:
+                    out.append(b | 0x80)
+                else:
+                    out.append(b)
+                    return bytes(out)
+
+        def _ld(field_num: int, payload: bytes) -> bytes:
+            return _varint((field_num << 3) | 2) + _varint(len(payload)) + payload
+
+        def _f64(field_num: int, val: int) -> bytes:
+            return _varint((field_num << 3) | 1) + struct.pack("<Q", val)
+
+        # Build a genuine OTLP ExportTraceServiceRequest protobuf payload.
+        any_val = _ld(1, b"datus-agent-lab")
+        kv = _ld(1, b"service.name") + _ld(2, any_val)
+        resource = _ld(1, kv)
+        span1 = (
+            _ld(1, bytes.fromhex("00112233445566778899aabbccddeeff"))
+            + _ld(2, bytes.fromhex("0102030405060708"))
+            + _ld(5, b"sql.execute")
+            + _f64(7, 1_000_000_000)
+            + _f64(8, 1_012_500_000)  # 12.5 ms
+        )
+        span2 = (
+            _ld(1, bytes.fromhex("00112233445566778899aabbccddeeff"))
+            + _ld(2, bytes.fromhex("1112131415161718"))
+            + _ld(5, b"llm.generate")
+            + _f64(7, 1_000_000_000)
+            + _f64(8, 1_050_000_000)  # 50.0 ms
+        )
+        scope_spans = _ld(2, span1) + _ld(2, span2)
+        req_pb = _ld(1, _ld(1, resource) + _ld(2, scope_spans))
+
+        with OtlpLoopbackSink(expected_service="datus-agent-lab") as sink:
+            req = urllib.request.Request(
+                sink.endpoint,
+                data=gzip.compress(req_pb),
+                headers={
+                    "Content-Type": "application/x-protobuf",
+                    "Content-Encoding": "gzip",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+
+            summary = sink.summary()
+            self.assertTrue(summary["service_marker_seen"])
+            self.assertEqual(summary["decoded_span_count"], 2)
+            self.assertEqual(summary["unique_traces"], 1)
+            self.assertEqual(summary["service_names"], ["datus-agent-lab"])
+            self.assertEqual(summary["span_names"], ["llm.generate", "sql.execute"])
+            self.assertAlmostEqual(summary["span_duration_p50_ms"], 12.5)
+            self.assertAlmostEqual(summary["span_duration_max_ms"], 50.0)
+
+    def test_cli_diff_reports_regressions_and_deltas(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "base.json"
+            cand = root / "cand.json"
+            base.write_text(
+                json.dumps(
+                    {
+                        "cases": {
+                            "mcp_stdio": {"passed": True, "duration_ms": 100.0},
+                            "otlp_trace": {"passed": True, "duration_ms": 50.0},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            cand.write_text(
+                json.dumps(
+                    {
+                        "cases": {
+                            "mcp_stdio": {"passed": True, "duration_ms": 80.0},
+                            "otlp_trace": {"passed": False, "duration_ms": 60.0},
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = cli.main(["diff", str(base), str(cand), "--json", "--fail-on-regression"])
+            self.assertEqual(rc, 2)
+            diff_doc = json.loads(buf.getvalue())
+            self.assertEqual(diff_doc["status"], "REGRESS")
+            self.assertEqual(diff_doc["regressions"], 1)
 
 
 if __name__ == "__main__":

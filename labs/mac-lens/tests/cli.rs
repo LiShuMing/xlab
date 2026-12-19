@@ -54,11 +54,27 @@ fn headless_warmup_then_rates_without_gpu_or_exports() {
 }
 
 #[test]
+fn doctor_reports_host_capabilities_as_json() {
+    let output = binary().arg("--doctor").output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(payload["os"], std::env::consts::OS);
+    assert_eq!(payload["arch"], std::env::consts::ARCH);
+    assert_eq!(payload["snapshot_mode_supported"], true);
+    assert!(payload["status"].as_str().is_some());
+}
+
+#[test]
 fn invalid_options_fail_before_any_sampling() {
     for args in [
         vec!["--metrics-url", "http://u:p@127.0.0.1/metrics"],
         vec!["--interval-ms", "0"],
         vec!["--snapshot", "--samples", "0"],
+        vec!["--doctor", "--snapshot"],
     ] {
         let output = binary().args(args).output().unwrap();
         assert!(!output.status.success());
