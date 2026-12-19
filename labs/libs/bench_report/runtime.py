@@ -243,6 +243,16 @@ def compute_host_fingerprint(env: Mapping[str, Any]) -> str:
     return digest[:12]
 
 
+def sanitize_os_release(release: str) -> str:
+    """Strip vendor/distro kernel localversion suffixes (e.g. '4.19.91-011.vendor' -> '4.19.91')."""
+    cleaned = release.strip()
+    if "-" in cleaned:
+        prefix, _, _ = cleaned.partition("-")
+        if prefix and any(ch.isdigit() for ch in prefix):
+            return prefix
+    return cleaned
+
+
 def collect_env_info(
     cwd: Path | None = None,
     *,
@@ -253,7 +263,9 @@ def collect_env_info(
     compiler: str | None = None,
 ) -> dict[str, Any]:
     """Collect the bench-report-v1 env object (required os/cpu/git_sha + optional fingerprint)."""
-    os_parts = [part for part in (platform.system(), platform.release()) if part]
+    os_parts = [
+        part for part in (platform.system(), sanitize_os_release(platform.release())) if part
+    ]
     machine = platform.machine().strip()
     os_label = " ".join(os_parts) if os_parts else "unknown"
     if machine:

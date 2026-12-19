@@ -189,12 +189,11 @@ def cmd_dashboard(
     dry_run: bool,
 ) -> int:
     """Aggregate benchmark JSON reports into a cross-lab catalog dashboard via lab-viewer."""
+    resolved_out = out or ("labs/DASHBOARD.html" if fmt == "html" else "labs/DASHBOARD.md")
     parts = ["node", LAB_VIEWER_CLI, "--catalog"]
     for item in inputs or ["labs"]:
         parts.extend(["--input", item])
-    parts.extend(["--format", fmt])
-    if out:
-        parts.extend(["--out", out])
+    parts.extend(["--format", fmt, "--out", resolved_out])
     return _run_shell(shlex.join(parts), dry_run=dry_run)
 
 
@@ -263,7 +262,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Input directory or bench-report JSON (repeatable; default: labs)",
     )
     p_dash.add_argument("--format", choices=("html", "markdown"), default="html")
-    p_dash.add_argument("--out", default="labs/.local/dashboard.html")
+    p_dash.add_argument(
+        "--out",
+        default=None,
+        help="Output path (default: labs/DASHBOARD.html for html, labs/DASHBOARD.md for markdown)",
+    )
     p_dash.add_argument("--dry-run", action="store_true", help="Print command without running")
 
     p_diff = sub.add_parser("diff", help="Diff baseline vs candidate bench-report JSON files")

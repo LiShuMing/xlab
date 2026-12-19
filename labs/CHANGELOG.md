@@ -44,7 +44,7 @@
   - `sklearn`：`--seeds` 多种子聚合、默认输出迁至 `.local/runs/`、`export-bench`/`diff`；验证：`passed`（`tests/test_lab_offline.py` 3/3、`ruff check`）；`blocked`（本机无 `sklearn` wheel，交 Handoff D）。
   - `llm-observability`：新增零依赖 `bench_export.py`（P50/P95/P99 + SLO goodput + v1.1 + `diff`）；验证：`passed`（`tests/test_bench_export.py` 2/2、`ruff check`）；`blocked`（本机无 `prometheus_client`/`opentelemetry`，实栈交 Handoff B/C）。
   - `slatedb-oss`：实现 `FaultInjectionObjectStore`、Prometheus `GET /metrics`、`--sim-latency-ms` 与 `to_bench_report_v1` + 单测；验证：`passed`（`cargo fmt --check` 与静态核验）；`blocked`（编译阶段传递依赖 `aws-lc-sys v0.47.0` 拦截宿主机 GCC 9.2.1 / GCC bug 95189，交 Handoff A/D）。
-- **全仓跨 Lab 总看板**：`python3 tools/lab.py dashboard` 现已聚合 **13 个 Lab/Suite、16 份实测报告**生成 `labs/.local/dashboard.{html,md}`。
+- **全仓跨 Lab 总看板（同代码一起维护）**：升级 `labs/lab-viewer` 为深蓝/青绿分层可视化报告（四大技术域分组、阅读指南与边界提示、去重展示最新快照 + 多轮趋势折线、每 Lab 中文导读与核心结论、智能选列图表与 `report.js` 筛选/排序/折叠联动），并新增 OS 内核后缀脱敏；`python3 tools/lab.py dashboard` 已聚合 **13 个 Lab/Suite、16 份实测报告**生成 [DASHBOARD.html](DASHBOARD.html) 与 [DASHBOARD.md](DASHBOARD.md)。
 
 ### Wave 1（旗舰打样 + 配套基线 + 全仓总看板）
 

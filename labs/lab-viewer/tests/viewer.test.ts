@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { parseCli } from "../src/cli.ts";
 import { diffNormalizedReports, renderDiffHtml, renderDiffMarkdown } from "../src/diff.ts";
-import { loadReports, normalizeReport } from "../src/loader.ts";
+import { loadReports, normalizeReport, sanitizeOsLabel } from "../src/loader.ts";
 import {
   renderCatalogHtml,
   renderCatalogMarkdown,
@@ -491,6 +491,13 @@ test("preserves v1.1 provenance, notes, artifacts, computes regression diffs, an
     const catHtml = renderCatalogHtml(loaded);
     assert.match(catHtml, /Trend: hashmap/);
     assert.match(catHtml, /data-report-explorer/);
+    assert.match(catHtml, /data-report-table/);
+    assert.match(catHtml, /data-report-filter="domain"/);
+    assert.match(catHtml, /一、数据结构、缓存与存储引擎/);
+    assert.equal(
+      sanitizeOsLabel("Linux 4.19.91-011.vendor.el7.x86_64 (x86_64)"),
+      "Linux 4.19.91 (x86_64)",
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

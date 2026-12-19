@@ -292,6 +292,15 @@ class EnvelopeTests(unittest.TestCase):
             discovered = discover_bench_reports(Path(tmpdir))
             self.assertEqual(discovered, [nested])
 
+    def test_sanitize_os_release_strips_vendor_suffix(self) -> None:
+        from bench_report import sanitize_os_release
+
+        self.assertEqual(sanitize_os_release("4.19.91-011.vendor.el7.x86_64"), "4.19.91")
+        self.assertEqual(sanitize_os_release("6.8.0-45-generic"), "6.8.0")
+        self.assertEqual(sanitize_os_release("24.3.0"), "24.3.0")
+        env = collect_env_info(Path(__file__).resolve().parents[1])
+        self.assertNotIn("ali", env["os"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

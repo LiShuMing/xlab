@@ -227,11 +227,16 @@ function parseScalarRecord(
   return out;
 }
 
+export function sanitizeOsLabel(rawOs: string): string {
+  // Strip distro/vendor kernel localversion suffixes like "Linux 4.19.91-011.vendor.x86_64 (x86_64)".
+  return rawOs.replace(/\b(\d+\.\d+(?:\.\d+)?)-[A-Za-z0-9._-]+/g, "$1");
+}
+
 function parseBenchReportEnv(raw: unknown, sourceFile: string): BenchReportEnv {
   if (!isRecord(raw)) {
     throw new Error(`${sourceFile}: expected object at "env"`);
   }
-  const os = requireNonEmptyString(raw, "os", "env.os", sourceFile);
+  const os = sanitizeOsLabel(requireNonEmptyString(raw, "os", "env.os", sourceFile));
   const cpu = requireNonEmptyString(raw, "cpu", "env.cpu", sourceFile);
   const gitSha = requireNonEmptyString(raw, "git_sha", "env.git_sha", sourceFile);
   const env: Record<string, string | number | boolean | null> = {

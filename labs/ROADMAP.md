@@ -2,7 +2,7 @@
 
 本文件记录 `labs/` 下全部 **30 个受控实验**（不含 `llm/bench/`，该子项目独立迭代）的演进目标、统一可观测性与性能记录规范、分波次落地计划，以及面向多硬件环境的跨 Agent 交接清单。
 
-> 变更记录与实测结果见 [CHANGELOG.md](CHANGELOG.md)；各实验独立性与目录约定见 [README.md](README.md)；模块契约单一真源见 [tools/modules.toml](../tools/modules.toml)。
+> 变更记录与实测结果见 [CHANGELOG.md](CHANGELOG.md)；最新跨 Lab 实测总看板见 [DASHBOARD.md](DASHBOARD.md) / [DASHBOARD.html](DASHBOARD.html)；各实验独立性与目录约定见 [README.md](README.md)；模块契约单一真源见 [tools/modules.toml](../tools/modules.toml)。
 
 ---
 
@@ -18,7 +18,7 @@
    - 统一分布统计后缀：`_p50` / `_p95` / `_p99` / `_p999` / `_mean` / `_iqr` / `_cv_pct` / `_n`
 2. **两层产物纪律**：
    - **过程运行态（不入 Git）**：`labs/<topic>/.local/runs/<YYYYMMDD-HHMMSS>-<git_sha>/bench-report.json` 及原始样本/日志，统一追加摘要至 `labs/<topic>/.local/ledger.jsonl`。
-   - **里程碑基线态（脱敏入 Git）**：按架构/硬件隔离沉淀至各 lab 的 `RESULTS.md`（或 `RESULTS_<ARCH>.md`），严禁含本机绝对路径、凭据或非公开环境信息。
+   - **里程碑基线态（脱敏入 Git）**：单实验按架构/硬件沉淀至 `RESULTS.md`（或 `RESULTS_<ARCH>.md`），跨 Lab 汇总看板同代码库一起维护于 [DASHBOARD.md](DASHBOARD.md) 与 [DASHBOARD.html](DASHBOARD.html)，严禁含本机绝对路径、内网内核后缀、凭据或非公开环境信息。
 3. **统一调度与回归门禁**：通过 `tools/lab.py` 提供 `bench`、`diff`、`dashboard` 三个统一入口，对接 [lab-viewer](lab-viewer/) 生成跨 lab 离线对比与历史趋势面板。
 
 ---
@@ -85,7 +85,7 @@
 - [x] [`sklearn`](sklearn/)：`lab.py` 支持 `--seeds` 多种子均值/标准差聚合、产物默认收口 `.local/runs/`、新增 `export-bench`（v1.1）与 `diff` 及零依赖离线单测 `tests/test_lab_offline.py`（3/3 通过；全量 sklearn 实测交 Handoff D）
 - [x] [`llm-observability`](llm-observability/)：新增纯 stdlib `bench_export.py`（P50/P95/P99 尾延迟 + TTFT/TPOT SLO goodput + `bench-report-v1.1` 导出与 `diff`）及离线单测 `tests/test_bench_export.py`（2/2 通过；真实监控栈实测交 Handoff B/C）
 - [~] [`slatedb-oss`](slatedb-oss/)：已完成 `FaultInjectionObjectStore`、Prometheus `GET /metrics`、`--sim-latency-ms` 与 `bench-report-v1.1` 导出实现及单测（`cargo fmt --check` 通过）；本机因 GCC 9.2.1 触发传递依赖 `aws-lc-sys v0.47.0` 编译器拦截（GCC bug 95189）阻塞编译，交 **Handoff A/D**（GCC ≥ 10 / Clang）复验执行
-- [x] **跨 Lab 总看板刷新**：`python3 tools/lab.py dashboard` 已聚合 **13 个 Lab/Suite、16 份实测 `bench-report-v1` 报告**至 `labs/.local/dashboard.{html,md}`
+- [x] **跨 Lab 总看板刷新（同代码一起维护）**：`python3 tools/lab.py dashboard` 已聚合 **13 个 Lab/Suite、16 份实测 `bench-report-v1` 报告**，按四大技术领域整理并附文字导读与结论，落盘维护于 [DASHBOARD.md](DASHBOARD.md) 与 [DASHBOARD.html](DASHBOARD.html)
 
 ---
 
