@@ -19,3 +19,4 @@ ruff check python/idioms && ruff format --check python/idioms
 | `py_idioms.iterators_context` | Generators & dynamic cleanup | `chunked`/`windowed`, `@contextmanager`, `contextlib.ExitStack` |
 | `py_idioms.asyncio_concurrency` | Structured async concurrency | `asyncio.TaskGroup`, `ExceptionGroup`, deterministic `SingleFlight` |
 | `py_idioms.runtime_perf` | Memory & binary layout | Zero-copy `memoryview`, `struct.Struct`, `__slots__` vs `__dict__` |
+| `py_idioms.lru_cache` | Rosetta #2: TTL-aware LRU cache | `OrderedDict` O(1) promotion, injectable clock, frozen `CacheStats` |

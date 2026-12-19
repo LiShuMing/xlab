@@ -1,10 +1,10 @@
 #include <benchmark/benchmark.h>
 
+#include <algorithm>
+#include <cstring>
 #include <iostream>
 #include <random>
 #include <vector>
-#include <algorithm>
-#include <cstring>
 
 // You can get these cache info by `getconf -a | grep -i cache`
 constexpr size_t CACHE_LINESIZE = 64;
@@ -19,6 +19,7 @@ constexpr size_t LEVEL3_CACHE_SIZE = 36 * 1024 * 1024;
 // Size of Item equals to CACHE_LINESIZE
 struct Item {
     int value;
+
 private:
     int pad[CACHE_LINESIZE / 4 - 1];
 };
@@ -49,7 +50,8 @@ static void init_array(std::vector<Item>& array) {
 }
 
 // Initialize random indices
-static void init_random_indices(std::vector<size_t>& indices, size_t array_size, size_t num_indices) {
+static void init_random_indices(std::vector<size_t>& indices, size_t array_size,
+                                size_t num_indices) {
     indices.resize(num_indices);
     if (array_size > 0) {
         std::uniform_int_distribution<size_t> dist(0, array_size - 1);
@@ -79,7 +81,7 @@ void setup_benchmarks() {
     init_array(obj_MEMORY);
 
     // Pre-compute random indices (enough for all iterations)
-    size_t max_iters = 1000000;  // 1M random accesses
+    size_t max_iters = 1000000; // 1M random accesses
     init_random_indices(random_indices_L1, size_l1, max_iters);
     init_random_indices(random_indices_L2, size_l2, max_iters);
     init_random_indices(random_indices_L3, size_l3, max_iters);
@@ -136,7 +138,8 @@ static void BM_Seq(benchmark::State& state, ArrayType& array, double factor) {
 
 // Random access benchmark
 template <typename ArrayType, typename IndexArray>
-static void BM_Random(benchmark::State& state, ArrayType& array, IndexArray& indices, double factor) {
+static void BM_Random(benchmark::State& state, ArrayType& array, IndexArray& indices,
+                      double factor) {
     size_t orig_size = array.size();
     size_t effective_size = static_cast<size_t>(orig_size * factor / 100.0);
     if (effective_size == 0) effective_size = 1;
@@ -159,15 +162,15 @@ static void BM_Random(benchmark::State& state, ArrayType& array, IndexArray& ind
 }
 
 // Register benchmarks with all combinations
-#define REGISTER_BENCHMARK(level, array_ref, indices_ref)                                     \
-    static void BM_##level##_seq(benchmark::State& state) {                                   \
-        BM_Seq(state, array_ref, state.range(0));                                             \
-    }                                                                                          \
-    BENCHMARK(BM_##level##_seq)->ArgsProduct({{50, 70, 90, 100}, {0}})->Iterations(10000);    \
-                                                                                               \
-    static void BM_##level##_random(benchmark::State& state) {                                \
-        BM_Random(state, array_ref, indices_ref, state.range(0));                             \
-    }                                                                                          \
+#define REGISTER_BENCHMARK(level, array_ref, indices_ref)                                  \
+    static void BM_##level##_seq(benchmark::State& state) {                                \
+        BM_Seq(state, array_ref, state.range(0));                                          \
+    }                                                                                      \
+    BENCHMARK(BM_##level##_seq)->ArgsProduct({{50, 70, 90, 100}, {0}})->Iterations(10000); \
+                                                                                           \
+    static void BM_##level##_random(benchmark::State& state) {                             \
+        BM_Random(state, array_ref, indices_ref, state.range(0));                          \
+    }                                                                                      \
     BENCHMARK(BM_##level##_random)->ArgsProduct({{50, 70, 90, 100}, {1}})->Iterations(10000);
 
 // Register all benchmarks

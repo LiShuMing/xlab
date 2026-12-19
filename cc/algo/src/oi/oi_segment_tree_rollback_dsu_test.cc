@@ -1,9 +1,9 @@
 // 独立的 main 测试入口；无第三方框架，-DNDEBUG 不会禁用检查。
-#include "../include/fwd.h"
-#include "offline_dynamic_connectivity.h"
-
 #include <iterator>
 #include <random>
+
+#include "../include/fwd.h"
+#include "offline_dynamic_connectivity.h"
 
 namespace {
 
@@ -131,13 +131,16 @@ void testRollback(Tests& tests) {
 
 void testDemoAndTrace(Tests& tests) {
     const std::vector<Operation> operations = {
-            {Kind::Add, 0, 1}, {Kind::Add, 1, 2}, {Kind::Query, 0, 2},
-            {Kind::Remove, 0, 1}, {Kind::Query, 0, 2}, {Kind::Add, 0, 2},
-            {Kind::Query, 0, 1}, {Kind::Remove, 0, 2}, {Kind::Query, 0, 1},
+            {Kind::Add, 0, 1},    {Kind::Add, 1, 2},    {Kind::Query, 0, 2},
+            {Kind::Remove, 0, 1}, {Kind::Query, 0, 2},  {Kind::Add, 0, 2},
+            {Kind::Query, 0, 1},  {Kind::Remove, 0, 2}, {Kind::Query, 0, 1},
     };
     const oi::OfflineDynamicConnectivity solver(3, operations);
     const std::vector<oi::Answer> expected = {
-            {2, 0, 2, true}, {4, 0, 2, false}, {6, 0, 1, true}, {8, 0, 1, false},
+            {2, 0, 2, true},
+            {4, 0, 2, false},
+            {6, 0, 1, true},
+            {8, 0, 1, false},
     };
     std::ostringstream trace;
     solver.explainSchedule(trace);
@@ -157,16 +160,28 @@ void testBoundariesAndCycles(Tests& tests) {
             {},
             {{Kind::Query, 0, 0}},
             {{Kind::Query, 0, 2}},
-            {{Kind::Add, 0, 1}},  // 没有任何询问，也必须安全完成 DFS/回滚。
+            {{Kind::Add, 0, 1}}, // 没有任何询问，也必须安全完成 DFS/回滚。
             {{Kind::Add, 0, 1}, {Kind::Remove, 1, 0}, {Kind::Query, 0, 1}},
-            {{Kind::Add, 1, 0}, {Kind::Query, 0, 1}, {Kind::Remove, 0, 1},
-             {Kind::Query, 0, 1}, {Kind::Add, 0, 1}, {Kind::Query, 1, 0}},
-            {{Kind::Add, 0, 0}, {Kind::Query, 0, 0}, {Kind::Query, 0, 1},
-             {Kind::Remove, 0, 0}, {Kind::Query, 0, 0}},
+            {{Kind::Add, 1, 0},
+             {Kind::Query, 0, 1},
+             {Kind::Remove, 0, 1},
+             {Kind::Query, 0, 1},
+             {Kind::Add, 0, 1},
+             {Kind::Query, 1, 0}},
+            {{Kind::Add, 0, 0},
+             {Kind::Query, 0, 0},
+             {Kind::Query, 0, 1},
+             {Kind::Remove, 0, 0},
+             {Kind::Query, 0, 0}},
             // 三角形的一条边可能是冗余合并，但删掉另一条后它又成为必要路径。
-            {{Kind::Add, 0, 1}, {Kind::Add, 1, 2}, {Kind::Add, 0, 2},
-             {Kind::Query, 0, 2}, {Kind::Remove, 1, 2}, {Kind::Query, 0, 2},
-             {Kind::Remove, 0, 2}, {Kind::Query, 0, 2}},
+            {{Kind::Add, 0, 1},
+             {Kind::Add, 1, 2},
+             {Kind::Add, 0, 2},
+             {Kind::Query, 0, 2},
+             {Kind::Remove, 1, 2},
+             {Kind::Query, 0, 2},
+             {Kind::Remove, 0, 2},
+             {Kind::Query, 0, 2}},
     };
     for (std::size_t i = 0; i < cases.size(); ++i) {
         const oi::OfflineDynamicConnectivity solver(3, cases[i]);
@@ -198,11 +213,10 @@ void testInvalidInput(Tests& tests) {
                 [&] { oi::OfflineDynamicConnectivity bad(3, {{kind, -1, 0}}); },
                 "negative endpoint");
         tests.throws<std::out_of_range>(
-                [&] { oi::OfflineDynamicConnectivity bad(3, {{kind, 0, 3}}); },
-                "large endpoint");
+                [&] { oi::OfflineDynamicConnectivity bad(3, {{kind, 0, 3}}); }, "large endpoint");
     }
-    tests.throws<std::invalid_argument>(
-            [] { oi::OfflineDynamicConnectivity bad(0, {}); }, "zero vertices rejected");
+    tests.throws<std::invalid_argument>([] { oi::OfflineDynamicConnectivity bad(0, {}); },
+                                        "zero vertices rejected");
 }
 
 void testRandomAgainstBfs(Tests& tests) {
@@ -235,22 +249,26 @@ void testRandomAgainstBfs(Tests& tests) {
         const auto expected = brute(vertices, operations);
         queries += static_cast<int>(expected.size());
         const oi::OfflineDynamicConnectivity solver(vertices, operations);
-        equalAnswers(tests, solver.solve(), expected, "seed=20261107 trial=" + std::to_string(trial));
+        equalAnswers(tests, solver.solve(), expected,
+                     "seed=20261107 trial=" + std::to_string(trial));
     }
     std::cout << "  random streams=500, BFS queries compared=" << queries << '\n';
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     try {
         Tests tests;
-        tests.run("DSU nested snapshots / size / no-op / branch isolation", [&] { testRollback(tests); });
+        tests.run("DSU nested snapshots / size / no-op / branch isolation",
+                  [&] { testRollback(tests); });
         tests.run("hand-computed demo / trace / repeated solve", [&] { testDemoAndTrace(tests); });
         tests.run("empty timeline / lifetime boundaries / re-add / cycles / self-loop",
                   [&] { testBoundariesAndCycles(tests); });
-        tests.run("invalid vertices / duplicate add / missing remove", [&] { testInvalidInput(tests); });
-        tests.run("500 deterministic streams versus independent BFS", [&] { testRandomAgainstBfs(tests); });
+        tests.run("invalid vertices / duplicate add / missing remove",
+                  [&] { testInvalidInput(tests); });
+        tests.run("500 deterministic streams versus independent BFS",
+                  [&] { testRandomAgainstBfs(tests); });
         std::cout << "All " << tests.groups() << " groups passed; " << tests.checks()
                   << " checks (also active under -DNDEBUG).\n";
         return 0;

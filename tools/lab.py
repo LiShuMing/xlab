@@ -276,6 +276,11 @@ def main(argv: list[str] | None = None) -> int:
     p_diff.add_argument("--out", default=None)
     p_diff.add_argument("--dry-run", action="store_true", help="Print command without running")
 
+    p_env = sub.add_parser("env", help="Inspect host compilers, linters, runtimes, and submodules")
+    p_env.add_argument("--group", action="append", default=[], help="Filter by tool group")
+    p_env.add_argument("--json", action="store_true", help="Emit structured JSON report")
+    p_env.add_argument("--strict", action="store_true", help="Fail if any required tool is missing")
+
     args = parser.parse_args(argv)
     manifest = load_manifest()
 
@@ -305,6 +310,15 @@ def main(argv: list[str] | None = None) -> int:
             out=args.out,
             dry_run=args.dry_run,
         )
+    if args.command == "env":
+        cmd = [sys.executable, str(ROOT / "tools/check_toolchains.py")]
+        for grp in args.group:
+            cmd.extend(["--group", grp])
+        if args.json:
+            cmd.append("--json")
+        if args.strict:
+            cmd.append("--strict")
+        return subprocess.run(cmd, cwd=ROOT, check=False).returncode
     return 2
 
 

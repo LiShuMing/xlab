@@ -67,14 +67,12 @@ func MapBounded[T, U any](
 		}()
 	}
 
+dispatch:
 	for i, item := range items {
 		select {
 		case <-workCtx.Done():
-			break
+			break dispatch
 		case jobs <- job{idx: i, val: item}:
-		}
-		if workCtx.Err() != nil {
-			break
 		}
 	}
 	close(jobs)

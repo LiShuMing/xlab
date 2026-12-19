@@ -1,8 +1,8 @@
-#include "include/fwd.h"
-
+#include <algorithm>
 #include <random>
 #include <vector>
-#include <algorithm>
+
+#include "include/fwd.h"
 
 //=============================================================================
 // Sequential Pointer Chasing
@@ -13,7 +13,7 @@ static void BM_PointerChasing_Sequential(benchmark::State& state) {
     size_t n = state.range(0);
     std::vector<size_t> next(n);
     for (size_t i = 0; i < n; ++i) {
-        next[i] = (i + 1) % n;  // Circular linked list
+        next[i] = (i + 1) % n; // Circular linked list
     }
 
     size_t idx = 0;
@@ -53,7 +53,7 @@ BENCHMARK(BM_PointerChasing_Random)->Range(1024, 1024 * 1024);
 static void BM_PointerChasing_Strided(benchmark::State& state) {
     size_t n = state.range(0);
     size_t stride = state.range(1);
-    if (stride == 0) stride = 7;  // Default stride
+    if (stride == 0) stride = 7; // Default stride
 
     size_t idx = 0;
     for (auto _ : state) {
@@ -61,9 +61,7 @@ static void BM_PointerChasing_Strided(benchmark::State& state) {
         benchmark::DoNotOptimize(idx);
     }
 }
-BENCHMARK(BM_PointerChasing_Strided)
-    ->Ranges({{1024, 1024 * 1024}, {3, 127}})
-    ->Complexity();
+BENCHMARK(BM_PointerChasing_Strided)->Ranges({{1024, 1024 * 1024}, {3, 127}})->Complexity();
 
 //=============================================================================
 // Backward Pointer Chasing
@@ -129,9 +127,7 @@ static void BM_PointerChasing_Multiple(benchmark::State& state) {
         benchmark::DoNotOptimize(indices);
     }
 }
-BENCHMARK(BM_PointerChasing_Multiple)
-    ->Ranges({{1024, 1024 * 1024}, {1, 16}})
-    ->Iterations(10000);
+BENCHMARK(BM_PointerChasing_Multiple)->Ranges({{1024, 1024 * 1024}, {1, 16}})->Iterations(10000);
 
 //=============================================================================
 // Sparse Pointer Chasing
@@ -141,7 +137,7 @@ BENCHMARK(BM_PointerChasing_Multiple)
 static void BM_PointerChasing_Sparse(benchmark::State& state) {
     size_t n = state.range(0);
     size_t density = state.range(1);
-    if (density == 0) density = 16;  // 1/density of elements are used
+    if (density == 0) density = 16; // 1/density of elements are used
 
     std::vector<size_t> next(n, 0);
     std::vector<size_t> active_indices;
@@ -164,8 +160,8 @@ static void BM_PointerChasing_Sparse(benchmark::State& state) {
     }
 }
 BENCHMARK(BM_PointerChasing_Sparse)
-    ->Ranges({{1024 * 1024, 64 * 1024 * 1024}, {4, 64}})
-    ->Complexity();
+        ->Ranges({{1024 * 1024, 64 * 1024 * 1024}, {4, 64}})
+        ->Complexity();
 
 //=============================================================================
 // Tree Pointer Chasing
@@ -231,13 +227,13 @@ static void BM_PointerChasing_HotCold(benchmark::State& state) {
     size_t hot_threshold = n / 5;
     for (size_t i = 0; i < n; ++i) {
         if (i < hot_threshold) {
-            next[i] = dist(rng);  // Hot nodes point randomly
+            next[i] = dist(rng); // Hot nodes point randomly
         } else {
-            next[i] = dist(rng) % hot_threshold;  // Cold nodes point to hot
+            next[i] = dist(rng) % hot_threshold; // Cold nodes point to hot
         }
     }
 
-    size_t idx = hot_threshold;  // Start from a cold node
+    size_t idx = hot_threshold; // Start from a cold node
     for (auto _ : state) {
         idx = next[idx];
         benchmark::DoNotOptimize(idx);

@@ -1,9 +1,13 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Run a remote command on a target host via ssh.
+set -euo pipefail
 
-# scp ./starrocks-fe.jar sr@<ip>:/home/disk1/sr/fe/
-#scp ./starrocks-fe.jar sr@172.26.95.251:/home/disk1/sr/fe/
-set -e
-set -x
-commond=$1
-ip=$2
-ssh sr@$2 "$commond"
+if [[ $# -lt 2 ]]; then
+  printf 'Usage: %s <command> <host>\n' "$0" >&2
+  exit 2
+fi
+
+cmd="$1"
+host="$2"
+# shellcheck disable=SC2029
+ssh "sr@${host}" "$cmd"

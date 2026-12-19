@@ -24,10 +24,10 @@
  *   - 点差分写成 -2 就成了边差分，压力会整体少算。
  */
 
-#include "../include/fwd.h"
-
 #include <cstdlib>
 #include <random>
+
+#include "../include/fwd.h"
 
 namespace {
 
@@ -37,10 +37,10 @@ using EdgeList = std::vector<std::pair<int, int>>;
 class TreePathCounter {
 public:
     TreePathCounter(const std::vector<std::vector<int>>& graph, int root)
-        : vertex_count_(static_cast<int>(graph.size()) - 1),
-          depth_(vertex_count_ + 1, 0),
-          parent_(vertex_count_ + 1, 0),
-          diff_(vertex_count_ + 1, 0) {
+            : vertex_count_(static_cast<int>(graph.size()) - 1),
+              depth_(vertex_count_ + 1, 0),
+              parent_(vertex_count_ + 1, 0),
+              diff_(vertex_count_ + 1, 0) {
         BuildTree(graph, root);
         BuildAncestorTable();
     }
@@ -68,7 +68,7 @@ public:
         ++diff_[from];
         ++diff_[to];
         --diff_[ancestor];
-        --diff_[parent_[ancestor]];  // ancestor 为根时落到 0 号虚拟点
+        --diff_[parent_[ancestor]]; // ancestor 为根时落到 0 号虚拟点
     }
 
     // 后序累加：pressures[v] = diff[v] + 所有子结点的 pressures
@@ -130,7 +130,7 @@ private:
     std::vector<int> depth_;
     std::vector<int> parent_;
     std::vector<long long> diff_;
-    std::vector<int> order_;  // BFS 序：父亲一定排在儿子前面
+    std::vector<int> order_; // BFS 序：父亲一定排在儿子前面
     std::vector<std::vector<int>> ancestors_;
 };
 
@@ -173,7 +173,7 @@ std::vector<long long> BrutePressures(const std::vector<std::vector<int>>& graph
             from = parent[from];
             to = parent[to];
         }
-        ++pressures[from];  // from == to == lca，只加一次
+        ++pressures[from]; // from == to == lca，只加一次
     }
     return pressures;
 }
@@ -199,8 +199,8 @@ std::vector<std::vector<int>> MakeStar(int vertex_count) {
 }
 
 // 与基线逐点比对后返回差分结果。期望值由基线现场算出，不硬编码记忆中的答案。
-std::vector<long long> CheckCase(const std::vector<std::vector<int>>& graph,
-                                 const EdgeList& paths, int root) {
+std::vector<long long> CheckCase(const std::vector<std::vector<int>>& graph, const EdgeList& paths,
+                                 int root) {
     TreePathCounter counter(graph, root);
     for (const auto& path : paths) counter.AddPath(path.first, path.second);
     const std::vector<long long> got = counter.Pressures();
@@ -220,7 +220,7 @@ std::vector<long long> CheckCase(const std::vector<std::vector<int>>& graph,
     return got;
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     // 1) 链 1-2-3：路径 (1,3) 覆盖三点，(2,2) 只加中间那个
@@ -243,8 +243,8 @@ int main() {
 
     // 3) 单点树：lca 就是根，parent(lca) 不存在，靠 0 号虚拟点承接
     {
-        const std::vector<long long> pressures = CheckCase(std::vector<std::vector<int>>(2),
-                                                          {{1, 1}, {1, 1}, {1, 1}}, 1);
+        const std::vector<long long> pressures =
+                CheckCase(std::vector<std::vector<int>>(2), {{1, 1}, {1, 1}, {1, 1}}, 1);
         std::cout << "[树差分] 单点树 3 次自环路径：压力 = " << pressures[1] << std::endl;
         if (pressures[1] != 3) std::abort();
     }
@@ -269,8 +269,7 @@ int main() {
         }
         CheckCase(graph, paths, 1);
     }
-    std::cout << "[树差分] " << kRandomTrees << " 组随机树 + 随机路径：与逐点基线一致"
-              << std::endl;
+    std::cout << "[树差分] " << kRandomTrees << " 组随机树 + 随机路径：与逐点基线一致" << std::endl;
 
     // 5) 规模冒烟：5e4 点的链（深度 5e4，最考验爆栈）+ 1e5 条 (1, n) 路径。
     //    每条路径覆盖所有点，所以每点压力必然等于 K，可解析验证。

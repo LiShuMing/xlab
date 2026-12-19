@@ -4,6 +4,7 @@ __all__ = [
     "asyncio_concurrency",
     "data_model",
     "iterators_context",
+    "lru_cache",
     "runtime_perf",
     "typing_protocols",
 ]

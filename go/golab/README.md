@@ -22,7 +22,8 @@ make -C go/golab leetcode_433       # Build & run standalone LeetCode solution
 | [idioms/types/](idioms/types/) | Generics, options, typed-nil pitfall | Type parameters, `comparable`, `ResolveConfig`, interface nil traps |
 | [idioms/iterators/](idioms/iterators/) | Lazy iteration & interning | `iter.Seq` / `iter.Seq2` (Go 1.23+), `slices`/`maps`, `unique.Handle` |
 | [idioms/concurrency/](idioms/concurrency/) | Structured concurrency & fake-clock tests | Channel ownership, `context.WithCancelCause`, `WithoutCancel`, `testing/synctest` |
-| [idioms/expr/](idioms/expr/) | Rosetta AST constant folding | Sealed interface, `errors.As`, semantic preservation (matches `ocaml/` & `lean4/`) |
+| [idioms/expr/](idioms/expr/) | Rosetta #1: AST constant folding | Sealed interface, `errors.As`, semantic preservation (matches `ocaml/` & `lean4/`) |
+| [idioms/lru/](idioms/lru/) | Rosetta #2: TTL-aware LRU cache | `container/list` + generic map, injectable clock, zero-sleep TTL tests |
 | [src/leetcode/](src/leetcode/) | Standalone algorithm katas | Single-file `package main` built via `make leetcode_<id>` |
 
 ## Boundaries

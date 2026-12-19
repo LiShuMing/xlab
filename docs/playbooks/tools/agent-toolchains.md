@@ -7,24 +7,17 @@ For repository-wide rules (commit identity, placement, migrated routing, style a
 ## Technology Stack by Module
 
 ### C++ (`cc/`)
-- **Status**: Historical reference, algorithm practice, and low-level study only (not an engineering language for new work).
-- **Standard**: C++20/23 (configurable, default C++20)
-- **Build System**: CMake 3.22+
-- **Build Types**: DEBUG, RELEASE, ASAN, LSAN, UBSAN
-- **Compilers**: GCC or Clang (prefers clang-19)
-- **Testing**: Google Test
-- **Key Libraries**:
-  - Google: glog, googletest, benchmark, abseil-cpp
-  - Facebook: folly, velox, rocksdb
-  - Databases: DuckDB, Doris, ClickHouse, leveldb
-  - Systems: seastar, brpc, muduo, Arrow
-  - Other: fmt, concurrentqueue, boost
+- **Status**: Active Triad (`cclab/`, `algo/`, `ccbench/`) for low-level study, algorithms, and microbenchmarks; older directories (`srlab/`, `projects/`, `extentions/`, `tools/`) are Tier 4 archives (C++ is not used for new engineering work).
+- **Standard**: C++20 default (`cc/algo` auto-falls back to `-std=c++2a` on GCC 9; full C++20 `<ranges>`/`requires` in `cc/cclab` requires GCC 10+ or Clang 16+)
+- **Build System**: CMake 3.22+ (`Ninja` auto-detected in `cc/ccbench`) and GNU Make (`cc/Makefile`, `cc/algo/Makefile`)
+- **Build Types**: `Release`, `Debug`, `RelWithDebInfo`, `ASAN`, `LSAN`, `UBSAN`
+- **Testing & Benchmarks**: Pinned submodules `cc/thirdparty/googletest` (`v1.15.2`) and `cc/thirdparty/benchmark` (`v1.9.1`); `cc/ccbench` has zero `glog`/`gtest` dependency.
 
 ### Rust (`rust/`)
 - **Edition**: 2021
 - **Build System**: Cargo workspace
 - **Workspace root**: none — there is no `rust/Cargo.toml`; run Cargo inside the selected project or pass `--manifest-path`. `rlab` owns its workspace.
-- **Key Projects**: `rlab` (lockfree, thread-pool, bloom filter, leetcode), plus topic labs such as `labs/slatedb-oss/`, `labs/ivm/rust/`, `labs/linux/kernel-lens/`, `labs/mac-lens/`.
+- **Key Projects**: `rlab` (`idioms`, `rlab`, `spill-io`, `lockfree-queue`, `thread-pool`, `bloom_filter`, `grace-hash-join`, `leetcode`), plus topic labs such as `labs/slatedb-oss/`, `labs/ivm/rust/`, `labs/linux/kernel-lens/`, `labs/mac-lens/`.
 - **Key Dependencies**: tokio, parking_lot, serde, zstd, roaring
 - **Third-party declarations (currently no gitlinks)**: RisingWave, Materialize, DataFusion, Timely/Differential Dataflow
 
@@ -34,13 +27,13 @@ For repository-wide rules (commit identity, placement, migrated routing, style a
 - **Testing**: pytest / unittest
 - **Manifests**: none at the `python/` root; each project owns its own `requirements.txt` or `pyproject.toml`.
 - **Key Packages**: numpy, pandas, duckdb, matplotlib, faiss-cpu
-- **Projects**: `py-toydb`, `strata-review`
+- **Projects**: `python/idioms/` (zero-dep modern Python 3.11+ idioms & Rosetta `expr`/`lru`), `python/projects/py-toydb`, `python/projects/strata-review`; `python/pylab/` and `python/tools/` are Tier 4 archives.
 - **Incremental computation**: `labs/ivm/` — incremental view maintenance (IVM) join formulas, Stream algebra and Rust primitives, plus the separately installed SQL/Iceberg verifier in `sql-verifier/`.
 
 ### Go (`go/`)
 - **Version**: 1.26.2 (per `labs/k8s-lab/go.mod`)
 - **Module**: Go modules
-- **Projects**: `go/golab/` — standalone LeetCode solutions built and run by its own `Makefile` (`make leetcode_433`), no `go.mod` and no cgo import. The from-scratch mini Kubernetes control plane lives in `labs/k8s-lab/` (pure stdlib, zero dependencies): MVCC store, apiserver facade, informers, workqueue, ReplicaSet controller, kubelet simulator, `cmd/demo`.
+- **Projects**: `go/golab/` — zero-dep Go 1.26 module (`go.mod`, `.golangci.yml`) with `idioms/{types,iterators,concurrency,expr,lru}` (`make test` runs `-race`) plus standalone LeetCode katas (`make leetcode_<id>`). The from-scratch mini Kubernetes control plane lives in `labs/k8s-lab/` (pure stdlib, zero dependencies): MVCC store, apiserver facade, informers, workqueue, ReplicaSet controller, kubelet simulator, `cmd/demo`.
 - **Migrated Go module**: [Lyra llm-wiki](https://github.com/LiShuMing/lyra/tree/main/llm-wiki/) (formerly `liminalis/llm-wiki/`) owns the context CLI and web service.
 
 ### Java (`java/`)
@@ -70,7 +63,23 @@ Activate isolated OCaml / Lean 4 tools with `source tools/learning-env.sh`. Thei
 
 ### TypeScript / Node.js
 - **Role**: One of the four primary engineering languages (alongside Python, Rust, Go)
-- **Runtime & Tools**: Node.js 24+, `typescript` (`tsc`), `tsx`, `pnpm` (managed under `$HOME/.ENVS/npm-global`)
+- **Runtime & Tools**: Node.js `>=22.18` (CI `24`, native TypeScript type-stripping + `node:test`), `typescript` (`tsc --noEmit`)
+- **Projects**: `typescript/` (zero-dep strict idioms & Rosetta `expr`/`lru`), `labs/lab-viewer/` (offline benchmark report aggregator)
+
+## Unified Dependency Doctor & Installer (`tools/`)
+
+Instead of checking toolchains ad-hoc per directory, use the unified repository doctor and user-local installer:
+
+```bash
+python3 tools/check_toolchains.py                  # Full host audit (compilers, linters, learning, submodules)
+python3 tools/lab.py env --group linters --json    # Machine-readable subset via unified lab CLI
+bash tools/setup_tools.sh --dry-run all            # Preview installs without touching network/disk
+bash tools/setup_tools.sh linters                  # Install shellcheck, golangci-lint v2, clang-format, ruff -> ~/.local/bin
+bash tools/setup_tools.sh submodules               # Init pinned cc/thirdparty/{googletest,benchmark} (XLAB_GIT_USE_SSH=1 supported)
+bash tools/setup_tools.sh learning                 # Delegate OCaml 5.5.2 + Lean 4.35.0 to tools/setup-learning.sh
+```
+
+`ocaml/Makefile` and `lean4/Makefile` automatically source `tools/learning-env.sh` when `dune`/`lake` are installed under `$XLAB_LEARNING_HOME` (`~/.local/share/xlab-learning`).
 
 ## Local Toolchain Layout (`$HOME/.ENVS/`)
 

@@ -292,6 +292,9 @@ class LabContractTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("--baseline a.json --candidate b.json", buf.getvalue())
 
+        rc = lab_cli.main(["env", "--group", "submodules", "--json"])
+        self.assertEqual(rc, 0)
+
     def test_repo_skills_have_valid_frontmatter(self):
         skills_root = ROOT / ".ai/skills"
         self.assertTrue(skills_root.is_dir(), ".ai/skills directory is missing")

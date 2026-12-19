@@ -9,8 +9,10 @@ unit tests and runnable doctests:
 - `iterators` — Zero-allocation `RunLengthEncode` iterator adapter and manual `std::error::Error`.
 - `atomics` — `Ordering::Release` / `Ordering::Acquire` cross-thread handoff.
 - `futures` — Minimal hand-rolled `Future` + safe `std::task::Wake` + `block_on`.
-- `expr` — Cross-language Rosetta `Expr` AST & semantics-preserving constant folding
+- `expr` — Cross-language Rosetta #1: `Expr` AST & semantics-preserving constant folding
   (matching `ocaml/`, `lean4/`, `go/golab/`, `typescript/`, and `python/idioms/`).
+- `lru` — Cross-language Rosetta #2: O(1) TTL-aware LRU cache using a 100%-safe index-based
+  intrusive doubly-linked list arena (zero `unsafe`, injectable monotonic clock).
 
 ## Commands
 

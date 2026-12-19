@@ -9,7 +9,7 @@
 
 int main(int argc, char* argv[]) {
     pthread_t thread = pthread_self();
-    
+
 #ifdef __linux__
     for (int cpu_id = 0; cpu_id < CPU_SETSIZE; cpu_id++) {
         cpu_set_t cpuset;
@@ -39,7 +39,7 @@ int main(int argc, char* argv[]) {
          */
         // while (cnt <= 1_000_000_000L) {
         while (cnt <= 1000000000L) {
-            __asm__ volatile("" : "+r"(cnt));  // 空汇编指令，阻止优化
+            __asm__ volatile("" : "+r"(cnt)); // 空汇编指令，阻止优化
             cnt++;
         }
         auto end = std::chrono::steady_clock::now();
@@ -58,7 +58,7 @@ int main(int argc, char* argv[]) {
      * !!! Please use `-O0` to compile this source file, otherwise the following loop maybe optimized out !!!
      */
     while (cnt <= 1000000000L) {
-        __asm__ volatile("" : "+r"(cnt));  // 空汇编指令，阻止优化
+        __asm__ volatile("" : "+r"(cnt)); // 空汇编指令，阻止优化
         cnt++;
     }
     auto end = std::chrono::steady_clock::now();

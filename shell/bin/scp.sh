@@ -1,8 +1,13 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Copy a local file to a remote host directory via scp.
+set -euo pipefail
 
-# scp ./starrocks-fe.jar sr@<ip>:/home/disk1/sr/fe/
-#scp ./starrocks-fe.jar sr@172.26.95.251:/home/disk1/sr/fe/
-dir=$1
-file=$2
-ip=$3
-scp $2 sr@$3:/home/disk1/sr/$1
+if [[ $# -lt 3 ]]; then
+  printf 'Usage: %s <remote_dir> <local_file> <host>\n' "$0" >&2
+  exit 2
+fi
+
+dir="$1"
+file="$2"
+host="$3"
+scp "$file" "sr@${host}:/home/disk1/sr/${dir}"

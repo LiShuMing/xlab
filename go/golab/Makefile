@@ -7,13 +7,14 @@ OUTPUT_DIR := bin
 LEETCODE_FILES := $(wildcard $(SRC_DIR)/leetcode_*.go)
 LEETCODE_BINS := $(patsubst $(SRC_DIR)/leetcode_%.go,$(OUTPUT_DIR)/leetcode_%,$(LEETCODE_FILES))
 
-.PHONY: help doctor test vet fmt bench all list clean
+.PHONY: help doctor test vet lint fmt bench all list clean
 
 help:
 	@echo "go/golab targets:"
 	@echo "  make doctor         - Verify Go version and optional golangci-lint"
 	@echo "  make test           - Run race-enabled idiom tests (go test -race -count=1 ./idioms/...)"
 	@echo "  make vet            - Run go vet ./idioms/..."
+	@echo "  make lint           - Run go vet + golangci-lint (when installed)"
 	@echo "  make fmt            - Check gofmt formatting (fails if unformatted)"
 	@echo "  make bench          - Run idiom microbenchmarks"
 	@echo "  make leetcode_<id>  - Build and run a standalone kata (example: make leetcode_433)"
@@ -32,6 +33,13 @@ test:
 
 vet:
 	$(GO) vet ./idioms/...
+
+lint: vet
+	@if command -v golangci-lint >/dev/null 2>&1; then \
+		golangci-lint run ./idioms/...; \
+	else \
+		echo "SKIP: golangci-lint not installed (install: bash ../../tools/setup_tools.sh golangci-lint)"; \
+	fi
 
 fmt:
 	@unformatted=$$(gofmt -l idioms src); \

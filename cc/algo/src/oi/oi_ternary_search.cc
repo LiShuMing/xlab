@@ -23,12 +23,12 @@
  * 对 f' 二分是 O(log) 且精度更高，本文件用它做交叉验证。
  */
 
-#include "../include/fwd.h"
-
 #include <cmath>
 #include <cstdlib>
 #include <iomanip>
 #include <random>
+
+#include "../include/fwd.h"
 
 namespace {
 
@@ -184,7 +184,7 @@ std::vector<double> MakeUnimodalQuartic(double peak_x, double curvature) {
     return {-0.25, peak_x / 3.0, -square / 2.0, peak_x * square, 0.0};
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     std::cout << std::fixed << std::setprecision(9);
@@ -205,8 +205,9 @@ int main() {
     {
         const std::vector<double> coefficients = MakeUnimodalQuartic(1.5e-9, 1.0);
         const double peak = TernaryPeakX(coefficients, 1e-9, 2e-9);
-        std::cout << std::left << std::setw(28) << "narrow interval" << "三分 = "
-                  << std::setprecision(15) << peak << "（解析峰 1.5e-09）" << std::endl;
+        std::cout << std::left << std::setw(28) << "narrow interval"
+                  << "三分 = " << std::setprecision(15) << peak << "（解析峰 1.5e-09）"
+                  << std::endl;
         std::cout << std::setprecision(9);
         if (std::fabs(peak - 1.5e-9) > 1e-12) std::abort();
     }
@@ -219,7 +220,7 @@ int main() {
     for (int round = 0; round < kRandomRounds; ++round) {
         const double peak_x = peak_distribution(random_engine);
         const std::vector<double> coefficients =
-            MakeUnimodalQuartic(peak_x, curvature_distribution(random_engine));
+                MakeUnimodalQuartic(peak_x, curvature_distribution(random_engine));
         const double left = peak_x - width_distribution(random_engine);
         const double right = peak_x + width_distribution(random_engine);
         const double got = TernaryPeakX(coefficients, left, right);
@@ -230,8 +231,8 @@ int main() {
             std::abort();
         }
     }
-    std::cout << std::left << std::setw(28) << "random quartics"
-              << kRandomRounds << " 组：三分与导数二分都命中解析峰点" << std::endl;
+    std::cout << std::left << std::setw(28) << "random quartics" << kRandomRounds
+              << " 组：三分与导数二分都命中解析峰点" << std::endl;
 
     // 4) 整数三分：严格单峰的随机序列，与线性扫描对拍
     for (int round = 0; round < kIntegerRounds; ++round) {
@@ -246,13 +247,13 @@ int main() {
         const int got = IntegerPeakIndex(values);
         const int want = BrutePeakIndex(values);
         if (got != want) {
-            std::cout << "FAIL: integer round " << round << " length=" << length
-                      << " got=" << got << " want=" << want << std::endl;
+            std::cout << "FAIL: integer round " << round << " length=" << length << " got=" << got
+                      << " want=" << want << std::endl;
             std::abort();
         }
     }
-    std::cout << std::left << std::setw(28) << "strict unimodal ints"
-              << kIntegerRounds << " 组：整数三分与线性扫描一致" << std::endl;
+    std::cout << std::left << std::setw(28) << "strict unimodal ints" << kIntegerRounds
+              << " 组：整数三分与线性扫描一致" << std::endl;
 
     // 5) 平台反例：三分丢掉真峰，线性「最后上升点」仍然正确
     {
@@ -274,14 +275,14 @@ int main() {
         std::vector<long long> values(length);
         values[0] = static_cast<long long>(random_engine() % 5);
         for (int i = 0; i + 1 < length; ++i) {
-            const long long step = static_cast<long long>(random_engine() % 3);  // 允许 0
+            const long long step = static_cast<long long>(random_engine() % 3); // 允许 0
             values[i + 1] = values[i] + (i < peak ? step : -step);
         }
         const int got = PeakIndexByLastRise(values);
         const int want = BrutePeakIndex(values);
         if (got != want) {
-            std::cout << "FAIL: plateau round " << round << " length=" << length
-                      << " got=" << got << " want=" << want << std::endl;
+            std::cout << "FAIL: plateau round " << round << " length=" << length << " got=" << got
+                      << " want=" << want << std::endl;
             std::abort();
         }
     }
@@ -293,7 +294,7 @@ int main() {
         const int length = 1 + static_cast<int>(random_engine() % 40);
         const int plateau_start = static_cast<int>(random_engine() % length);
         const int plateau_end =
-            plateau_start + static_cast<int>(random_engine() % (length - plateau_start));
+                plateau_start + static_cast<int>(random_engine() % (length - plateau_start));
         std::vector<long long> values(length);
         values[0] = static_cast<long long>(random_engine() % 5);
         for (int i = 0; i + 1 < length; ++i) {
@@ -309,9 +310,9 @@ int main() {
         const int got = PeakIndexByBisection(values);
         const int want = BrutePeakIndex(values);
         if (got != want) {
-            std::cout << "FAIL: top plateau round " << round << " length=" << length
-                      << " plateau=[" << plateau_start << "," << plateau_end
-                      << "] got=" << got << " want=" << want << std::endl;
+            std::cout << "FAIL: top plateau round " << round << " length=" << length << " plateau=["
+                      << plateau_start << "," << plateau_end << "] got=" << got << " want=" << want
+                      << std::endl;
             std::abort();
         }
     }

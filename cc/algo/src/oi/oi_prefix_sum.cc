@@ -34,10 +34,10 @@
  * 参考：https://oi-wiki.org/basic/prefix-sum/
  */
 
-#include "../include/fwd.h"
-
 #include <cassert>
-#include <random>  // fwd.h 未包含：随机对拍需要 mt19937 / 取模取样
+#include <random> // fwd.h 未包含：随机对拍需要 mt19937 / 取模取样
+
+#include "../include/fwd.h"
 
 /**
  * LeetCode 1292. Maximum Side Length of a Square with Sum Less than or Equal to Threshold
@@ -89,8 +89,8 @@ public:
 
 private:
     // 是否存在边长 len 的可行子方阵：(i, j) 为右下角，左上角为 (i-len, j-len)
-    static bool Fits(const std::vector<std::vector<long long>>& prefix, int len, int rows,
-                     int cols, int threshold) {
+    static bool Fits(const std::vector<std::vector<long long>>& prefix, int len, int rows, int cols,
+                     int threshold) {
         for (int i = len; i <= rows; ++i) {
             for (int j = len; j <= cols; ++j) {
                 const long long sum = prefix[i][j] - prefix[i - len][j] - prefix[i][j - len] +
@@ -127,7 +127,7 @@ int BruteForce(const std::vector<std::vector<int>>& mat, int threshold) {
 // 期望值一律由基线现场算出，不抄「记忆里的样例答案」
 void Check(const std::vector<std::vector<int>>& mat, int threshold) {
     Solution solution;
-    std::vector<std::vector<int>> input = mat;  // 主解法不得改写入参
+    std::vector<std::vector<int>> input = mat; // 主解法不得改写入参
     const int got = solution.maxSideLength(input, threshold);
     const int want = BruteForce(mat, threshold);
     if (got != want) {
@@ -135,20 +135,20 @@ void Check(const std::vector<std::vector<int>>& mat, int threshold) {
                   << std::endl;
     }
     assert(got == want);
-    assert(input == mat);  // 入参保持原样
+    assert(input == mat); // 入参保持原样
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     // 1) 固定用例（期望值由基线算出）
     Check({{1, 1, 3, 2, 4, 3, 2}, {1, 1, 3, 2, 4, 3, 2}, {1, 1, 3, 2, 4, 3, 2}}, 4);
-    Check({{1, 1, 1, 1}, {1, 0, 0, 0}}, 0);  // 只有单格 0 可行 -> 1
-    Check({{2, 2}, {2, 2}}, 1);              // 单格 2 已超阈值 -> 0
-    Check({{5}}, 4);                         // 单格超阈值 -> 0
-    Check({{5}}, 5);                         // 单格刚好等于阈值 -> 1
-    Check(std::vector<std::vector<int>>(2, std::vector<int>(5, 1)), 6);    // 非方阵 -> 2
-    Check(std::vector<std::vector<int>>(3, std::vector<int>(3, 9)), 8);    // 全超阈值 -> 0
+    Check({{1, 1, 1, 1}, {1, 0, 0, 0}}, 0); // 只有单格 0 可行 -> 1
+    Check({{2, 2}, {2, 2}}, 1);             // 单格 2 已超阈值 -> 0
+    Check({{5}}, 4);                        // 单格超阈值 -> 0
+    Check({{5}}, 5);                        // 单格刚好等于阈值 -> 1
+    Check(std::vector<std::vector<int>>(2, std::vector<int>(5, 1)), 6); // 非方阵 -> 2
+    Check(std::vector<std::vector<int>>(3, std::vector<int>(3, 9)), 8); // 全超阈值 -> 0
 
     // 2) 随机对拍：小规模下基线足够快，覆盖方阵/长条/全 0/threshold 极端值
     std::mt19937 random_engine(20261107);
@@ -156,7 +156,7 @@ int main() {
     for (int round = 0; round < kRounds; ++round) {
         const int rows = 1 + static_cast<int>(random_engine() % 6);
         const int cols = 1 + static_cast<int>(random_engine() % 6);
-        const int max_value = static_cast<int>(random_engine() % 4);  // 元素 0..3
+        const int max_value = static_cast<int>(random_engine() % 4); // 元素 0..3
         std::vector<std::vector<int>> mat(rows, std::vector<int>(cols, 0));
         int total = 0;
         for (auto& row : mat) {

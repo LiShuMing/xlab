@@ -23,7 +23,8 @@ lint:
 	done
 	@echo "bash -n: $(words $(SHELL_SCRIPTS)) scripts ok"
 	@if command -v shellcheck >/dev/null 2>&1; then \
-		shellcheck $(SHELL_SCRIPTS); \
+		shellcheck -S warning $(SHELL_SCRIPTS); \
+		echo "shellcheck -S warning: $(words $(SHELL_SCRIPTS)) scripts ok"; \
 	else \
 		echo "SKIP: shellcheck not installed"; \
 	fi

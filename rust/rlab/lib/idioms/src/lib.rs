@@ -19,5 +19,6 @@ pub mod atomics;
 pub mod expr;
 pub mod futures;
 pub mod iterators;
+pub mod lru;
 pub mod ownership;
 pub mod traits;

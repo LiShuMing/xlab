@@ -9,21 +9,22 @@ int main() {
         // 特意先加 0-1，再加 1-2，随后删除更早加入的 0-1：
         // 普通并查集不能直接删这条旧边，但时间树能把它变为局部分支里的回滚。
         const std::vector<oi::Operation> operations = {
-                {Kind::Add, 0, 1},     // t=0：A-B
-                {Kind::Add, 1, 2},     // t=1：A-B-C
-                {Kind::Query, 0, 2},   // t=2：YES
-                {Kind::Remove, 0, 1},  // t=3：A    B-C
-                {Kind::Query, 0, 2},   // t=4：NO
-                {Kind::Add, 0, 2},     // t=5：A-C-B
-                {Kind::Query, 0, 1},   // t=6：YES
-                {Kind::Remove, 0, 2},  // t=7：A    B-C
-                {Kind::Query, 0, 1},   // t=8：NO；1-2 到输入结束仍然活跃
+                {Kind::Add, 0, 1},    // t=0：A-B
+                {Kind::Add, 1, 2},    // t=1：A-B-C
+                {Kind::Query, 0, 2},  // t=2：YES
+                {Kind::Remove, 0, 1}, // t=3：A    B-C
+                {Kind::Query, 0, 2},  // t=4：NO
+                {Kind::Add, 0, 2},    // t=5：A-C-B
+                {Kind::Query, 0, 1},  // t=6：YES
+                {Kind::Remove, 0, 2}, // t=7：A    B-C
+                {Kind::Query, 0, 1},  // t=8：NO；1-2 到输入结束仍然活跃
         };
         std::cout << "=== 0. 操作时间表（0=A, 1=B, 2=C）===\n";
         for (std::size_t t = 0; t < operations.size(); ++t) {
             const auto& op = operations[t];
-            const char* name = op.kind == Kind::Add ? "ADD   "
-                               : op.kind == Kind::Remove ? "REMOVE" : "QUERY ";
+            const char* name = op.kind == Kind::Add      ? "ADD   "
+                               : op.kind == Kind::Remove ? "REMOVE"
+                                                         : "QUERY ";
             std::cout << "t=" << t << ' ' << name << ' ' << op.u << '-' << op.v << '\n';
         }
 

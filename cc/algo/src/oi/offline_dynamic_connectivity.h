@@ -163,8 +163,8 @@ public:
     void explainSchedule(std::ostream& out) const {
         out << "=== 1. 生存区间（左闭右开）与时间树上的存放位置 ===\n";
         for (const Lifetime& life : lifetimes_) {
-            out << "EDGE " << life.edge.first << '-' << life.edge.second << " alive=["
-                << life.begin << ',' << life.end << ")\n";
+            out << "EDGE " << life.edge.first << '-' << life.edge.second << " alive=[" << life.begin
+                << ',' << life.end << ")\n";
             // 与 insert 使用相同的区间拆分规则，但只输出位置，不修改 buckets。
             explainPlacement(1, 0, times_, life.begin, life.end, out, 1);
         }
@@ -190,7 +190,8 @@ private:
             case Kind::Remove: {
                 const auto found = active.find(edge);
                 if (found == active.end()) {
-                    throw std::invalid_argument("remove inactive edge at time " + std::to_string(t));
+                    throw std::invalid_argument("remove inactive edge at time " +
+                                                std::to_string(t));
                 }
                 // 删除时刻不属于生存区间。将来可以重新加入，形成另一个不相交区间。
                 lifetimes_.push_back({edge, found->second, t});
@@ -225,8 +226,8 @@ private:
                                  std::ostream& out, int depth) {
         if (begin >= right || end <= left) return;
         if (begin <= left && right <= end) {
-            out << std::string(static_cast<std::size_t>(depth) * 2, ' ')
-                << "STORE node=" << node << " interval=[" << left << ',' << right << ")\n";
+            out << std::string(static_cast<std::size_t>(depth) * 2, ' ') << "STORE node=" << node
+                << " interval=[" << left << ',' << right << ")\n";
             return;
         }
         const int mid = left + (right - left) / 2;
@@ -237,17 +238,18 @@ private:
     void dfs(int node, int left, int right, RollbackDsu& dsu, std::vector<Answer>& answers,
              std::ostream* trace, int depth) const {
         const auto checkpoint = dsu.snapshot();
-        const std::string indent = trace ? std::string(static_cast<std::size_t>(depth) * 2, ' ') : "";
+        const std::string indent =
+                trace ? std::string(static_cast<std::size_t>(depth) * 2, ' ') : "";
         if (trace) {
-            *trace << indent << "ENTER [" << left << ',' << right << ") snapshot="
-                   << checkpoint << " | " << dsu.state() << '\n';
+            *trace << indent << "ENTER [" << left << ',' << right << ") snapshot=" << checkpoint
+                   << " | " << dsu.state() << '\n';
         }
         for (const Edge& edge : buckets_[node]) {
             const bool merged = dsu.unite(edge.first, edge.second);
             if (trace) {
-                *trace << indent << "  " << (merged ? "APPLY " : "SKIP  ") << edge.first
-                       << '-' << edge.second << " stack=" << dsu.snapshot() << " | "
-                       << dsu.state() << '\n';
+                *trace << indent << "  " << (merged ? "APPLY " : "SKIP  ") << edge.first << '-'
+                       << edge.second << " stack=" << dsu.snapshot() << " | " << dsu.state()
+                       << '\n';
             }
         }
 
@@ -260,8 +262,8 @@ private:
                 const bool connected = dsu.connected(op.u, op.v);
                 answers.push_back({left, op.u, op.v, connected});
                 if (trace) {
-                    *trace << indent << "  QUERY t=" << left << ' ' << op.u << '~' << op.v
-                           << " => " << (connected ? "YES" : "NO") << '\n';
+                    *trace << indent << "  QUERY t=" << left << ' ' << op.u << '~' << op.v << " => "
+                           << (connected ? "YES" : "NO") << '\n';
                 }
             }
         } else {
@@ -285,4 +287,4 @@ private:
     std::vector<std::vector<Edge>> buckets_;
 };
 
-}  // namespace oi
+} // namespace oi

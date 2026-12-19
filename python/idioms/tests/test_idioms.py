@@ -8,6 +8,7 @@ import unittest
 from py_idioms.asyncio_concurrency import SingleFlight, gather_structured
 from py_idioms.data_model import MetricSample, RingBuffer, WorkerProfile
 from py_idioms.iterators_context import chunked, run_with_dynamic_resources, sliding_window
+from py_idioms.lru_cache import CacheStats, LruCache
 from py_idioms.runtime_perf import (
     DictPoint,
     SlotsPoint,
@@ -170,6 +171,41 @@ class RuntimePerfTests(unittest.TestCase):
         dict_size = instance_footprint_bytes(DictPoint(1.0, 2.0, 3.0))
         slots_size = instance_footprint_bytes(SlotsPoint(1.0, 2.0, 3.0))
         self.assertLess(slots_size, dict_size)
+
+
+class RosettaLruCacheTests(unittest.TestCase):
+    def test_promotes_on_get_and_evicts_lru(self) -> None:
+        now = 1000.0
+        cache: LruCache[str, int] = LruCache(2, clock=lambda: now)
+        cache.put("a", 1)
+        cache.put("b", 2)
+        self.assertEqual(cache.get("a"), 1)
+
+        cache.put("c", 3)
+        self.assertIsNone(cache.get("b"))
+        self.assertEqual(cache.get("a"), 1)
+        self.assertEqual(cache.get("c"), 3)
+        self.assertEqual(cache.stats(), CacheStats(hits=3, misses=1, evictions=1, expirations=0))
+
+    def test_purges_expired_entries_before_evicting_live_entries(self) -> None:
+        now = 5000.0
+        cache: LruCache[str, str] = LruCache(2, clock=lambda: now)
+        cache.put("short", "v1", ttl=5.0)
+        cache.put("long", "v2", ttl=60.0)
+
+        now += 5.0
+        cache.put("fresh", "v3")
+        self.assertIsNone(cache.get("short"))
+        self.assertEqual(cache.get("long"), "v2")
+        self.assertEqual(cache.get("fresh"), "v3")
+        self.assertEqual(cache.stats(), CacheStats(hits=2, misses=1, evictions=0, expirations=1))
+
+    def test_rejects_invalid_capacity_and_negative_ttl(self) -> None:
+        with self.assertRaises(ValueError):
+            LruCache(0)
+        cache: LruCache[str, int] = LruCache(1, clock=lambda: 0.0)
+        with self.assertRaises(ValueError):
+            cache.put("k", 1, ttl=-1.0)
 
 
 if __name__ == "__main__":

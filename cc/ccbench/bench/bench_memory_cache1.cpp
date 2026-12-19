@@ -22,11 +22,13 @@ constexpr size_t MAX_ARRAY_SIZE_L3 = FACTOR * LEVEL3_CACHE_SIZE / CACHE_LINESIZE
 constexpr size_t MAX_ARRAY_SIZE_MEMORY = LEVEL3_CACHE_SIZE * 16 / CACHE_LINESIZE;
 
 constexpr const size_t ITERATOR_TIMES =
-        std::max(MAX_ARRAY_SIZE_L1, std::max(MAX_ARRAY_SIZE_L2, std::max(MAX_ARRAY_SIZE_L3, MAX_ARRAY_SIZE_MEMORY)));
+        std::max(MAX_ARRAY_SIZE_L1,
+                 std::max(MAX_ARRAY_SIZE_L2, std::max(MAX_ARRAY_SIZE_L3, MAX_ARRAY_SIZE_MEMORY)));
 
 // Size of Item equals to CACHE_LINESIZE
 struct Item {
     int value;
+
 private:
     int pad[CACHE_LINESIZE / 4 - 1];
 };

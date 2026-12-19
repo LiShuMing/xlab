@@ -89,6 +89,7 @@ Rules for `labs/` (details in [labs/README.md](labs/README.md), mechanically enf
   (no `sorry`, `admit`, or custom axioms; warnings fail builds).
 - **Unified lab & tree dispatcher** ([tools/lab.py](tools/lab.py)):
   ```bash
+  python3 tools/lab.py env               # audit all compilers, linters, runtimes & submodules
   python3 tools/lab.py list --all        # inspect labs + language trees, tiers, and contracts
   python3 tools/lab.py test <target>     # run manifest offline_test (lab or tree, e.g. typescript)
   python3 tools/lab.py doctor <target>   # run host/env diagnostics (Tier 3 labs & language trees)

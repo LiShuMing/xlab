@@ -8,19 +8,16 @@
 // 32-bit Fowler-Noll-Vo hash func
 // https://en.wikipedia.org/wiki/Fowler–Noll–Vo_hash_function
 uint32_t ConsistentHash::FNVHash(const std::string& key) {
-    const int p = 16777619;
-    uint32_t hash = 2166136261;
-    for (int idx = 0; idx < key.size(); ++idx) {
-        hash = (hash ^ key[idx]) * p;
+    constexpr uint32_t kPrime = 16777619u;
+    uint32_t hash = 2166136261u;
+    for (size_t idx = 0; idx < key.size(); ++idx) {
+        hash = (hash ^ static_cast<uint8_t>(key[idx])) * kPrime;
     }
     hash += hash << 13;
     hash ^= hash >> 7;
     hash += hash << 3;
     hash ^= hash >> 17;
     hash += hash << 5;
-    if (hash < 0) {
-        hash = -hash;
-    }
     return hash;
 }
 
@@ -65,6 +62,7 @@ std::string ConsistentHash::GetServerIndex(const std::string& key) {
     if (it == serverNodes.end()) {
         if (serverNodes.empty()) {
             std::cout << "no available nodes" << '\n';
+            return "";
         }
         return serverNodes.begin()->second;
     }
