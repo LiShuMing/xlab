@@ -71,6 +71,13 @@ shuming.li <ming.moriarty@gmail.com>
 6. commit/amend 后读取实际生成的 Git 对象，重新核验作者、提交者、提交内容和说明长度，
    同时检查工作区状态。hook 修改内容后必须重查；HEAD、index 或工作区变化后重核相关检查。
    无法完成核验时如实报告，不宣称“已确认安全”。
+7. 推荐每次提交/推送前直接执行本仓同源守卫命令链，减少手工核验遗漏：
+
+   ```sh
+   python3 tools/check_repo_hygiene.py --base origin/main --head HEAD
+   python3 tools/check_formatting.py
+   git log --format='%h | %an <%ae> | %cn <%ce> | %s' origin/main..HEAD
+   ```
 
 本规则不授予自动 commit/push、改写历史、安装 hook、修改 CI 或全局配置的权限。
 需要技术强制拦截（hook/CI）时，应作为单独授权的实现任务。

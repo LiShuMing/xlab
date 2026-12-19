@@ -3,37 +3,54 @@
 Canonical root instruction entry point for AI coding agents working in `xlab`
 (https://github.com/LiShuMing/xlab).
 
-## Mandatory Repository Rules
+## Read Order & Mandatory Rules
 
-Before starting any task, read [RULES.md](RULES.md). Its Gmail-only commit identity
-(`shuming.li <ming.moriarty@gmail.com>`) and public-content/credential safety
-requirements apply to every agent, delegated worker, and subtree. Re-read
-[RULES.md](RULES.md) before creating or rewriting commits or pushing. Subdirectory
-instructions may tighten these rules but must not relax them.
+1. Read [RULES.md](RULES.md) first (and re-read before any commit, amend, rewrite, or push).
+   Gmail-only identity (`shuming.li <ming.moriarty@gmail.com>`) and public-content/credential
+   safety apply to every agent, worker, and subtree; local guides may only tighten them.
+2. Read this file for repo-wide placement, reuse, tier contracts, and verification rules.
+3. Read the nearest nested `<module>/AGENTS.md` and `<module>/README.md` before editing code.
+
+### Task Routes
+
+| Task or path | Read before editing |
+| --- | --- |
+| Adding or restructuring a lab | [labs/README.md](labs/README.md), [tools/modules.toml](tools/modules.toml), [.ai/skills/new-lab/SKILL.md](.ai/skills/new-lab/SKILL.md) |
+| Auditing or upgrading a lab's quality / tier | [.ai/skills/lab-quality-audit/SKILL.md](.ai/skills/lab-quality-audit/SKILL.md), [.ai/skills/tier-promotion/SKILL.md](.ai/skills/tier-promotion/SKILL.md) |
+| Changing toolchains, linters, or language versions | [docs/playbooks/tools/agent-toolchains.md](docs/playbooks/tools/agent-toolchains.md), [tools/modules.toml](tools/modules.toml) |
+| Editing `docs/` or formatting prose/paths | [docs/README.md](docs/README.md), [FORMATTING.md](FORMATTING.md) |
+| Editing `tools/` or CI scope routing | [tools/ci_scope.py](tools/ci_scope.py), [tools/lab.py](tools/lab.py), [tools/test_lab_contracts.py](tools/test_lab_contracts.py) |
+| Finding which directory owns a topic | [PROJECTS.md](PROJECTS.md) (**sole project index**) |
 
 ## Document Role & Single Source of Truth
 
 - [RULES.md](RULES.md) — Mandatory commit identity and public-content/credential safety.
-- `AGENTS.md` — Durable engineering rules, placement, toolchains, and style (this file).
-- [PROJECTS.md](PROJECTS.md) — **Sole project index and task-routing table** (do not duplicate
-  directory trees or migration tables here; update `PROJECTS.md` whenever adding/moving/removing a project).
+- `AGENTS.md` — Repo-wide governance, routing, reuse, and verification discipline (this file).
+- [PROJECTS.md](PROJECTS.md) — Sole project index (do not duplicate trees here; sync on add/move/remove).
 - [README.md](README.md) — Human-facing overview, quick start, and [build/CI scope](README.md#build-and-ci-scope).
-- [docs/README.md](docs/README.md) — Seven-section Obsidian knowledge vault (`design/`, `systems/`, `playbooks/`, `qa/`, `notes/`, `contracts/`, `archive/`; no root site generator).
-- [tools/modules.toml](tools/modules.toml) — Machine-readable module tier, Ruff/CI scope, and allowed cross-lab dependency manifest.
-- [docs/playbooks/tools/agent-toolchains.md](docs/playbooks/tools/agent-toolchains.md) — Detailed per-language stack, build, style, and testing companion reference.
-- [FORMATTING.md](FORMATTING.md) — Path, placeholder, and text formatting conventions.
+- [tools/modules.toml](tools/modules.toml) — Machine-readable module tiers, languages, offline test commands, Ruff/CI scopes, and allowed cross-lab dependencies.
+- Keep `README.md` / `Makefile` as the source of run commands; do not duplicate long command catalogues into `AGENTS.md`. Keep long-term backlogs in `ROADMAP.md` or `docs/design/`, not inside `AGENTS.md`.
 
-## Language Policy
+## Language Policy & Shared Capability Reuse
 
-- **Primary engineering languages**: **Python, Rust, Go, TypeScript**. Default to these four
-  for all new engineering projects, services, tools, and mechanism labs.
-- **C++ (`cc/`) is NOT an engineering language here**: existing `cc/` modules are kept only as
-  historical reference, algorithm practice, and low-level study. Do not choose C++ for new
-  engineering work unless explicitly requested.
+- **Primary engineering languages**: **Python, Rust, Go, TypeScript**. Default to these four for all
+  new projects, tools, and mechanism labs.
+- **C++ (`cc/`)**: historical reference, algorithm practice, and low-level/hardware labs only; do
+  not choose C++ for new engineering work unless explicitly requested.
 - **Other / learning languages**: Java (`java/`), OCaml (`ocaml/`), Lean 4 (`lean4/`), Shell
   (`shell/`). Haskell was owner-retired; do not restore its roots.
+- **Reuse before hand-rolling**:
+  - For LLM clients/retries/usage ledgers, SQLite/vector persistence, retrieval fusion, URL
+    canonicalization, redaction, atomic writes, or circuit breakers, depend directly on the public
+    library `norma` (`https://github.com/LiShuMing/norma`) rather than writing dual-track fallbacks
+    or local SDK wrappers.
+  - For cross-lab benchmark envelopes (`bench-report-v1`) and offline HTML/Markdown reports, reuse
+    [labs/libs/](labs/libs/) and [labs/lab-viewer/](labs/lab-viewer/).
+  - **Zero-dependency exception**: hand-rolling stdlib-only mechanisms is allowed only when teaching
+    or benchmarking the mechanism itself is the lab's core goal (e.g. `labs/k8s-lab`, `labs/tinykv`,
+    `labs/counting`, `labs/cache`, `labs/hashmap`) and is declared in that lab's `AGENTS.md`.
 
-## Project Placement
+## Project Placement & Module Tier Contracts
 
 One directory answers one organizing dimension — decide the home before creating a path:
 
@@ -44,38 +61,38 @@ One directory answers one organizing dimension — decide the home before creati
 | knowledge without runnable code | `docs/` | the content survives deleting all code |
 | the repository itself | `tools/` | it serves the repo, not a topic |
 
-Rules for `labs/` (details in [labs/README.md](labs/README.md)):
+Rules for `labs/` (details in [labs/README.md](labs/README.md), mechanically enforced by
+[tools/test_lab_isolation.py](tools/test_lab_isolation.py) and
+[tools/test_lab_contracts.py](tools/test_lab_contracts.py)):
 
-- The language layer never appears at topic level; `c/`/`rust/`/`python/` appears at leaf level
-  only when one experiment has a second implementation.
-- An experiment is a self-contained unit (not a library); `labs/<topic>/Makefile` only dispatches.
-- Shared code moves up, never sideways (`labs/<topic>/common/` or `labs/libs/`). Cross-topic
-  relative references such as `../python/...` fail `tools/test_lab_isolation.py`.
-- Single-language applications stay in their language tree (`python/projects/py-toydb`,
-  `strata-review`); mechanism reproductions belong in `labs/` even when one language suffices.
+- Language names never appear at topic level (`c/`/`rust/`/`python/` only at leaf level for
+  multi-language implementations of one topic).
+- Shared code moves up (`labs/<topic>/common/` or `labs/libs/`), never sideways; undeclared cross-lab
+  or sibling-language relative imports fail `test_lab_isolation.py`.
 - Adding, moving, or removing a lab must update [labs/README.md](labs/README.md),
-  [PROJECTS.md](PROJECTS.md), [tools/modules.toml](tools/modules.toml), and any affected CI path filters.
+  [PROJECTS.md](PROJECTS.md), [tools/modules.toml](tools/modules.toml), and affected CI scopes.
+- **Tier contracts** (declared in `tools/modules.toml`, enforced by `test_lab_contracts.py`):
+  - **Tier 1 (Core foundation)**: `README.md` + `AGENTS.md` (≤ 150 lines) + `offline_test` + strict
+    formatting (`ruff_format = true` / `rustfmt` / `gofmt` / `tsc --strict`) + declared `layers` where applicable.
+  - **Tier 2 (Offline-reproducible lab)**: `README.md` + `AGENTS.md` (≤ 150 lines) + `offline_test`
+    + `network_policy` declared (`forbidden` by default) + all runtime artifacts under `.local/`.
+  - **Tier 3 (Hardware / GPU / kernel / cloud lab)**: `README.md` (explicit host prerequisites) +
+    `AGENTS.md` (≤ 150 lines, offline mock/static boundary) + `doctor` command.
+  - **Tier 4 (Historical / practice archive)**: untouched unless explicitly requested.
 
-## Local Toolchain Environment (`~/.ENVS` & `~/.PROJECTS`)
+## Local Toolchain, Build & Verification
 
-- **Activation**: run `source "$HOME/.ENVS/env.sh"` before invoking `python3`, `pyenv`, `uv`,
-  `jupyter`, `go`, `cargo`, `node`, `tsc`, `tsx`, `pnpm`, `duckdb`, `jq`, or `shellcheck`.
-  Inspect `$HOME/.ENVS/README.md` for installed host versions.
-- **Shared build caches**: reuse `CARGO_TARGET_DIR`, `UV_CACHE_DIR`, `UV_LINK_MODE=hardlink`,
-  and `GOMODCACHE` across worktrees (exported by `~/.ENVS/env.sh` and `orca.yaml`).
-- **Strict secret separation**: `$HOME/.ENVS/` holds toolchains and non-secret metadata only;
-  runtime credentials stay exclusively in `$HOME/.env` (never read/print/commit secrets).
-- **Cross-repo registry (`$HOME/.PROJECTS`)**: keep `$HOME/.PROJECTS` synced whenever repos
-  under `$HOME/work/` are added, cloned, renamed, or removed (`python3 tools/check_workspace_env.py`).
-- **Isolated learning tools**: activate OCaml 5.5.2 and Lean 4.35.0 via `source tools/learning-env.sh`.
-  For Lean 4 proofs: no `sorry`, `admit`, or custom axioms; warnings fail builds.
-
-## Build, Verification & CI Scope
-
-There is no whole-repository build. Before editing a module, read its local `AGENTS.md`, `README.md`,
-and build manifest (see [PROJECTS.md](PROJECTS.md), [WINDOWS.md](WINDOWS.md), and
-[docs/playbooks/tools/agent-toolchains.md](docs/playbooks/tools/agent-toolchains.md)).
-
+- **Activation**: run `source "$HOME/.ENVS/env.sh"` for host toolchains and shared caches
+  (`CARGO_TARGET_DIR`, `UV_CACHE_DIR`, `UV_LINK_MODE=hardlink`, `GOMODCACHE`). Keep secrets strictly
+  in `$HOME/.env`, never in `$HOME/.ENVS/`. OCaml/Lean 4 activate via `source tools/learning-env.sh`
+  (no `sorry`, `admit`, or custom axioms; warnings fail builds).
+- **Unified lab dispatcher** ([tools/lab.py](tools/lab.py)):
+  ```bash
+  python3 tools/lab.py list              # inspect tiers, langs, and contract status
+  python3 tools/lab.py test <lab>        # run the manifest-declared offline_test
+  python3 tools/lab.py doctor <lab>      # run host/env diagnostics (Tier 3 / supported labs)
+  python3 tools/lab.py lint <lab>        # run configured formatter/linter checks
+  ```
 - **Repository guards (run before committing)**:
   ```bash
   python3 -B -m unittest discover -s tools -p 'test_*.py' -v
@@ -83,56 +100,40 @@ and build manifest (see [PROJECTS.md](PROJECTS.md), [WINDOWS.md](WINDOWS.md), an
   python3 tools/check_repo_hygiene.py
   bash tools/healthcheck.sh --fast
   ```
-- **Module defaults**: root CMake covers only portable `cc/cclab` and `labs/runtime/pool`
-  (`CCLAB_PORTABLE_ONLY=ON`; opt-in `-DXLAB_FETCH_DEPENDENCIES=ON`). Rust has no `rust/Cargo.toml`
-  root — run `cargo test` inside `rust/rlab` or the target lab. Go concurrency code (`labs/k8s-lab`)
-  requires `go test -race ./...`. Python projects own their own `pyproject.toml` / `requirements.txt`.
 - **Git submodules**: `.gitmodules` pins **exactly two gitlinks** (`cc/thirdparty/googletest` and
-  `cc/thirdparty/benchmark`). Preserve their hashes/URLs, never restore orphan catalog declarations,
-  and validate with `bash tools/healthcheck.sh`.
+  `cc/thirdparty/benchmark`). Preserve hashes/URLs and never restore orphan declarations.
 
-## Code Style Guidelines
+## Engineering, Testing & Review Discipline
 
-Every change must follow its language's authoritative style guide. Precedence:
-[RULES.md](RULES.md) > module `AGENTS.md` > nearest formatter config > guide below.
-Report style checks honestly — never claim a tool ran if it is unavailable.
+Precedence: [RULES.md](RULES.md) > module `AGENTS.md` > nearest formatter config >
+[docs/playbooks/tools/agent-toolchains.md](docs/playbooks/tools/agent-toolchains.md).
 
-| Language | Authoritative guide | Local enforcement |
-| --- | --- | --- |
-| Python | [PEP 8](https://peps.python.org/pep-0008/) + [Google Python Style](https://google.github.io/styleguide/pyguide.html) | module `pyproject.toml` (`ruff`), type hints |
-| Rust | [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/) | `cargo fmt --check`, `cargo clippy` |
-| Go | [Effective Go](https://go.dev/doc/effective_go) | `gofmt`, `go vet`, `golangci-lint` |
-| JS/TS | [Google JS/TS Style](https://google.github.io/styleguide/) | module Prettier/ESLint, `tsc` |
-| C/C++ | [Google C++ Style](https://google.github.io/styleguide/cppguide.html) | `.clang-format` (col 100, 4-space), `.clang-tidy` |
-| Java | [Google Java Style](https://google.github.io/styleguide/javaguide.html) | module Gradle/Maven checks |
-| Shell | [Google Shell Style](https://google.github.io/styleguide/shellguide.html) | `#!/usr/bin/env bash`, `set -euo pipefail`, `bash -n`, `shellcheck` |
-| OCaml / Lean 4 | Dune / Lake standard conventions | `dune build`, `lake build` |
+- **Explicit > implicit**: resolve defaults at a boundary (`resolve(request) -> Spec`), never hide
+  magic fallbacks deep in execution paths; fail loud on misconfiguration.
+- **Direct code over speculative abstraction**: write the concrete algorithm first; extract helpers
+  only when ≥ 2 real call sites need the variation. Cut uncalled options, flags, and dead wrappers.
+- **No silent error swallowing**: never add bare `except: pass`; name the specific exception and
+  explain why when suppressing it. Keep comments focused on *why* and invariants, not narrating code.
+- **Testing discipline**:
+  - Answer four questions before writing tests: module responsibility, I/O contract, failure guarded,
+    and cheapest layer that catches it. Extend existing suites before creating new files.
+  - Tests must be deterministic and offline by default: bind loopback (`127.0.0.1:0` / `[::1]:0`),
+    inject clocks/fakes instead of `sleep`-then-assert, and never read real `$HOME/.env` or call
+    live APIs/clouds unless explicitly opt-in.
+  - **Truthful verification**: report `passed`, `failed`, `skipped`, `blocked`, and `never-run`
+    separately. Never report skipped suites or formatting alone as passing behavior checks.
+- **Pre-commit maintainer self-review**: inspect `git diff --stat` and full staged diff; verify
+  every modified lab's `README.md`/`AGENTS.md` still matches actual directories, flags, and commands.
 
-### Engineering Principles
+## Security, Artifacts & Repository Skills
 
-- **Prefer direct code over speculative abstraction**: write the concrete algorithm first;
-  introduce templates, callbacks, or wrappers only when ≥2 real call sites need the variation.
-  No speculative hooks, empty virtuals, or single-value flags. Comments explain *why* and invariants.
-- **Language specifics** (full details in [docs/playbooks/tools/agent-toolchains.md](docs/playbooks/tools/agent-toolchains.md)):
-  - **Python**: type hints, `pathlib.Path`, `dataclasses`, isolated `.venv`.
-  - **Rust**: `Result<T, E>` with `?`, `cargo fmt` + `cargo clippy` clean.
-  - **Go**: explicit error handling, no panic in production, `-race` mandatory for concurrent code.
-  - **C++ (legacy/study)**: C++20, RAII, no owning raw pointers, internal helpers in unnamed
-    namespaces, no new `using namespace std;`, `CamelCase` types/methods, `snake_case` locals,
-    `trailing_` members, `kCamelCase` constants.
-- **Technical docs**: source-code anchored claims, honest about gaps/limitations, Chinese for
-  internal notes and English for external reports.
-
-## Security, Artifacts & Multi-Agent Conventions
-
-- **Inspect before commit/push**: follow [RULES.md](RULES.md) §3 — check actual staged Git objects
-  and every outgoing commit; never rely solely on `.gitignore` or a clean working tree.
-- **Never commit runtime state, binaries, or secrets**: `.env*`, `.secrect_key`, `.local/`,
-  `.venv/`, `target/`, `build*/`, SQLite caches, IDE state (`.obsidian/`, `.vscode/`), and
-  packaged installers must stay untracked. New labs must place all runtime outputs under `.local/`.
-- **One `AGENTS.md` per module**: subtree rules, engineering standards, and open backlog/handoff
-  live in `<module>/AGENTS.md` — do not add root `TEAMS.md` or duplicate `RULES.md` / `TODOS.md`.
-- **Key root files**: [RULES.md](RULES.md), `CLAUDE.md` (Claude Code pointer), `.clang-format`,
-  `.clang-tidy`, [PROJECTS.md](PROJECTS.md), [WINDOWS.md](WINDOWS.md), [FORMATTING.md](FORMATTING.md).
-- **Retired roots**: former `docs/books/` sources (76 files) and migrated apps (see
-  [README.md](README.md#migrated-projects)) are retired without stubs; do not recreate them in `xlab`.
+- **Never commit runtime state, binaries, or secrets**: `.env*`, `.secrect_key`, `.local/`, `.venv/`,
+  `target/`, `build*/`, SQLite/model weights, IDE state (`.obsidian/`, `.vscode/`), and packaged
+  installers must stay untracked. New labs write all runtime outputs under `.local/`.
+- **One `AGENTS.md` per lab/module**: do not add root `TEAMS.md` or duplicate `RULES.md` / `TODOS.md`.
+- **Retired roots**: former `docs/books/` (76 files) and migrated apps ([README.md](README.md#migrated-projects))
+  are retired without stubs; do not recreate them in `xlab`.
+- **Repo-local skills (`.ai/skills/`)**: invoke when matching a task —
+  [`new-lab`](.ai/skills/new-lab/SKILL.md),
+  [`lab-quality-audit`](.ai/skills/lab-quality-audit/SKILL.md),
+  [`tier-promotion`](.ai/skills/tier-promotion/SKILL.md).
