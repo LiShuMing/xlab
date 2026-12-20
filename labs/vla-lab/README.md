@@ -13,9 +13,29 @@
 
 ```text
 labs/vla-lab/
+├── AGENTS.md                       # 模块规则 + OpenVLA & LeRobot 双线专题进度与多 Agent 交接台账
 ├── Makefile                        # 统一调度入口（不写死宿主路径）
 ├── README.md                       # 本说明与快速开始
 ├── .gitignore                      # 忽略 .local/ 运行产物与视频
+├── openvla-study/                  # OpenVLA 架构剖析、6 专题零下载离线实验集与结论沉淀
+│   ├── README.md                   # 架构总览、6 专题计划与已沉淀结论（含专题 1 精讲）
+│   ├── _common.py                  # 动态加载 OPENVLA_DIR、轻量 RLDS stub 与微型离线模型
+│   ├── debug_openvla_flow.py       # 0->1 全景调试脚本（ActionTokenizer -> Forward -> predict_action）
+│   ├── t1_action_tokenizer.py      # 专题 1：256-bin 边界、q01/q99 vs min/max、29871 空 Token
+│   ├── t2_vision_and_forward.py    # 专题 2：双视觉融合、LayerScale 补丁、Projector、5 Stage 冻结
+│   ├── t3_rlds_oxe_pipeline.py     # 专题 3：OXE Magic Soup++ 权重、多本体配置、RLDSBatchTransform
+│   ├── t4_fsdp_training_strategy.py# 专题 4：VLARegistry 矩阵、FSDP Auto-Wrap、梯度累积与调度
+│   ├── t5_lora_deploy_eval.py      # 专题 5：PEFT LoRA all-linear + merge、json_numpy、LIBERO 陷阱
+│   ├── t6_architecture_evolution.py# 专题 6：OpenVLA 自回归 vs OFT 并行解码 & FAST DCT 压缩
+│   └── run_all.py                  # 一键顺序运行 6 专题并生成 .local/openvla-study-summary.md
+├── lerobot-study/                  # LeRobot v0.7.2 架构、VLA 生产机理与实机 MPS 消融专题
+│   ├── README.md                   # LeRobot 6 层架构、E2E 评测脉络、VLA System 2/1 生产全景与源码导航
+│   ├── RESULTS.md                  # 专题 #1 实测总账（ENV 归一化 A/B + 16 组消融实测数据）
+│   ├── topics/
+│   │   └── 01-diffusion-action-chunking.md  # 专题 #1 完整研究报告（含 Flow Matching 源码桥接与 3 工程坑）
+│   ├── results/                    # 轻量去敏实验 JSON 快照（topic01_ablation / train_curve）
+│   ├── t1_diffusion_train.py       # 专题 #1: PushT Keypoints DiffusionPolicy 快速 EMA 训练与归一化对照
+│   └── t1_diffusion_ablation.py    # 专题 #1: 16 组 DDPM/DDIM 步数 + Action Chunk 视野消融与 MP4 录像导出
 └── scripts/
     ├── setup.sh                    # 两仓浅克隆/快进拉取、uv sync 构建隔离环境与体检
     ├── lerobot_sim_smoke.py        # PushT / ALOHA / MetaWorld 三套仿真闭环冒烟与录像导出
@@ -52,7 +72,21 @@ make blackbox-demo
 
 # 7. 纯位控盲打 vs 500Hz 恒力导纳闭环双臂对拍 -> 并排 HUD 对比视频与报告（-> .local/blackbox-compare/）
 make blackbox-compare
+
+# 8. OpenVLA 轻量调试环境 + 0->1 全景流 + 6 专题零下载实验回归（-> .local/openvla-study-summary.md）
+make sync-openvla && make openvla-flow && make openvla-study
+
+# 9. 按专题逐个精读实验（t1..t6，详见 openvla-study/README.md 与 AGENTS.md 交接台账）
+make openvla-topic TOPIC=t1
+
+# 10. LeRobot 专题 #1：PushT Keypoints Diffusion EMA 训练 + 16 组 DDPM/DDIM & Chunk 消融 + 回放视频
+make lerobot-train && make lerobot-ablation && make lerobot-videos
 ```
+
+深度研究入口：
+- 多 Agent 双线交接台账：[AGENTS.md](AGENTS.md)
+- OpenVLA 架构与 6 专题：[openvla-study/README.md](openvla-study/README.md)
+- LeRobot 架构与 VLA 生产全景：[lerobot-study/README.md](lerobot-study/README.md) · [lerobot-study/RESULTS.md](lerobot-study/RESULTS.md) · [专题 #1 报告](lerobot-study/topics/01-diffusion-action-chunking.md)
 
 ---
 

@@ -9,14 +9,15 @@ PYTHON_VERSION="${PYTHON_VERSION:-3.12}"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/setup.sh [--check | --clone | --pull | --sync-lerobot | --all]
+Usage: scripts/setup.sh [--check | --clone | --pull | --sync-lerobot | --sync-openvla | --all]
 
 Options:
   --check         检查宿主工具链、GPU/MPS、两仓提交与 .venv 状态
   --clone         只浅克隆 lerobot 与 openvla 主干（--depth 1 --single-branch）
   --pull          快进拉取两仓主干最新提交
   --sync-lerobot  基于 uv.lock 构建 lerobot 仿真与 VLA 隔离虚拟环境
-  --all           依次执行 --clone + --sync-lerobot + --check
+  --sync-openvla  在 OPENVLA_DIR 下用 uv 构建轻量 Python 3.10 调试环境（跳过 tensorflow/flash-attn）
+  --all           依次执行 --clone + --sync-lerobot + --sync-openvla + --check
 EOF
 }
 
@@ -74,6 +75,28 @@ sync_lerobot() {
   (cd "$LEROBOT_DIR" && uv sync --frozen --python "$PYTHON_VERSION" "${extras[@]}")
 }
 
+sync_openvla() {
+  if [[ ! -d "$OPENVLA_DIR/.git" ]]; then
+    echo "ERROR: OPENVLA_DIR not found: $OPENVLA_DIR (run --clone first)" >&2
+    exit 1
+  fi
+  if ! command -v uv >/dev/null 2>&1; then
+    echo "ERROR: uv not found in PATH" >&2
+    exit 1
+  fi
+
+  local openvla_py_ver="${OPENVLA_PYTHON_VERSION:-3.10}"
+  echo "[sync] creating lightweight OpenVLA .venv (Python $openvla_py_ver) in $OPENVLA_DIR"
+  uv venv --python "$openvla_py_ver" "$OPENVLA_DIR/.venv"
+  uv pip install --python "$OPENVLA_DIR/.venv/bin/python" \
+    "torch>=2.2.0,<2.5.0" "torchvision>=0.17.0,<0.20.0" \
+    "transformers==4.40.1" "tokenizers==0.19.1" "timm==0.9.10" \
+    "draccus==0.8.0" "einops" "pillow" "numpy<2" "rich" \
+    "sentencepiece==0.1.99" "huggingface_hub<0.26" "accelerate>=0.25.0" \
+    "peft==0.11.1" "json-numpy" "jsonlines" "setuptools"
+  uv pip install --python "$OPENVLA_DIR/.venv/bin/python" --no-deps --no-build-isolation -e "$OPENVLA_DIR"
+}
+
 check_env() {
   echo "=== Host ==="
   uname -a
@@ -102,6 +125,16 @@ PY
   else
     echo "  NOT READY ($LEROBOT_DIR/.venv/bin/python missing)"
   fi
+  echo "=== OpenVLA Lightweight Venv ==="
+  if [[ -x "$OPENVLA_DIR/.venv/bin/python" ]]; then
+    "$OPENVLA_DIR/.venv/bin/python" - <<'PY'
+import sys, timm, torch, transformers
+device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
+print(f"  python={sys.version.split()[0]} torch={torch.__version__} device={device} transformers={transformers.__version__} timm={timm.__version__}")
+PY
+  else
+    echo "  NOT READY ($OPENVLA_DIR/.venv/bin/python missing; run 'make sync-openvla')"
+  fi
 }
 
 if [[ $# -eq 0 ]]; then
@@ -120,10 +153,12 @@ case "$1" in
     pull_shallow "$OPENVLA_DIR"
     ;;
   --sync-lerobot) sync_lerobot ;;
+  --sync-openvla) sync_openvla ;;
   --all)
     clone_shallow "$LEROBOT_REPO" "$LEROBOT_DIR"
     clone_shallow "$OPENVLA_REPO" "$OPENVLA_DIR"
     sync_lerobot
+    sync_openvla
     check_env
     ;;
   -h|--help) usage ;;

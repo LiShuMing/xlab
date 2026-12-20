@@ -22,7 +22,7 @@
 | `llm-system/` | 一体化 LLM 推理引擎、机制对拍与 RLVR 后训练实验台：`engine/`（mini-vLLM、Paged KV、投机解码、Metal MSL / Triton PagedAttention、Sparse MoE）、`training/`（真实 Qwen3 + LoRA + SFT/GRPO + 程序判题）、`bridge/`（用引擎直接驱动真实 Qwen3 GRPO 组采样）与 `mechanisms/`（FlashAttention-2 / RingAttention / Selective SSM 极小对拍实验） | [llm-system/README.md](llm-system/README.md) |
 | `llama-cpp/` | `llama.cpp` 源码架构剖析、RTX 5070 Ti (`sm_120`) + AVX-512 编译基准、异构调度与 `nsys`/`ncu` 分层性能实验台 | [llama-cpp/README.md](llama-cpp/README.md) |
 | `nanojev/` | NanoJev（0.6B 并行 System-1 决策模型）的跨平台构建、权重下载、三原语冒烟与本地服务调度环境（支持 Apple Silicon MPS/CPU 与 CUDA） | [nanojev/README.md](nanojev/README.md) |
-| `vla-lab/` | LeRobot × OpenVLA 开发、仿真与迭代实验台：主干浅克隆/环境同步、PushT/ALOHA/MetaWorld 仿真冒烟、推理延迟×Action Chunking 消融、OpenVLA 256-bin 离散化误差对拍与 MuJoCo 500Hz 六维力黑匣子（Parquet+MP4）原型 | [vla-lab/README.md](vla-lab/README.md) |
+| `vla-lab/` | LeRobot × OpenVLA 开发、仿真与源码研究实验台：主干浅克隆/环境同步、PushT/ALOHA/MetaWorld 仿真冒烟、推理延迟×Action Chunking 消融、OpenVLA 架构剖析与 6 专题零下载离线实验集（`openvla-study/`）、LeRobot 架构全景与 Diffusion 16 组实机消融专题（`lerobot-study/`，含双线多 Agent 交接台账）以及 MuJoCo 500Hz 六维力黑匣子（Parquet+MP4）原型 | [vla-lab/README.md](vla-lab/README.md) |
 | `hashmap/` | 哈希表策略、固定键 perfect hash 对照与离线性能报告 | [hashmap/README.md](hashmap/README.md) |
 | `cache/` | 缓存淘汰与准入：确定性轨迹、策略行为、参数对照和离线报告 | [cache/README.md](cache/README.md) |
 | `raylab/` | Ray 资源调度、数据流水线、shuffle、故障恢复与对象生命周期 | [raylab/README.md](raylab/README.md) |
