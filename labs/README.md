@@ -3,7 +3,7 @@
 这里按「要搞懂的机制」组织，不按「用什么语言写」组织。每个实验自包含：进入目录就能
 构建、运行、复现结论，不读父目录，也不依赖同仓库的其它语言目录。
 
-> 跨实验演进规划与跨机交接清单见 [ROADMAP.md](ROADMAP.md)，迭代进展与基线变更见 [CHANGELOG.md](CHANGELOG.md)，最新跨 Lab 实测总报告见 [DASHBOARD.md](DASHBOARD.md)（交互式离线看板：[DASHBOARD.html](DASHBOARD.html)）。
+> 跨 Lab 离线 HTML 出版页：[基准报告（DASHBOARD.html）](DASHBOARD.html) · [迭代路线图（ROADMAP.html）](ROADMAP.html) · [变更记录（CHANGELOG.html）](CHANGELOG.html)（对应源文件：[ROADMAP.md](ROADMAP.md) / [CHANGELOG.md](CHANGELOG.md)）。
 
 | 主题 | 内容 | 入口 |
 | --- | --- | --- |

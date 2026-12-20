@@ -188,13 +188,42 @@ def cmd_dashboard(
     out: str | None,
     dry_run: bool,
 ) -> int:
-    """Aggregate benchmark JSON reports into a cross-lab catalog dashboard via lab-viewer."""
-    resolved_out = out or ("labs/DASHBOARD.html" if fmt == "html" else "labs/DASHBOARD.md")
+    """Aggregate benchmark JSON reports into cross-lab HTML pages via lab-viewer."""
+    resolved_out = out or ("labs/DASHBOARD.html" if fmt == "html" else "labs/.local/dashboard.md")
     parts = ["node", LAB_VIEWER_CLI, "--catalog"]
     for item in inputs or ["labs"]:
         parts.extend(["--input", item])
     parts.extend(["--format", fmt, "--out", resolved_out])
-    return _run_shell(shlex.join(parts), dry_run=dry_run)
+    rc = _run_shell(shlex.join(parts), dry_run=dry_run)
+    if rc != 0 or fmt != "html" or out is not None:
+        return rc
+
+    # Render sibling roadmap & changelog HTML pages with the shared warm-paper theme.
+    sibling_docs = (
+        ("labs/ROADMAP.md", "labs/ROADMAP.html", "xlab 实验室迭代路线图", "roadmap", "30 Labs · Handoff A–D"),
+        ("labs/CHANGELOG.md", "labs/CHANGELOG.html", "xlab 实验迭代变更记录", "changelog", "Wave 0–2"),
+    )
+    for src_md, dst_html, title, tab, chip in sibling_docs:
+        if not (ROOT / src_md).is_file():
+            continue
+        doc_parts = [
+            "node",
+            LAB_VIEWER_CLI,
+            "--doc",
+            src_md,
+            "--title",
+            title,
+            "--tab",
+            tab,
+            "--chip",
+            chip,
+            "--out",
+            dst_html,
+        ]
+        rc = _run_shell(shlex.join(doc_parts), dry_run=dry_run)
+        if rc != 0:
+            return rc
+    return 0
 
 
 def cmd_diff(
@@ -265,7 +294,7 @@ def main(argv: list[str] | None = None) -> int:
     p_dash.add_argument(
         "--out",
         default=None,
-        help="Output path (default: labs/DASHBOARD.html for html, labs/DASHBOARD.md for markdown)",
+        help="Output path (default: labs/DASHBOARD.html + ROADMAP/CHANGELOG HTML, or labs/.local/dashboard.md)",
     )
     p_dash.add_argument("--dry-run", action="store_true", help="Print command without running")
 

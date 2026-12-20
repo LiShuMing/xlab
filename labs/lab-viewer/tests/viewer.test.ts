@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { parseCli } from "../src/cli.ts";
 import { diffNormalizedReports, renderDiffHtml, renderDiffMarkdown } from "../src/diff.ts";
+import { renderMarkdownDocumentHtml } from "../src/doc_render.ts";
 import { loadReports, normalizeReport, sanitizeOsLabel } from "../src/loader.ts";
 import {
   renderCatalogHtml,
@@ -497,7 +498,45 @@ test("preserves v1.1 provenance, notes, artifacts, computes regression diffs, an
     assert.match(catHtml, /class="page-layout"/);
     assert.match(catHtml, /data-theme-toggle/);
     assert.match(catHtml, /data-toc-filter/);
+    assert.match(catHtml, /ROADMAP\.html/);
+    assert.match(catHtml, /CHANGELOG\.html/);
+    assert.doesNotMatch(catHtml, /href="[^"]*\.md"/);
     assert.match(catHtml, /数据结构与存储/);
+    const docHtml = renderMarkdownDocumentHtml(
+      [
+        "# 路线图",
+        "",
+        "> 见 [CHANGELOG.md](CHANGELOG.md) 与 [DASHBOARD.md](DASHBOARD.md)",
+        "",
+        "## 一、规范",
+        "",
+        "1. **第一项**：说明",
+        "   - 子项 `run`",
+        "2. **第二项**：盈亏点 $N^*$",
+        "",
+        "## Wave 1",
+        "",
+        "- [x] **[`counting`](counting/)**：完成",
+        "  - [x] 子任务见 [counting/RESULTS.md](counting/RESULTS.md)",
+        "",
+        "| Lab | 状态 |",
+        "| --- | --- |",
+        "| [`hashmap`](hashmap/) | `[x]` 已完 / `[H]` 交接 |",
+        "",
+      ].join("\n"),
+      { title: "xlab 路线图", activeTab: "roadmap" },
+    );
+    assert.match(docHtml, /href="CHANGELOG\.html">变更记录<\/a>/);
+    assert.match(docHtml, /href="DASHBOARD\.html">基准报告<\/a>/);
+    assert.doesNotMatch(docHtml, /href="[^"]*\.md"/);
+    assert.doesNotMatch(docHtml, /\[<code>/);
+    assert.match(docHtml, /<strong><code>counting<\/code><\/strong>/);
+    assert.match(docHtml, /<ul class="sub-list">/);
+    assert.match(docHtml, /<em>N<\/em><sup>\*<\/sup>/);
+    assert.match(docHtml, /class="task-mark task-done"/);
+    assert.match(docHtml, /class="status-pill status-done"/);
+    assert.match(docHtml, /class="status-pill status-handoff"/);
+    assert.match(docHtml, /class="toc-sidebar"/);
     assert.equal(
       sanitizeOsLabel("Linux 4.19.91-011.vendor.el7.x86_64 (x86_64)"),
       "Linux 4.19.91 (x86_64)",

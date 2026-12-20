@@ -2,9 +2,7 @@
  * Pure Markdown and self-contained HTML renderers for normalized xlab benchmark reports
  * and multi-lab longitudinal catalogs.
  *
- * Open-Design architecture inspired by Fumadocs / Starlight, Radix Colors / shadcn/ui
- * semantic tokens (native light & dark themes), ClickBench / Polars inline table bars,
- * and Observable Plot gridlined SVG charts with direct relative-ratio labels.
+ * Uses the shared Anthropic warm-paper editorial theme from `./theme.ts`.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -22,14 +20,13 @@ import {
   selectPrimaryMetricKey,
 } from "./catalog_meta.ts";
 import type { BenchMetricSpec, BenchReportEnv, MetricRow, NormalizedReport } from "./loader.ts";
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
+import {
+  ENHANCE_UI_JS,
+  PAPER_THEME_CSS,
+  escapeHtml,
+  renderFooterHtml,
+  renderTopbarHtml,
+} from "./theme.ts";
 
 function escapeMarkdownCell(text: string): string {
   return text
@@ -119,9 +116,6 @@ function renderReportBodyMarkdown(
     const metaParts = [`套件 \`${report.suite ?? "default"}\``];
     if (report.generatedAt !== undefined) metaParts.push(formatTimestamp(report.generatedAt));
     if (report.env?.git_sha !== undefined) metaParts.push(`\`${report.env.git_sha.slice(0, 8)}\``);
-    if (narrative?.resultsDoc !== undefined) {
-      metaParts.push(`[完整记录](${narrative.resultsDoc})`);
-    }
     lines.push("", `_${metaParts.join(" · ")}_`);
     if (narrative !== undefined) {
       lines.push("", narrative.note);
@@ -192,14 +186,14 @@ function renderBarSvg(
 
   const maxVal = Math.max(...points.map((p) => p.val), 1e-9);
   const longestLabel = Math.max(...points.map((p) => p.label.length), 8);
-  const labelW = Math.min(268, Math.max(158, longestLabel * 7.6 + 20));
-  const barMaxW = 330;
-  const valColW = 166;
+  const labelW = Math.min(268, Math.max(160, longestLabel * 9.0 + 18));
+  const barMaxW = 265;
+  const valColW = 185;
   const viewW = Math.round(labelW + barMaxW + valColW);
-  const rowH = 33;
+  const rowH = 42;
   const padT = 8;
   const height = points.length * rowH + padT + 10;
-  const maxChars = Math.floor((labelW - 14) / 7.6);
+  const maxChars = Math.floor((labelW - 14) / 9.0);
   const dir = describeDirection(metricKey, metricSpecs);
   const hintBits = [dir.unit, dir.arrow ? `${dir.arrow} ${dir.label}` : ""].filter(Boolean);
   const hintHtml =
@@ -214,11 +208,10 @@ function renderBarSvg(
         : Number.NaN;
   const showRatios = Number.isFinite(bestVal) && points.length > 1;
 
-  // Observable Plot style vertical guide gridlines (0%, 25%, 50%, 75%, 100%).
   const gridLines = [0, 0.25, 0.5, 0.75, 1]
     .map((frac) => {
       const gx = (labelW + frac * barMaxW).toFixed(1);
-      return `<line x1="${gx}" y1="${padT}" x2="${gx}" y2="${height - 8}" class="svg-grid" />`;
+      return `<line x1="${gx}" y1="${padT}" x2="${gx}" y2="${height - 10}" class="svg-grid" />`;
     })
     .join("");
 
@@ -235,10 +228,10 @@ function renderBarSvg(
         ? `<tspan class="${isBest ? "svg-ratio-best" : "svg-ratio"}">  ${escapeHtml(ratioText)}</tspan>`
         : "";
       return [
-        `<text x="0" y="${y + 17}" class="svg-label">${escapeHtml(shownLabel)}</text>`,
-        `<rect x="${labelW}" y="${y + 5}" width="${barMaxW}" height="15" rx="4" class="svg-track" />`,
-        `<rect x="${labelW}" y="${y + 5}" width="${w}" height="15" rx="4" class="${isBest ? "svg-bar-best" : "svg-bar"}" />`,
-        `<text x="${labelW + barMaxW + 12}" y="${y + 17}" class="${isBest ? "svg-val-best" : "svg-val"}">${escapeHtml(valText)}${ratioSpan}</text>`,
+        `<text x="0" y="${y + 22}" class="svg-label">${escapeHtml(shownLabel)}</text>`,
+        `<rect x="${labelW}" y="${y + 6}" width="${barMaxW}" height="20" rx="4" class="svg-track" />`,
+        `<rect x="${labelW}" y="${y + 6}" width="${w}" height="20" rx="4" class="${isBest ? "svg-bar-best" : "svg-bar"}" />`,
+        `<text x="${labelW + barMaxW + 12}" y="${y + 22}" class="${isBest ? "svg-val-best" : "svg-val"}">${escapeHtml(valText)}${ratioSpan}</text>`,
       ].join("");
     })
     .join("");
@@ -251,12 +244,12 @@ function renderTrendSvg(
   points: ReadonlyArray<{ readonly label: string; readonly value: number }>,
 ): string {
   if (points.length < 2) return "";
-  const width = 520;
-  const height = 136;
-  const padL = 62;
-  const padR = 26;
-  const padT = 22;
-  const padB = 28;
+  const width = 460;
+  const height = 176;
+  const padL = 74;
+  const padR = 32;
+  const padT = 28;
+  const padB = 34;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
   const minVal = Math.min(...points.map((p) => p.value));
@@ -273,13 +266,13 @@ function renderTrendSvg(
   const dots = coords
     .map(
       (c) =>
-        `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" class="svg-trend-dot" />` +
-        `<text x="${c.x.toFixed(1)}" y="${(c.y - 9).toFixed(1)}" text-anchor="middle" class="svg-val-best" font-size="10.5">${escapeHtml(formatDisplayNumber(c.value))}</text>` +
-        `<text x="${c.x.toFixed(1)}" y="${height - 7}" text-anchor="middle" class="svg-ratio" font-size="10">${escapeHtml(c.label)}</text>`,
+        `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.8" class="svg-trend-dot" />` +
+        `<text x="${c.x.toFixed(1)}" y="${(c.y - 11).toFixed(1)}" text-anchor="middle" class="svg-val-best" font-size="14">${escapeHtml(formatDisplayNumber(c.value))}</text>` +
+        `<text x="${c.x.toFixed(1)}" y="${height - 8}" text-anchor="middle" class="svg-ratio" font-size="13.5">${escapeHtml(c.label)}</text>`,
     )
     .join("");
 
-  return `<figure class="chart trend-card"><figcaption class="chart-head"><div class="chart-title">Trend: ${escapeHtml(title)}</div><span class="chart-hint">${points.length} 次记录</span></figcaption><svg width="100%" viewBox="0 0 ${width} ${height}" role="img" aria-label="Trend ${escapeHtml(title)}"><line x1="${padL}" y1="${padT}" x2="${width - padR}" y2="${padT}" class="svg-grid" /><line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" class="svg-grid-strong" /><polygon points="${areaPoints}" class="svg-trend-area" /><text x="4" y="${padT + 4}" class="svg-ratio" font-size="10">${escapeHtml(formatDisplayNumber(maxVal))}</text><text x="4" y="${padT + plotH}" class="svg-ratio" font-size="10">${escapeHtml(formatDisplayNumber(minVal))}</text><polyline fill="none" class="svg-trend-line" points="${polyline}" />${dots}</svg></figure>`;
+  return `<figure class="chart trend-card"><figcaption class="chart-head"><div class="chart-title">Trend: ${escapeHtml(title)}</div><span class="chart-hint">${points.length} 次记录</span></figcaption><svg width="100%" viewBox="0 0 ${width} ${height}" role="img" aria-label="Trend ${escapeHtml(title)}"><line x1="${padL}" y1="${padT}" x2="${width - padR}" y2="${padT}" class="svg-grid" /><line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" class="svg-grid-strong" /><polygon points="${areaPoints}" class="svg-trend-area" /><text x="4" y="${padT + 5}" class="svg-ratio" font-size="13">${escapeHtml(formatDisplayNumber(maxVal))}</text><text x="4" y="${padT + plotH}" class="svg-ratio" font-size="13">${escapeHtml(formatDisplayNumber(minVal))}</text><polyline fill="none" class="svg-trend-line" points="${polyline}" />${dots}</svg></figure>`;
 }
 
 function renderSectionHtml(
@@ -301,7 +294,6 @@ function renderSectionHtml(
       ? renderBarSvg(sec.rows, primaryCol, report.metricSpecs)
       : "";
 
-  // Compute max & optimal for primaryCol so we can draw ClickBench/Polars inline cell micro-bars.
   let primaryMax = 0;
   let primaryBest = Number.NaN;
   if (catalogMode && primaryCol !== undefined) {
@@ -411,10 +403,7 @@ function renderReportCardHtml(
     if (options.runCount !== undefined && options.runCount > 1) bits.push(`${options.runCount} 次快照`);
     if (report.generatedAt !== undefined) bits.push(formatTimestamp(report.generatedAt));
     if (report.env?.git_sha !== undefined) bits.push(report.env.git_sha.slice(0, 8));
-    const docBtn = narrative?.resultsDoc
-      ? `<a class="btn-ghost" href="${escapeHtml(narrative.resultsDoc)}">完整记录 ↗</a>`
-      : "";
-    headHtml = `<div class="card-head"><div><h3><span class="accent-dot"></span>${escapeHtml(displayTitle)}</h3><div class="entry-meta">${escapeHtml(bits.join(" · "))}</div></div><div class="card-actions">${docBtn}</div></div>`;
+    headHtml = `<div class="card-head"><div><h3><span class="accent-dot"></span>${escapeHtml(displayTitle)}</h3><div class="entry-meta">${escapeHtml(bits.join(" · "))}</div></div></div>`;
   } else {
     const bits = [report.sourceFile, report.lab];
     if (report.suite !== undefined) bits.push(`suite=${report.suite}`);
@@ -500,698 +489,6 @@ function renderReportCardHtml(
   return `<article class="bench-card report-item" data-accent="${escapeHtml(domain.accentKey)}"${idAttr}>${headHtml}${proseHtml}${badgesHtml}${openHtml}${foldedHtml}${provenanceHtml}</article>`;
 }
 
-const BASE_STYLES = `
-  /* Soft, airy light-first design tokens + gentle slate dark mode */
-  :root {
-    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
-    --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-    --bg: #f8fafc;
-    --card: #ffffff;
-    --subtle: #f3f6f9;
-    --hover: #f1f5f9;
-    --border: #e5eaf0;
-    --border-soft: #eef2f6;
-    --ink: #24292f;
-    --ink-2: #4b5563;
-    --muted: #7c8794;
-    --nav-bg: rgba(255, 255, 255, 0.86);
-    --table-head: rgba(248, 250, 252, 0.94);
-
-    --accent: #5b67e8;
-    --accent-soft: rgba(91, 103, 232, 0.08);
-    --accent-indigo: #6366f1;
-    --accent-emerald: #10b981;
-    --accent-amber: #e5930b;
-    --accent-sky: #0ea5e9;
-    --accent-slate: #64748b;
-
-    --bar-track: #f1f5f9;
-    --bar-muted: #cbd5e1;
-    --chart-grid: #edf2f7;
-    --chart-grid-strong: #dce3ec;
-    --cell-bar: rgba(99, 102, 241, 0.08);
-    --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.03);
-  }
-  html[data-theme="dark"] {
-    --bg: #1a2029;
-    --card: #222935;
-    --subtle: #283140;
-    --hover: #2d3748;
-    --border: #364152;
-    --border-soft: #2e3847;
-    --ink: #e8edf3;
-    --ink-2: #c5ced9;
-    --muted: #93a1b2;
-    --nav-bg: rgba(26, 32, 41, 0.86);
-    --table-head: rgba(40, 49, 64, 0.94);
-
-    --accent: #8fa0ff;
-    --accent-soft: rgba(143, 160, 255, 0.14);
-    --accent-indigo: #8fa0ff;
-    --accent-emerald: #4ade9d;
-    --accent-amber: #fbbf48;
-    --accent-sky: #56c2f6;
-    --accent-slate: #9fb0c4;
-
-    --bar-track: #2b3545;
-    --bar-muted: #556377;
-    --chart-grid: #2d3748;
-    --chart-grid-strong: #46546a;
-    --cell-bar: rgba(143, 160, 255, 0.14);
-    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.18);
-  }
-  [data-accent="indigo"] { --domain-accent: var(--accent-indigo); --cell-bar: color-mix(in srgb, var(--accent-indigo) 9%, transparent); }
-  [data-accent="emerald"] { --domain-accent: var(--accent-emerald); --cell-bar: color-mix(in srgb, var(--accent-emerald) 9%, transparent); }
-  [data-accent="amber"] { --domain-accent: var(--accent-amber); --cell-bar: color-mix(in srgb, var(--accent-amber) 10%, transparent); }
-  [data-accent="sky"] { --domain-accent: var(--accent-sky); --cell-bar: color-mix(in srgb, var(--accent-sky) 9%, transparent); }
-  [data-accent="slate"] { --domain-accent: var(--accent-slate); --cell-bar: color-mix(in srgb, var(--accent-slate) 9%, transparent); }
-
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  [id] { scroll-margin-top: 74px; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font-family: var(--font-sans);
-    font-size: 16px;
-    line-height: 1.75;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-  }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  /* Sticky Frosted Docs Top Bar (Starlight / Fumadocs pattern) */
-  .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 30;
-    height: 58px;
-    background: var(--nav-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--border);
-  }
-  .topbar-inner {
-    max-width: 1460px;
-    height: 100%;
-    margin: 0 auto;
-    padding: 0 24px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-  }
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    color: var(--ink);
-    font-weight: 700;
-    font-size: 16px;
-    letter-spacing: -0.015em;
-  }
-  .brand:hover { text-decoration: none; }
-  .brand-sep { color: var(--border); font-weight: 400; }
-  .brand-sub { color: var(--muted); font-weight: 500; font-size: 14.5px; }
-  .topbar-right { display: flex; align-items: center; gap: 16px; font-size: 14px; }
-  .topbar-chip {
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    color: var(--muted);
-    background: var(--subtle);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 3px 11px;
-    white-space: nowrap;
-  }
-  .topbar-nav { display: flex; align-items: center; gap: 16px; }
-  .topbar-nav a { color: var(--muted); font-weight: 500; }
-  .topbar-nav a:hover { color: var(--ink); text-decoration: none; }
-  .theme-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    background: var(--card);
-    color: var(--ink-2);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 5px 12px;
-    font-family: var(--font-sans);
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .theme-btn:hover { background: var(--hover); color: var(--ink); }
-
-  /* Two-Column Docs Layout */
-  .page-layout {
-    max-width: 1460px;
-    margin: 0 auto;
-    padding: 30px 24px 84px;
-    display: grid;
-    grid-template-columns: 256px minmax(0, 1fr);
-    gap: 38px;
-    align-items: start;
-  }
-  .single-page {
-    max-width: 1060px;
-    margin: 0 auto;
-    padding: 32px 24px 72px;
-  }
-  .page-content { min-width: 0; max-width: 1080px; }
-
-  /* Sticky Left Sidebar (Fumadocs / VitePress craft) */
-  .toc-sidebar {
-    position: sticky;
-    top: 80px;
-    max-height: calc(100vh - 100px);
-    overflow-y: auto;
-    padding-right: 8px;
-    font-size: 14px;
-  }
-  .toc-drawer { margin: 0; }
-  .toc-drawer > summary {
-    list-style: none;
-    cursor: pointer;
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--muted);
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    padding: 0 8px 9px;
-  }
-  .toc-drawer > summary::-webkit-details-marker { display: none; }
-  .toc-filter {
-    width: 100%;
-    margin: 0 0 11px;
-    padding: 6px 10px;
-    font-size: 13px;
-    font-family: var(--font-sans);
-    background: var(--card);
-    color: var(--ink);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-  }
-  .toc-filter::placeholder { color: var(--muted); }
-  .toc-list { list-style: none; margin: 0; padding: 0; }
-  .toc-group { margin-top: 15px; }
-  .toc-link {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
-    border-radius: 6px;
-    color: var(--muted);
-    line-height: 1.45;
-    text-decoration: none;
-    transition: background 0.12s ease, color 0.12s ease;
-  }
-  .toc-link:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
-  .toc-link.is-active {
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .toc-domain-link {
-    color: var(--ink);
-    font-weight: 600;
-    font-size: 14px;
-    margin-bottom: 2px;
-  }
-  .toc-sublist {
-    list-style: none;
-    margin: 3px 0 0 12px;
-    padding: 0 0 0 8px;
-    border-left: 1px solid var(--border);
-  }
-  .toc-item-link {
-    font-family: var(--font-mono);
-    font-size: 13px;
-    padding: 4px 9px;
-  }
-  .toc-footer {
-    margin-top: 18px;
-    padding: 12px 8px 0;
-    border-top: 1px solid var(--border-soft);
-    display: flex;
-    gap: 14px;
-    font-size: 13px;
-  }
-  .toc-footer a { color: var(--muted); }
-  .toc-footer a:hover { color: var(--ink); }
-
-  .accent-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--domain-accent, var(--accent));
-    flex-shrink: 0;
-  }
-
-  /* Page Masthead & DuckDB/Polars Highlight Strip */
-  .doc-header { margin-bottom: 30px; }
-  .doc-header h1 {
-    margin: 0 0 10px;
-    font-size: 32px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1.25;
-    color: var(--ink);
-  }
-  .doc-meta {
-    font-family: var(--font-mono);
-    font-size: 13px;
-    color: var(--muted);
-    margin: 0 0 16px;
-  }
-  .doc-intro {
-    margin: 0;
-    max-width: 72ch;
-    color: var(--ink-2);
-    font-size: 16px;
-    line-height: 1.8;
-  }
-  .doc-caveat {
-    margin: 14px 0 0;
-    padding: 12px 16px;
-    max-width: 72ch;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--muted);
-    border-radius: 8px;
-    font-size: 14.5px;
-    color: var(--ink-2);
-    line-height: 1.7;
-  }
-
-  .highlights-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
-    margin: 24px 0 32px;
-  }
-  .highlight-card {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px 18px;
-    box-shadow: var(--shadow-xs);
-    color: inherit;
-    text-decoration: none;
-    transition: border-color 0.14s ease, transform 0.14s ease;
-  }
-  .highlight-card:hover {
-    border-color: var(--domain-accent, var(--accent));
-    transform: translateY(-1px);
-    text-decoration: none;
-  }
-  .highlight-top {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-  .highlight-stat {
-    font-family: var(--font-mono);
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    color: var(--ink);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.2;
-  }
-  .highlight-cap { font-size: 13px; color: var(--muted); line-height: 1.5; }
-
-  /* Domain Sections & shadcn-style Elevated Cards */
-  .section-block { margin-bottom: 36px; }
-  .domain-block { margin-top: 48px; }
-  .domain-head {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 6px;
-  }
-  .section-block > h2, .domain-head h2 {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    color: var(--ink);
-  }
-  .domain-desc {
-    margin: 6px 0 20px;
-    max-width: 72ch;
-    color: var(--ink-2);
-    font-size: 15px;
-  }
-
-  .bench-card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 24px 28px;
-    margin-bottom: 20px;
-    box-shadow: var(--shadow-xs);
-  }
-  .card-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 14px;
-    padding-bottom: 14px;
-    margin-bottom: 16px;
-    border-bottom: 1px solid var(--border-soft);
-  }
-  .card-head h3 {
-    margin: 0 0 4px;
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    font-size: 19px;
-    font-weight: 650;
-    letter-spacing: -0.01em;
-    color: var(--ink);
-  }
-  .entry-meta {
-    font-family: var(--font-mono);
-    font-size: 13px;
-    color: var(--muted);
-  }
-  .card-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-  .btn-ghost {
-    display: inline-block;
-    padding: 5px 12px;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--ink-2);
-    background: var(--subtle);
-    white-space: nowrap;
-  }
-  .btn-ghost:hover { border-color: var(--domain-accent, var(--accent)); color: var(--ink); text-decoration: none; }
-  .entry-prose {
-    margin: 0 0 20px;
-    max-width: 72ch;
-    color: var(--ink-2);
-    font-size: 15.5px;
-    line-height: 1.8;
-  }
-
-  /* Subsections, Observable-Plot SVG Charts & ClickBench Tables */
-  .sub-section { margin: 22px 0 26px; }
-  .sub-section:last-of-type { margin-bottom: 10px; }
-  .sub-section > h4 {
-    margin: 0 0 12px;
-    font-size: 15.5px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-  figure.chart {
-    margin: 8px 0 16px;
-    padding: 16px 18px;
-    background: var(--subtle);
-    border: 1px solid var(--border-soft);
-    border-radius: 9px;
-  }
-  .bar-svg { max-width: 820px; display: block; }
-  .chart-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-  .chart-title {
-    font-family: var(--font-mono);
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-  .chart-hint { font-size: 13px; color: var(--muted); }
-  .svg-grid { stroke: var(--chart-grid); stroke-width: 1; }
-  .svg-grid-strong { stroke: var(--chart-grid-strong); stroke-width: 1; }
-  .svg-label { fill: var(--ink-2); font-size: 13px; font-family: var(--font-mono); }
-  .svg-track { fill: var(--bar-track); }
-  .svg-bar { fill: var(--bar-muted); }
-  .svg-bar-best { fill: var(--domain-accent, var(--accent)); }
-  .svg-val { fill: var(--ink-2); font-size: 13px; font-family: var(--font-mono); }
-  .svg-val-best { fill: var(--ink); font-size: 13px; font-weight: 600; font-family: var(--font-mono); }
-  .svg-ratio { fill: var(--muted); font-size: 12px; font-family: var(--font-mono); }
-  .svg-ratio-best { fill: var(--domain-accent, var(--accent)); font-size: 12px; font-weight: 600; font-family: var(--font-mono); }
-  .svg-trend-line { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .svg-trend-area { fill: var(--accent-soft); }
-  .svg-trend-dot { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
-  .trend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 14px; }
-
-  .explorer-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 9px;
-    margin: 12px 0;
-    font-size: 13.5px;
-    color: var(--muted);
-  }
-  .explorer-controls input, .explorer-controls select, .explorer-controls button {
-    font-family: var(--font-sans);
-    background: var(--card);
-    color: var(--ink);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 6px 11px;
-    font-size: 13.5px;
-  }
-  .explorer-controls input { min-width: 200px; }
-  .explorer-controls button { cursor: pointer; color: var(--ink-2); }
-  .explorer-controls button:hover { background: var(--hover); color: var(--ink); }
-
-  .table-wrap {
-    width: 100%;
-    overflow-x: auto;
-    max-height: 480px;
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    margin-bottom: 12px;
-  }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--card); }
-  th, td {
-    text-align: left;
-    padding: 10px 13px;
-    border-bottom: 1px solid var(--border-soft);
-    white-space: nowrap;
-  }
-  td.wrap-cell { white-space: normal; min-width: 240px; max-width: 420px; color: var(--ink-2); }
-  td.case-cell {
-    font-family: var(--font-mono);
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-  td.num {
-    font-family: var(--font-mono);
-    font-size: 13.5px;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    color: var(--ink-2);
-  }
-  td.cell-bar {
-    background-image: linear-gradient(90deg, var(--cell-bar) var(--bar-pct), transparent var(--bar-pct));
-    background-repeat: no-repeat;
-  }
-  td.cell-bar.is-best {
-    color: var(--domain-accent, var(--accent));
-    font-weight: 700;
-  }
-  td.bool-cell { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
-  thead th {
-    position: sticky;
-    top: 0;
-    background: var(--table-head);
-    backdrop-filter: blur(8px);
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 600;
-    z-index: 1;
-    border-bottom: 1px solid var(--border);
-  }
-  thead th.col-primary { color: var(--ink); }
-  tbody tr:hover { background: var(--hover); }
-  .dir-arrow { color: var(--domain-accent, var(--accent)); font-weight: 700; }
-
-  .cat-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    font-weight: 500;
-  }
-
-  /* Collapsible Secondary Details */
-  .more-sections, .quiet-details {
-    margin-top: 14px;
-    padding: 11px 15px;
-    background: var(--subtle);
-    border: 1px solid var(--border-soft);
-    border-radius: 8px;
-    font-size: 14px;
-    color: var(--ink-2);
-  }
-  .more-sections > summary, .quiet-details > summary {
-    cursor: pointer;
-    color: var(--muted);
-    font-weight: 500;
-    user-select: none;
-  }
-  .more-sections > summary { color: var(--domain-accent, var(--accent)); font-weight: 600; }
-  .more-sections-body { margin-top: 14px; }
-  .quiet-details ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
-  .quiet-details li { margin-bottom: 4px; }
-
-  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-  .badge {
-    background: var(--subtle);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 3px 9px;
-    font-size: 13px;
-    font-family: var(--font-mono);
-    color: var(--ink-2);
-  }
-
-  code {
-    font-family: var(--font-mono);
-    font-size: 13.5px;
-    background: var(--subtle);
-    border: 1px solid var(--border-soft);
-    padding: 1px 6px;
-    border-radius: 5px;
-    color: var(--ink);
-  }
-
-  .report-footer {
-    margin-top: 52px;
-    padding-top: 20px;
-    border-top: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 13.5px;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  @media (max-width: 1080px) {
-    .page-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-    .toc-sidebar {
-      position: static;
-      max-height: none;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
-    }
-    .highlights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  @media (max-width: 720px) {
-    .topbar-chip, .topbar-nav { display: none; }
-    .trend-grid, .highlights-grid { grid-template-columns: 1fr; }
-    .bench-card { padding: 16px 16px; }
-    .card-head { flex-direction: column; gap: 8px; }
-  }
-  @media print {
-    .topbar, .toc-sidebar, .explorer-controls, .btn-ghost { display: none !important; }
-    .page-layout { display: block; padding: 0; }
-    .bench-card { box-shadow: none; break-inside: avoid; }
-    .table-wrap { max-height: none; overflow: visible; }
-  }
-`;
-
-const ENHANCE_UI_JS = `(() => {
-  'use strict';
-  // 1. Light-first theme switcher (defaults to light; honors explicit user choice in localStorage).
-  const root = document.documentElement;
-  const themeBtn = document.querySelector('[data-theme-toggle]');
-  const syncBtn = () => {
-    if (!themeBtn) return;
-    const isDark = root.dataset.theme === 'dark';
-    themeBtn.textContent = isDark ? '☀ 浅色' : '☾ 深色';
-    themeBtn.setAttribute('aria-pressed', String(isDark));
-  };
-  let saved = null;
-  try { saved = localStorage.getItem('xlab-dashboard-theme'); } catch {}
-  root.dataset.theme = saved === 'dark' ? 'dark' : 'light';
-  syncBtn();
-  themeBtn?.addEventListener('click', () => {
-    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    try { localStorage.setItem('xlab-dashboard-theme', root.dataset.theme); } catch {}
-    syncBtn();
-  });
-
-  // 2. Sidebar quick filter.
-  const tocFilter = document.querySelector('[data-toc-filter]');
-  const tocItems = Array.from(document.querySelectorAll('.toc-sidebar .toc-sublist > li'));
-  tocFilter?.addEventListener('input', () => {
-    const q = (tocFilter.value || '').trim().toLocaleLowerCase();
-    for (const li of tocItems) {
-      li.hidden = q.length > 0 && !(li.textContent || '').toLocaleLowerCase().includes(q);
-    }
-  });
-
-  // 3. Scrollspy active-section indicator.
-  const links = Array.from(document.querySelectorAll('.toc-sidebar a.toc-link[href^="#"]'));
-  if (!links.length) return;
-  const byId = new Map();
-  for (const link of links) {
-    const id = link.getAttribute('href').slice(1);
-    if (id) byId.set(id, link);
-  }
-  const setActive = (id) => {
-    const target = byId.get(id);
-    if (!target) return;
-    for (const link of links) link.classList.toggle('is-active', link === target);
-    target.scrollIntoView({ block: 'nearest' });
-  };
-  for (const link of links) {
-    link.addEventListener('click', () => setActive(link.getAttribute('href').slice(1)));
-  }
-  if ('IntersectionObserver' in window) {
-    const targets = Array.from(byId.keys())
-      .map((id) => document.getElementById(id))
-      .filter(Boolean);
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length > 0 && visible[0].target.id) {
-          setActive(visible[0].target.id);
-        }
-      },
-      { rootMargin: '-12% 0px -70% 0px', threshold: 0 },
-    );
-    for (const el of targets) observer.observe(el);
-  }
-  if (location.hash.length > 1) setActive(decodeURIComponent(location.hash.slice(1)));
-  else if (links[0]) setActive(links[0].getAttribute('href').slice(1));
-})();`;
-
 export function renderHtml(reports: readonly NormalizedReport[]): string {
   const cards = reports.map((r, idx) => renderReportCardHtml(r, idx)).join("");
   const reportUiJs = loadSharedReportUiJs();
@@ -1203,7 +500,7 @@ export function renderHtml(reports: readonly NormalizedReport[]): string {
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>xlab Benchmark Report</title>
-<style>${BASE_STYLES}</style>
+<style>${PAPER_THEME_CSS}</style>
 </head>
 <body>
 <main class="single-page">
@@ -1288,31 +585,13 @@ export function renderCatalogMarkdown(reports: readonly NormalizedReport[]): str
     tracks.some((t) => t.domainId === d.id),
   );
 
-  const mdTocLines: string[] = [
-    "## 目录",
-    "",
-    "- [总览](#总览)",
-    ...activeDomains.map((d) => {
-      const domainTracks = tracks.filter((t) => t.domainId === d.id);
-      const labSummary = domainTracks.map((t) => `\`${t.lab}\``).join(" / ");
-      const ghSlug = d.title.replace(/[、，,（）()]/g, "").replace(/\s+/g, "-").toLowerCase();
-      return `- [${d.title}](#${ghSlug})（${labSummary}）`;
-    }),
-    "",
-  ];
-
   const lines: string[] = [
     "# xlab Cross-Lab Benchmark Catalog",
     "",
-    `> 运行环境：\`${host.cpu}\` · \`${host.os}\` · 指纹 \`${host.fingerprint}\` · 更新于 ${host.latestTimestamp}（共 ${tracks.length} 项实验，${reports.length} 份快照）。网页版见 [DASHBOARD.html](DASHBOARD.html)，规划与变更见 [ROADMAP.md](ROADMAP.md) / [CHANGELOG.md](CHANGELOG.md)。`,
+    `> 运行环境：\`${host.cpu}\` · \`${host.os}\` · 指纹 \`${host.fingerprint}\` · 更新于 ${host.latestTimestamp}（共 ${tracks.length} 项实验，${reports.length} 份快照）。`,
     "",
-    "这台机器没有 GPU，系统是 Linux 4.19 / glibc 2.17 / GCC 9.2.1，因此这里的数字只用于同机纵向对比，不直接拿去跟其他硬件比绝对值。需要现代 Linux 内核、CUDA、Apple Silicon 或外部依赖的实验记在 [ROADMAP.md](ROADMAP.md) 的交接清单里。表格中延迟/内存/探查次数类指标越低越好（`↓`），吞吐/命中率越高越好（`↑`）。",
-    "",
-    ...mdTocLines,
-    "## 总览",
-    "",
-    "| 实验 | 分类 | 代表指标 | 要点 | 快照 | 提交 / 指纹 | 详报 |",
-    "| --- | --- | --- | --- | ---: | --- | --- |",
+    "| 实验 | 分类 | 代表指标 | 要点 | 快照 | 提交 / 指纹 |",
+    "| --- | --- | --- | --- | ---: | --- |",
   ];
 
   for (const domain of activeDomains) {
@@ -1322,10 +601,9 @@ export function renderCatalogMarkdown(reports: readonly NormalizedReport[]): str
       const primary = formatPrimarySnapshot(track.latest);
       const hostTag = formatHostTag(track.latest.env);
       const shaShort = (track.latest.env?.git_sha ?? "—").slice(0, 8);
-      const docLink = narrative?.resultsDoc ? `[详报](${narrative.resultsDoc})` : "—";
       const brief = narrative?.brief ?? track.latest.title;
       lines.push(
-        `| \`${escapeMarkdownCell(track.lab)}\` | ${escapeMarkdownCell(domain.badge)} | \`${escapeMarkdownCell(primary)}\` | ${escapeMarkdownCell(brief)} | ${track.runs.length} | \`${escapeMarkdownCell(shaShort)}\` / \`${escapeMarkdownCell(hostTag)}\` | ${docLink} |`,
+        `| \`${escapeMarkdownCell(track.lab)}\` | ${escapeMarkdownCell(domain.badge)} | \`${escapeMarkdownCell(primary)}\` | ${escapeMarkdownCell(brief)} | ${track.runs.length} | \`${escapeMarkdownCell(shaShort)}\` / \`${escapeMarkdownCell(hostTag)}\` |`,
       );
     }
   }
@@ -1428,7 +706,7 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
 
   const tocSidebarHtml = `<aside class="toc-sidebar" aria-label="目录">
   <details class="toc-drawer" open>
-    <summary>On This Page</summary>
+    <summary>目录</summary>
     <input class="toc-filter" type="search" data-toc-filter placeholder="筛选实验..." aria-label="筛选目录" />
     <nav aria-label="章节导航">
       <ul class="toc-list">
@@ -1440,8 +718,8 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
     </nav>
     <div class="toc-footer">
       <a href="#top">↑ 顶部</a>
-      <a href="ROADMAP.md">Roadmap</a>
-      <a href="CHANGELOG.md">Changelog</a>
+      <a href="ROADMAP.html">路线图</a>
+      <a href="CHANGELOG.html">变更记录</a>
     </div>
   </details>
 </aside>`;
@@ -1478,7 +756,8 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
   const combinedJs = [reportUiJs, ENHANCE_UI_JS].filter((s) => s.length > 0).join("\n");
   const inlineScript = combinedJs.length > 0 ? `<script>\n${combinedJs}\n</script>` : "";
 
-  const brandIcon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><path d="M14 17.5h7M17.5 14v7" /></svg>`;
+  const topbar = renderTopbarHtml("dashboard", `${formatShortCpu(host.cpu)} · ${tracks.length} tracks`);
+  const footer = renderFooterHtml("由 <code>python3 tools/lab.py dashboard</code> 生成 · <code>bench-report-v1.1</code>");
 
   return `<!doctype html>
 <html lang="zh-CN" data-theme="light">
@@ -1486,31 +765,18 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>xlab 本机基准记录</title>
-<style>${BASE_STYLES}</style>
+<style>${PAPER_THEME_CSS}</style>
 </head>
 <body id="top">
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="#top">${brandIcon}<span>xlab</span><span class="brand-sep">/</span><span class="brand-sub">Benchmarks</span></a>
-    <div class="topbar-right">
-      <span class="topbar-chip">${escapeHtml(formatShortCpu(host.cpu))} · ${tracks.length} tracks</span>
-      <nav class="topbar-nav" aria-label="文档链接">
-        <a href="DASHBOARD.md">Markdown</a>
-        <a href="ROADMAP.md">Roadmap</a>
-        <a href="CHANGELOG.md">Changelog</a>
-      </nav>
-      <button type="button" class="theme-btn" data-theme-toggle aria-pressed="false">☾ 深色</button>
-    </div>
-  </div>
-</header>
+${topbar}
 <div class="page-layout">
 ${tocSidebarHtml}
 <main class="page-content">
   <header class="doc-header" id="intro">
     <h1>xlab 本机基准记录</h1>
     <p class="doc-meta">${escapeHtml(host.cpu)} · ${escapeHtml(host.os)} · 指纹 ${escapeHtml(host.fingerprint)} · 更新于 ${escapeHtml(host.latestTimestamp)} · ${tracks.length} 项实验 / ${reports.length} 份快照</p>
-    <p class="doc-intro">汇总 <code>labs/</code> 下目前能在本机跑通的 ${tracks.length} 项基准，按主题分成四个部分。每项展开最新快照和最关键的几组场景，条形图右侧直接标出相对最优项的倍率，表格主指标列带比例底条。</p>
-    <p class="doc-caveat">硬件与口径：这台机器没有 GPU，系统为 Linux 4.19 / glibc 2.17 / GCC 9.2.1，数值只做同机纵向对照（跨机请先核对指纹）。表头 <code>↓</code> 越低越好，<code>↑</code> 越高越好；需现代内核、CUDA 或 Apple Silicon 的实验见 <a href="ROADMAP.md">ROADMAP.md</a>。</p>
+    <p class="doc-intro">汇总 <code>labs/</code> 下目前能在本机跑通的 ${tracks.length} 项基准，按主题分成四个部分。每项展开最新快照和最关键的几组场景，条形图右侧标出相对最优项的倍率，表格主指标列带比例底条。</p>
+    <p class="doc-caveat">硬件与口径：这台机器没有 GPU，系统为 Linux 4.19 / glibc 2.17 / GCC 9.2.1，数值只做同机纵向对照（跨机请先核对指纹）。表头 <code>↓</code> 越低越好，<code>↑</code> 越高越好；需现代内核、CUDA 或 Apple Silicon 的实验见 <a href="ROADMAP.html">路线图</a>，完整迭代记录见 <a href="CHANGELOG.html">变更记录</a>。</p>
   </header>
 
   ${highlightsHtml}
@@ -1551,11 +817,7 @@ ${tocSidebarHtml}
 
   ${trendsBlockHtml}
   ${domainSectionsHtml}
-
-  <footer class="report-footer">
-    <span>由 <code>python3 tools/lab.py dashboard</code> 生成 · <code>bench-report-v1.1</code></span>
-    <span><a href="DASHBOARD.md">Markdown</a> · <a href="ROADMAP.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a></span>
-  </footer>
+  ${footer}
 </main>
 </div>
 ${inlineScript}

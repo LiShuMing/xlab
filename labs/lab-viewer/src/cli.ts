@@ -3,12 +3,13 @@
  * and rendering cross-lab catalogs into Markdown or self-contained offline HTML.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { diffNormalizedReports, renderDiffHtml, renderDiffMarkdown } from "./diff.ts";
+import { renderMarkdownDocumentHtml } from "./doc_render.ts";
 import { loadReports } from "./loader.ts";
 import {
   renderCatalogHtml,
@@ -16,6 +17,7 @@ import {
   renderHtml,
   renderMarkdown,
 } from "./render.ts";
+import type { ActiveNavTab } from "./theme.ts";
 
 export interface CliOptions {
   readonly inputs: readonly string[];
@@ -27,12 +29,17 @@ export interface CliOptions {
   readonly failOnRegression?: number;
   readonly ignoreHostMismatch?: boolean;
   readonly catalog?: boolean;
+  readonly doc?: string;
+  readonly title?: string;
+  readonly tab?: ActiveNavTab;
+  readonly chip?: string;
 }
 
 const USAGE = [
   "Usage:",
   "  node src/cli.ts --input <file-or-dir> [--input ...] [--format markdown|html] [--out <path>]",
   "  node src/cli.ts --catalog --input <dir> [--format markdown|html] [--out <path>]",
+  "  node src/cli.ts --doc <file.md> [--title <text>] [--tab roadmap|changelog] [--out <path.html>]",
   "  node src/cli.ts --baseline <a.json> --candidate <b.json> [--format markdown|html] [--fail-on-regression <pct>] [--ignore-host-mismatch] [--out <path>]",
 ].join("\n");
 
@@ -48,6 +55,10 @@ export function parseCli(argv: readonly string[]): CliOptions {
       "fail-on-regression": { type: "string" },
       "ignore-host-mismatch": { type: "boolean", default: false },
       catalog: { type: "boolean", default: false },
+      doc: { type: "string" },
+      title: { type: "string" },
+      tab: { type: "string" },
+      chip: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
     strict: true,
@@ -78,10 +89,31 @@ export function parseCli(argv: readonly string[]): CliOptions {
       ? values["candidate"]
       : undefined;
 
+  const doc =
+    typeof values["doc"] === "string" && values["doc"].trim().length > 0
+      ? values["doc"]
+      : undefined;
+  const title =
+    typeof values["title"] === "string" && values["title"].trim().length > 0
+      ? values["title"]
+      : undefined;
+  const chip =
+    typeof values["chip"] === "string" && values["chip"].trim().length > 0
+      ? values["chip"]
+      : undefined;
+  const rawTab = values["tab"];
+  let tab: ActiveNavTab | undefined;
+  if (rawTab !== undefined) {
+    if (rawTab !== "dashboard" && rawTab !== "roadmap" && rawTab !== "changelog" && rawTab !== "single") {
+      throw new Error(`Unsupported tab: ${String(rawTab)}`);
+    }
+    tab = rawTab;
+  }
+
   if ((baseline !== undefined) !== (candidate !== undefined)) {
     throw new Error("Options '--baseline' and '--candidate' must be provided together");
   }
-  if (baseline === undefined && inputs.length === 0) {
+  if (baseline === undefined && doc === undefined && inputs.length === 0) {
     throw new Error("Provide at least one --input <json-file-or-dir>");
   }
 
@@ -122,6 +154,10 @@ export function parseCli(argv: readonly string[]): CliOptions {
     ...(failOnRegression !== undefined ? { failOnRegression } : {}),
     ...(ignoreHostMismatch ? { ignoreHostMismatch: true } : {}),
     ...(catalog ? { catalog: true } : {}),
+    ...(doc !== undefined ? { doc } : {}),
+    ...(title !== undefined ? { title } : {}),
+    ...(tab !== undefined ? { tab } : {}),
+    ...(chip !== undefined ? { chip } : {}),
   };
 }
 
@@ -159,6 +195,17 @@ function main(): void {
     if (opts.failOnRegression !== undefined && diff.status === "REGRESS") {
       process.exitCode = 1;
     }
+    return;
+  }
+
+  if (opts.doc !== undefined) {
+    const markdown = readFileSync(opts.doc, "utf8");
+    const output = renderMarkdownDocumentHtml(markdown, {
+      title: opts.title ?? "xlab Documentation",
+      activeTab: opts.tab ?? "single",
+      ...(opts.chip !== undefined ? { chip: opts.chip } : {}),
+    });
+    writeOrPrint(output, { ...opts, format: "html" }, `document (${opts.doc})`);
     return;
   }
 

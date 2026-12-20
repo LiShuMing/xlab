@@ -1,6 +1,6 @@
 /**
  * Domain grouping, concise engineering notes, and primary-metric selection
- * for `labs/DASHBOARD.md` and `labs/DASHBOARD.html`.
+ * for `labs/DASHBOARD.html`.
  */
 
 import type { BenchMetricSpec, MetricRow, NormalizedReport } from "./loader.ts";
