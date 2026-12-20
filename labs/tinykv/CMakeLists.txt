@@ -20,6 +20,10 @@ add_library(tinykv STATIC
     src/memtable/arena.cpp
     src/memtable/skiplist.cpp
     src/memtable/memtable.cpp
+    src/util/coding.cpp
+    src/wal/wal.cpp
+    src/sstable/sstable.cpp
+    src/db/lsm_store.cpp
 )
 target_include_directories(tinykv PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -47,6 +51,17 @@ if(BUILD_TESTING)
     add_test(NAME tinykv_memtable_test COMMAND tinykv_memtable_test)
     set_tests_properties(tinykv_memtable_test PROPERTIES TIMEOUT 60)
     vela_target_defaults(tinykv_memtable_test)
+
+    add_executable(tinykv_lsm_test
+        tests/lsm/lsm_test.cpp
+    )
+    target_link_libraries(tinykv_lsm_test
+        tinykv
+        GTest::gtest_main
+    )
+    add_test(NAME tinykv_lsm_test COMMAND tinykv_lsm_test)
+    set_tests_properties(tinykv_lsm_test PROPERTIES TIMEOUT 60)
+    vela_target_defaults(tinykv_lsm_test)
 endif()
 
 # Benchmarks
@@ -80,6 +95,6 @@ install(TARGETS tinykv ARCHIVE DESTINATION lib)
 message(STATUS "TinyKV Configuration:")
 message(STATUS "  Build type: ${CMAKE_BUILD_TYPE}")
 message(STATUS "  C++ standard: ${CMAKE_CXX_STANDARD}")
-message(STATUS "  Tests: tinykv_memtable_test")
+message(STATUS "  Tests: tinykv_memtable_test, tinykv_lsm_test")
 message(STATUS "  Benchmarks: tinykv_memtable_bench")
 

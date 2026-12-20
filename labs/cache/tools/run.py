@@ -33,7 +33,7 @@ from bench_report import (  # noqa: E402
 
 TZ = CST_TZ
 MATRIX_SEED = 20261108
-ALGORITHMS = ["fifo", "lru", "lfu", "slru", "wtinylfu", "arc"]
+ALGORITHMS = ["fifo", "lru", "lfu", "slru", "wtinylfu", "arc", "s3fifo", "sieve"]
 
 
 def sha256(path: Path) -> str:

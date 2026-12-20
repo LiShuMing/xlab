@@ -66,10 +66,19 @@
 - [x] **Flagship 3 — [`k8s-lab`](k8s-lab/)**：纯 Go 标准库实现 **指数退避 `RateLimitingQueue`**、零依赖 `internal/metrics`（Prometheus `/metrics` + `/debug/vars` + `/debug/pprof/` + `bench-report-v1.1` 原子写），修复 `TestRelistOnWatchBreak` 与 `TestAddWhileProcessingRequeuesOnce` 并发测试竞态、将 `internal/apis` 覆盖率由 `70.6%` 提至 **98.0%**（全部 10 个内部包 80.5%–98.0%），新增 `store`/`workqueue` Go benchmarks 与 `--bench-json` 全链路收敛基准，沉淀 [k8s-lab/RESULTS.md](k8s-lab/RESULTS.md)
 - [x] **Flagship 4 — [`query-optimizer`](query-optimizer/)**：实现真正的 **Group-ID 结构化 Memo 去重 + 非破坏性子节点物理绑定 + 可采纳下界分支定界剪枝 + 语义守卫 `JoinAssociateRule` + 确定性 `RelSet` ID**，修复多级 `FilterPushDown` 丢失缺陷（`star-schema` 代价下降 **-40.9%**），13 组 scaling 套件总编译耗时 **2.49x** 领先 Volcano（222 次下界剪枝、167 次 Memo 去重命中、13/13 最优性一致、6/6 与 DP 精确一致），新增 `bench-scaling` 与 `diff` 子命令，沉淀 [query-optimizer/RESULTS.md](query-optimizer/RESULTS.md)
 - [x] **Wave 1 配套基线**：
-  - [x] [`cache`](cache/)：补回 `bench-report-v1` 丢失的 7 项事件计数与点查/扫描字段，跑通 42/42 `quick` 基线（后续可推进 S3-FIFO / SIEVE）
+  - [x] [`cache`](cache/)：补回 `bench-report-v1` 丢失的 7 项事件计数与点查/扫描字段，跑通 42/42 `quick` 基线（已在 P2 进一步升级至 8 策略含 S3-FIFO/SIEVE）
   - [x] [`lowlevel`](lowlevel/) (`simd/`)：本机实测 Scalar(AoS/SoA) vs SSE(4.61x) vs AVX2+FMA(**7.77x**, 35.85 GFLOP/s) vs AVX-512F(7.59x, 35.05 GFLOP/s，实证 Skylake-X 降频与除法瓶颈)，导出 `bench-report-v1.1`
-  - [x] [`tinykv`](tinykv/)：以零依赖 `bench-cli` 跑通本机 MemTable 基线（单线程 Put/Get/Iter + 4T 90R/10W）并导出 `bench-report-v1.1`（后续规划 LSM Phase 2）
+  - [x] [`tinykv`](tinykv/)：以零依赖 `bench-cli` 跑通本机 MemTable 基线并导出 `bench-report-v1.1`（已在 P2 完成 LSM Phase 2 全栈落地）
   - [x] 执行 `python3 tools/lab.py dashboard` 聚合 7 个 Lab / 9 份实测报告生成全仓首批跨 Lab 离线 HTML/Markdown 总看板，并用 `tools/lab.py diff` 完成端到端回归对比验证
+
+### Wave 3（P2 旗舰机制深化 — 本机已完成）
+
+- [x] **P2-1 — [`cache`](cache/)（S3-FIFO SOSP'23 + SIEVE NSDI'24 全量 8 策略矩阵）**：
+  - 在 `policies.h`、`bench.cc`、`tests/probe.cc` 与独立 Python 差分模型 `tests/oracle.py` 中实现 **S3-FIFO**（10% Small + 90% Main + 90% Ghost + 2-bit 饱和计数）与 **SIEVE**（单 FIFO + 1-bit `visited` + 巡游 `hand`），120 条 C++/Python 差分轨迹与 ASan/UBSan 2/2 全绿。
+  - 跑通完整 8 策略 `standard` 套件（**684 / 684 任务，2,052 样本**，详见 [cache/RESULTS.md](cache/RESULTS.md)）：**SIEVE** 零额外元数据、CPU 仅 **0.62x–0.84x LRU**（全场最快且 p99 最低 283–318 ns），`zipf` 80.7% / `scan_mix` 点查 99.3% / 全容量 `recency_bursts` 75.0%；**S3-FIFO** 成为唯一无频率草图却攻克 `loop` 的策略（C=512 **46.6%**，15,821 次 ghost hit），`zipf` **80.9%**（8 策略第二，1.42x LRU）。
+- [x] **P2-2 — [`tinykv`](tinykv/)（LSM-Tree Phase 2 全栈引擎：WAL + SSTable + Bloom + Compaction + Recovery）**：
+  - 新增 `util/coding`（Castagnoli CRC32C + 定宽编解码 + POSIX `fsync`）、`wal`（CRC32C 帧写前日志 + 严格校验与崩溃撕裂尾截断自愈）、`sstable`（4 KiB 逐块 CRC32C 数据块 + 10-bit/key Bloom Filter + 稀疏索引 + `TINYKV02` 页脚 + `.tmp` 原子发布）与 `db/lsm_store`（序列号墓碑 + 自动 L0 Flush + 底层全量 Compaction + 原子 `MANIFEST` + 崩溃恢复）。
+  - 验证与实测（详见 [tinykv/RESULTS.md](tinykv/RESULTS.md)）：11/11 独立公开头文件、Release CTest 2/2、**ASan/UBSan/LSan 2/2（0 泄漏 / 0 UB）**（含 1,500 步 `std::map` 差分对拍与撕裂 WAL 自愈）；`bench-cli` 实测 `lsm_put_nosync 4.79 µs/op`、`lsm_get_hit_sst 28.45 µs/op`、`lsm_get_miss_bloom` **`115.58 ns/op`（99.17% 拒绝率，246x 加速）**、`lsm_wal_recovery 674.37 ns/op`（`1.48M records/s`）。
 
 ### Wave 2 — 其余本机可迭代 Lab 持续推进（本机可执行部分全部完成）
 
@@ -110,10 +119,10 @@
 | --- | :-: | :-: | :-: | --- |
 | [`libs`](libs/) | T1 | `[x]` v1.1 + C++17 | `[x]` | — |
 | [`lab-viewer`](lab-viewer/) | T1 | `[x]` diff + catalog | `[x]` | — |
-| [`cache`](cache/) | T2 | `[x]` 全字段基线 | `[x]` | 可选 Handoff A (PMU) |
+| [`cache`](cache/) | T2 | `[x]` 8 策略 `standard` | `[x]` S3-FIFO+SIEVE | 可选 Handoff A (PMU) |
 | [`hashmap`](hashmap/) | T2 | `[x]` SwissTable 基线 | `[x]` | Handoff A (`perfect_hash`) |
 | [`counting`](counting/) | T2 | `[x]` v1.1 + 96T 基线 | `[x]` | Handoff C (ARM64) |
-| [`tinykv`](tinykv/) | T2 | `[x]` v1.1 `bench-cli` | `[x]` | — |
+| [`tinykv`](tinykv/) | T2 | `[x]` v1.1 MemTable+LSM | `[x]` LSM Phase 2 | — |
 | [`slatedb-oss`](slatedb-oss/) | T1 | `[~]` v1.1 代码就绪 | `[H]` GCC 9 阻塞 | Handoff A/D (GCC≥10 + OSS) |
 | [`ivm`](ivm/) | T1 | `[x]` v1.1 Rust DBSP | `[x]` | Handoff D (`sql-verifier`) |
 | [`query-optimizer`](query-optimizer/) | T2 | `[x]` v1.1 + ledger | `[x]` | — |

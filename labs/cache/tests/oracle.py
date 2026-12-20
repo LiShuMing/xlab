@@ -18,6 +18,14 @@ class Model:
         self.main_capacity = main
         self.recent, self.frequent, self.window = [], [], []
         self.b1, self.b2, self.target = [], [], 0
+        self.sieve_entries: list[list[int | bool]] = []  # [head..tail], newest at index 0
+        self.sieve_hand: int | None = None
+        self.s3_small_cap = max(1, capacity // 10) if capacity >= 2 else 0
+        self.s3_main_cap = capacity - self.s3_small_cap
+        self.s3_ghost_cap = self.s3_main_cap
+        self.s3_small: list[list[int]] = []  # [oldest..newest]
+        self.s3_main: list[list[int]] = []
+        self.s3_ghost: list[int] = []
         self.frequencies = {}
         self.time, self.last = 0, {}
         self.interval, self.samples = max(1, capacity * aging), 0
@@ -27,6 +35,12 @@ class Model:
         self.sketch = [[0] * self.width for _ in range(4)]
 
     def resident(self) -> list[int]:
+        if self.algorithm == "sieve":
+            return sorted(int(entry[0]) for entry in self.sieve_entries)
+        if self.algorithm == "s3fifo":
+            return sorted(
+                [entry[0] for entry in self.s3_small] + [entry[0] for entry in self.s3_main]
+            )
         return sorted(self.recent + self.frequent + self.window)
 
     def record(self, key: int) -> None:
@@ -68,8 +82,84 @@ class Model:
         else:
             self.b2.append(self.frequent.pop(0))
 
+    def _s3_evict_main(self) -> None:
+        while self.s3_main:
+            key, freq = self.s3_main.pop(0)
+            if freq > 0:
+                self.s3_main.append([key, freq - 1])
+            else:
+                return
+
+    def _s3_evict_small(self) -> None:
+        while self.s3_small:
+            key, freq = self.s3_small.pop(0)
+            if freq > 0:
+                evicted = False
+                if len(self.s3_main) >= self.s3_main_cap and self.s3_main:
+                    self._s3_evict_main()
+                    evicted = True
+                self.s3_main.append([key, 0])
+                if evicted:
+                    return
+            else:
+                if self.s3_ghost_cap > 0:
+                    if len(self.s3_ghost) == self.s3_ghost_cap:
+                        self.s3_ghost.pop(0)
+                    self.s3_ghost.append(key)
+                return
+        if self.s3_main:
+            self._s3_evict_main()
+
     def access(self, key: int) -> bool:
         self.time += 1
+        if self.algorithm == "sieve":
+            for entry in self.sieve_entries:
+                if entry[0] == key:
+                    entry[1] = True
+                    return True
+            if not self.capacity:
+                return False
+            if len(self.sieve_entries) == self.capacity:
+                idx = len(self.sieve_entries) - 1 if self.sieve_hand is None else self.sieve_hand
+                while self.sieve_entries[idx][1]:
+                    self.sieve_entries[idx][1] = False
+                    idx = len(self.sieve_entries) - 1 if idx == 0 else idx - 1
+                self.sieve_hand = None if idx == 0 else idx - 1
+                self.sieve_entries.pop(idx)
+            self.sieve_entries.insert(0, [key, False])
+            if self.sieve_hand is not None:
+                self.sieve_hand += 1
+            return False
+        if self.algorithm == "s3fifo":
+            for queue in (self.s3_small, self.s3_main):
+                for entry in queue:
+                    if entry[0] == key:
+                        entry[1] = min(3, entry[1] + 1)
+                        return True
+            if not self.capacity:
+                return False
+            if key in self.s3_ghost:
+                self.s3_ghost.remove(key)
+                while len(self.s3_small) + len(self.s3_main) >= self.capacity:
+                    if self.s3_main and (
+                        len(self.s3_main) >= self.s3_main_cap or not self.s3_small
+                    ):
+                        self._s3_evict_main()
+                    else:
+                        self._s3_evict_small()
+                self.s3_main.append([key, 0])
+            elif self.s3_small_cap > 0:
+                while len(self.s3_small) + len(self.s3_main) >= self.capacity:
+                    if len(self.s3_small) >= self.s3_small_cap and self.s3_small:
+                        self._s3_evict_small()
+                    else:
+                        self._s3_evict_main()
+                self.s3_small.append([key, 0])
+            else:
+                while len(self.s3_small) + len(self.s3_main) >= self.capacity:
+                    self._s3_evict_main()
+                self.s3_main.append([key, 0])
+            return False
         if self.algorithm == "wtinylfu":
             self.record(key)
             if key in self.window:

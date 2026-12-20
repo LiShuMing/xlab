@@ -400,5 +400,195 @@ private:
     Queue t1_, t2_, b1_, b2_;
     Events events_;
 };
+
+// SIEVE (NSDI 2024): single FIFO queue with a 1-bit visited flag and roving eviction hand.
+// Hits only set visited=true without moving list nodes; misses sweep from hand toward head.
+class Sieve {
+public:
+    explicit Sieve(std::size_t capacity) : capacity_(capacity), hand_(entries_.end()) {}
+    bool Access(Key key) {
+        auto it = index_.find(key);
+        if (it != index_.end()) {
+            it->second->visited = true;
+            return true;
+        }
+        if (!capacity_) return false;
+        if (entries_.size() == capacity_) Evict();
+        entries_.push_front({key, false});
+        index_.emplace(key, entries_.begin());
+        ++events_.admissions;
+        return false;
+    }
+    Layout GetLayout() const { return {entries_.size()}; }
+    Events GetEvents() const { return events_; }
+    std::vector<Key> Resident() const {
+        std::vector<Key> result;
+        result.reserve(entries_.size());
+        for (const auto& entry : entries_) result.push_back(entry.key);
+        return result;
+    }
+
+private:
+    struct Entry {
+        Key key;
+        bool visited;
+    };
+    void Evict() {
+        auto cursor = (hand_ == entries_.end()) ? std::prev(entries_.end()) : hand_;
+        while (cursor->visited) {
+            cursor->visited = false;
+            ++events_.demotions;
+            cursor = (cursor == entries_.begin()) ? std::prev(entries_.end()) : std::prev(cursor);
+        }
+        hand_ = (cursor == entries_.begin()) ? entries_.end() : std::prev(cursor);
+        index_.erase(cursor->key);
+        entries_.erase(cursor);
+        ++events_.evictions;
+    }
+    std::size_t capacity_;
+    std::list<Entry> entries_;
+    std::unordered_map<Key, std::list<Entry>::iterator, Hash> index_;
+    std::list<Entry>::iterator hand_;
+    Events events_;
+};
+
+// S3-FIFO (SOSP 2023): Small FIFO (10%) + Main FIFO (90%) + key-only Ghost FIFO (90%).
+// Each resident entry carries a saturating 2-bit frequency counter (0..3); hits never relink.
+class S3Fifo {
+public:
+    explicit S3Fifo(std::size_t capacity)
+            : capacity_(capacity),
+              small_capacity_(capacity >= 2 ? std::max(std::size_t {1}, capacity / 10) : 0),
+              main_capacity_(capacity - small_capacity_),
+              ghost_capacity_(main_capacity_) {}
+    bool Access(Key key) {
+        if (small_.Hit(key) || main_.Hit(key)) return true;
+        if (!capacity_) return false;
+        ++events_.admissions;
+        if (ghost_.Contains(key)) {
+            ghost_.Erase(key);
+            ++events_.ghost_hits;
+            EnsureRoomForMain();
+            main_.Insert(key, 0);
+        } else if (small_capacity_ > 0) {
+            EnsureRoomForSmall();
+            small_.Insert(key, 0);
+        } else {
+            EnsureRoomForMain();
+            main_.Insert(key, 0);
+        }
+        return false;
+    }
+    Layout GetLayout() const {
+        Layout layout;
+        layout.resident = small_.Size() + main_.Size();
+        layout.history = ghost_.Size();
+        layout.probation = small_.Size();
+        layout.protected_size = main_.Size();
+        return layout;
+    }
+    Events GetEvents() const { return events_; }
+    std::vector<Key> Resident() const {
+        auto result = small_.Keys(), other = main_.Keys();
+        result.insert(result.end(), other.begin(), other.end());
+        return result;
+    }
+
+private:
+    struct Node {
+        Key key;
+        std::uint8_t freq;
+    };
+    class FreqQueue {
+    public:
+        bool Hit(Key key) {
+            auto it = index_.find(key);
+            if (it == index_.end()) return false;
+            if (it->second->freq < 3) ++it->second->freq;
+            return true;
+        }
+        void Insert(Key key, std::uint8_t freq) {
+            if (index_.find(key) != index_.end())
+                throw std::logic_error("duplicate S3-FIFO queue entry");
+            nodes_.push_front({key, freq});
+            index_.emplace(key, nodes_.begin());
+        }
+        Node Pop() {
+            if (nodes_.empty()) throw std::logic_error("empty S3-FIFO queue victim");
+            Node node = nodes_.back();
+            index_.erase(node.key);
+            nodes_.pop_back();
+            return node;
+        }
+        std::size_t Size() const { return nodes_.size(); }
+        std::vector<Key> Keys() const {
+            std::vector<Key> result;
+            result.reserve(nodes_.size());
+            for (const auto& node : nodes_) result.push_back(node.key);
+            return result;
+        }
+
+    private:
+        std::list<Node> nodes_;
+        std::unordered_map<Key, std::list<Node>::iterator, Hash> index_;
+    };
+
+    void EnsureRoomForSmall() {
+        while (small_.Size() + main_.Size() >= capacity_) {
+            if (small_.Size() >= small_capacity_ && small_.Size() > 0)
+                EvictSmall();
+            else
+                EvictMain();
+        }
+    }
+    void EnsureRoomForMain() {
+        while (small_.Size() + main_.Size() >= capacity_) {
+            if (main_.Size() > 0 && (main_.Size() >= main_capacity_ || small_.Size() == 0))
+                EvictMain();
+            else
+                EvictSmall();
+        }
+    }
+    void EvictSmall() {
+        while (small_.Size() > 0) {
+            auto node = small_.Pop();
+            if (node.freq > 0) {
+                ++events_.promotions;
+                bool evicted = false;
+                if (main_.Size() >= main_capacity_ && main_.Size() > 0) {
+                    EvictMain();
+                    evicted = true;
+                }
+                main_.Insert(node.key, 0);
+                if (evicted) return;
+            } else {
+                ++events_.evictions;
+                if (ghost_capacity_ > 0) {
+                    if (ghost_.Size() == ghost_capacity_) ghost_.Pop();
+                    ghost_.Insert(node.key);
+                }
+                return;
+            }
+        }
+        if (main_.Size() > 0) EvictMain();
+    }
+    void EvictMain() {
+        while (main_.Size() > 0) {
+            auto node = main_.Pop();
+            if (node.freq > 0) {
+                main_.Insert(node.key, static_cast<std::uint8_t>(node.freq - 1));
+                ++events_.demotions;
+            } else {
+                ++events_.evictions;
+                return;
+            }
+        }
+    }
+
+    std::size_t capacity_, small_capacity_, main_capacity_, ghost_capacity_;
+    FreqQueue small_, main_;
+    Queue ghost_;
+    Events events_;
+};
 } // namespace cache_lab
 #endif

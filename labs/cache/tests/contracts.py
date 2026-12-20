@@ -52,7 +52,7 @@ class PolicyContracts(unittest.TestCase):
             trace += list(range(256)) + [rng.randrange(32, 48) for _ in range(300)]
             trace += [0, (1 << 64) - 1, 0, (1 << 64) - 1] * 8
             text = "\n".join(map(str, trace))
-            for algorithm in ("fifo", "lru", "lfu", "slru", "wtinylfu", "arc"):
+            for algorithm in ("fifo", "lru", "lfu", "slru", "wtinylfu", "arc", "s3fifo", "sieve"):
                 for capacity in (0, 1, 2, 7, 32, 128):
                     variants = [(1, 80, 10)]
                     if algorithm == "wtinylfu":
@@ -85,10 +85,20 @@ class PolicyContracts(unittest.TestCase):
                             self.assertEqual(actual["hits"], expected)
                             self.assertEqual(actual["resident"], model.resident())
                             comparisons += len(trace)
-        print(f"Differential checks: {comparisons} requests across 96 native/model traces")
+        print(f"Differential checks: {comparisons} requests across 120 native/model traces")
 
     def test_actual_benchmark_replay_and_reference(self):
-        algorithms = ["fifo", "lru", "lfu", "slru", "wtinylfu", "arc", "reference-lru"]
+        algorithms = [
+            "fifo",
+            "lru",
+            "lfu",
+            "slru",
+            "wtinylfu",
+            "arc",
+            "s3fifo",
+            "sieve",
+            "reference-lru",
+        ]
         records = {algorithm: benchmark(algorithm) for algorithm in algorithms}
         self.assertEqual(len({r["trace_hash"] for r in records.values()}), 1)
         other_capacity = benchmark("lru", capacity=128)

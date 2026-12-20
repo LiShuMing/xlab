@@ -6,6 +6,25 @@
 
 ---
 
+## [Unreleased] — 2026-12-20
+
+> 执行宿主机画像：Linux 4.19 x86_64 · Intel Xeon Platinum 8163 (48C/96T, AVX2 + AVX-512) · 503 GiB RAM · glibc 2.17 · 无 GPU · GCC 9.2.1 · Rust 1.94.0 · Go 1.26.2 · Node 22.18.0 · Python 3.11.7。
+
+### Wave 3（P2 旗舰机制深化：`cache` S3-FIFO / SIEVE + `tinykv` LSM Phase 2）
+
+- **[`cache`](cache/)（新增 S3-FIFO SOSP'23 与 SIEVE NSDI'24，扩至 8 策略完整 `standard` 矩阵）**：
+  - 在 `policies.h`、`bench.cc`、`tests/probe.cc`、独立 Python 差分模型 `tests/oracle.py` 及 `tools/{run,report}.py` 中完整落地 `s3fifo`（10% Small + 90% Main + 90% Ghost + 2-bit 饱和频率计数）与 `sieve`（单 FIFO + 1-bit `visited` + 巡游淘汰指针 `hand`）。
+  - 实测（`standard` 套件 **684 / 684 任务，2,052 样本**，详见 [cache/RESULTS.md](cache/RESULTS.md)）：
+    - **SIEVE**：零额外 Ghost/草图内存，8 条负载 CPU 仅 **0.62x–0.84x LRU**（全部 8 策略最快，p99 最低仅 `283–318 ns`），同时取得 `zipf 80.7%`、`scan_mix` 点查 `99.3%`、`interleaved` 点查 `99.5%`、`hot_shift 92.9%` 与全容量 `recency_bursts 75.0%`。
+    - **S3-FIFO**：唯一不依赖频率草图却能攻克 `loop` 的策略（C=512 **`46.6%`**，15,821 次 ghost hit），`zipf` **`80.9%`**（8 策略第二，CPU 1.42x LRU vs W-TinyLFU 1.96x），`recency_bursts` 随容量渐进恢复 `54.8% → 70.1% → 75.0%`。
+  - 验证：`passed`（`clang-format`、`ruff check`/`ruff format`、Release CTest 2/2、Debug + ASan/UBSan CTest 2/2 覆盖 120 条 C++/Python 差分轨迹、`python3 tools/run.py --suite standard` 684/684）。
+- **[`tinykv`](tinykv/)（LSM-Tree Phase 2 持久化存储引擎：WAL + SSTable + Bloom + Compaction + Crash Recovery）**：
+  - 新增 `util/coding.{hpp,cpp}`（Castagnoli CRC32C 与定宽编解码 + POSIX `fsync`）、`wal/wal.{hpp,cpp}`（CRC32C 帧日志 + 严格报错与崩溃撕裂尾截断自愈）、`sstable/sstable.{hpp,cpp}`（4 KiB 逐块 CRC32C 数据块 + 10-bit/key Bloom Filter + 稀疏索引 + `TINYKV02` 页脚 + `.tmp` 原子重命名发布）与 `db/lsm_store.{hpp,cpp}`（MemTable 序列号墓碑 + 自动 L0 Flush + 底层全量 Compaction + 原子 `MANIFEST` + 崩溃恢复 + `LsmStats`）；扩展 `bench-cli` 导出 `bench-report-v1.1`。
+  - 实测（详见 [tinykv/RESULTS.md](tinykv/RESULTS.md)）：`memtable_iter_scan 32.01 ns/op`（`31.24 Mops/s`）；LSM Phase 2 `lsm_put_nosync 4,785.73 ns/op`（`209 kops/s`）、`lsm_get_hit_sst 28,451.59 ns/op`、`lsm_get_miss_bloom` **`115.58 ns/op`（`8.65 Mops/s`，10-bit Bloom 实测拒绝率 `99.17%`，较读 SSTable 块快 246x）**、`lsm_wal_recovery 674.37 ns/op`（`1.48M records/s`）。
+  - 验证：`passed`（`tools/check_headers.py` 11/11 公开头文件 + 合并 TU、Release CTest 2/2、Debug + ASan/UBSan/LSan CTest 2/2 含 1,500 步 `std::map` 差分对拍与撕裂 WAL 尾恢复、`make bench-cli`）。
+
+---
+
 ## [Unreleased] — 2026-12-19
 
 > 执行宿主机画像：Linux 4.19 x86_64 · Intel Xeon Platinum 8163 (48C/96T, AVX2 + AVX-512) · 503 GiB RAM · glibc 2.17 · 无 GPU · GCC 9.2.1 · Rust 1.94.0 · Go 1.26.2 · Node 22.18.0 · Python 3.11.7。

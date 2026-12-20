@@ -37,6 +37,8 @@ COLORS = {
     "slru": "#11666b",
     "wtinylfu": "#8266a5",
     "arc": "#b74c52",
+    "s3fifo": "#2a7b4f",
+    "sieve": "#c76d23",
     "reference-lru": "#758a95",
 }
 ALGORITHMS = [
@@ -75,6 +77,18 @@ ALGORITHMS = [
         "Adaptive Replacement Cache：近期/重复访问区 + 两个仅保存键的历史区",
         "利用历史命中调整近期区目标，无需固定冷热分界",
         "更多链表与历史键；不是零成本自动调优",
+    ),
+    (
+        "S3-FIFO",
+        "Small FIFO（10%）+ Main FIFO（90%）+ Ghost FIFO（90%），每条目 2-bit 饱和计数（0..3）",
+        "命中仅增计数不改链表，天然抵御单次扫描与一次性长尾键",
+        "仍需维护 90% 规模的 Ghost 键队列；突发小批复用若大于 10% Small 区会被提前逐出",
+    ),
+    (
+        "SIEVE",
+        "单 FIFO 队列 + 1-bit visited 标记 + 巡游淘汰指针 hand（NSDI 2024）",
+        "零 Ghost、零频率草图、命中零链表操作，实现最简且兼顾抗扫描与快速降级",
+        "缺乏 Ghost 历史，对超容量循环扫描（loop）无法像准入过滤策略那样冻结热点",
     ),
 ]
 

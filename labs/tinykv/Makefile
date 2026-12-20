@@ -35,6 +35,7 @@ bench-cli:
 	$(CXX) -std=c++17 -O3 -Wall -Wextra -pthread \
 	  -Iinclude -I../libs/bench_report_cpp \
 	  src/memtable/arena.cpp src/memtable/skiplist.cpp src/memtable/memtable.cpp \
+	  src/util/coding.cpp src/wal/wal.cpp src/sstable/sstable.cpp src/db/lsm_store.cpp \
 	  bench/memtable/memtable_cli_bench.cpp \
 	  -o .local/tinykv_cli_bench
 	python3 -c 'import json, subprocess, sys; from pathlib import Path; sys.path.insert(0, "../libs"); from bench_report import append_ledger, collect_env_info, stamp_now, validate_report; env = collect_env_info(Path(".")); sha = env["git_sha"][:8]; out = Path(".local/runs") / (stamp_now() + "-" + sha) / "bench-report.json"; out.parent.mkdir(parents=True, exist_ok=True); subprocess.run([".local/tinykv_cli_bench", "--n", "20000", "--repeats", "7", "--json", str(out), "--git-sha", env["git_sha"], "--cpu", env["cpu"], "--os", env["os"], "--host-fp", env.get("host_fingerprint", "")], check=True); payload = json.loads(out.read_text(encoding="utf-8")); validate_report(payload); append_ledger(Path(".local/ledger.jsonl"), out, payload)'

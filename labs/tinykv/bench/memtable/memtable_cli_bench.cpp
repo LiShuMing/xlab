@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "bench_report.hpp"
+#include "tinykv/db/lsm_store.hpp"
 #include "tinykv/memtable/memtable.hpp"
 
 namespace {
@@ -226,12 +227,127 @@ int main(int argc, char** argv) {
         for (auto& w : workers) w.join();
     });
 
+    // LSM Phase 2 benchmarks (WAL + SSTable + Bloom filter + Compaction + Crash Recovery)
+    const int lsm_n = std::max(2000, n / 5);
+    const auto lsm_keys = make_keys(lsm_n);
+    const auto lsm_put_order = make_order(lsm_n, seed + 10);
+    const auto lsm_get_order = make_order(lsm_n, seed + 11);
+    std::vector<std::string> lsm_miss_keys;
+    lsm_miss_keys.reserve(static_cast<size_t>(lsm_n));
+    for (int i = 0; i < lsm_n; ++i) {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "miss_%08d", i);
+        lsm_miss_keys.emplace_back(buf);
+    }
+
+    const auto lsm_root = std::filesystem::temp_directory_path() / "tinykv_cli_bench_lsm";
+    std::error_code ec;
+    std::filesystem::remove_all(lsm_root, ec);
+    std::filesystem::create_directories(lsm_root, ec);
+
+    tinykv::LsmOptions lsm_opts;
+    lsm_opts.memtable_budget_bytes = 64 * 1024; // ~4 flushes per 4000 keys
+    lsm_opts.sst_block_size = 4096;
+    lsm_opts.bloom_bits_per_key = 10;
+    lsm_opts.l0_compaction_trigger = 4;
+    lsm_opts.sync_wal = false;
+    lsm_opts.sync_sst = false;
+
+    auto lsm_put_nosync = measure_batch(1, repeats, lsm_n, [&]() {
+        const auto dir = lsm_root / "put_run";
+        std::error_code rec;
+        std::filesystem::remove_all(dir, rec);
+        std::unique_ptr<tinykv::LsmStore> db;
+        auto st = tinykv::LsmStore::Open(dir.string(), lsm_opts, &db);
+        if (!st.ok()) std::abort();
+        for (int idx : lsm_put_order) {
+            st = db->Put(lsm_keys[static_cast<size_t>(idx)], val);
+            if (!st.ok()) std::abort();
+        }
+        do_not_optimize(db->Stats().puts);
+        db.reset();
+        std::filesystem::remove_all(dir, rec);
+    });
+
+    // Build one steady-state compacted SSTable fixture for hit & Bloom-miss point lookups.
+    const auto sst_dir = lsm_root / "sst_fixture";
+    std::filesystem::remove_all(sst_dir, ec);
+    std::unique_ptr<tinykv::LsmStore> sst_db;
+    {
+        auto st = tinykv::LsmStore::Open(sst_dir.string(), lsm_opts, &sst_db);
+        if (!st.ok()) {
+            std::cerr << "FAIL: LsmStore::Open: " << st.ToString() << "\n";
+            return 1;
+        }
+        for (int idx : lsm_put_order) {
+            st = sst_db->Put(lsm_keys[static_cast<size_t>(idx)], val);
+            if (!st.ok()) return 1;
+        }
+        if (!sst_db->Flush().ok() || !sst_db->Compact().ok()) return 1;
+    }
+
+    auto lsm_get_hit_sst = measure_batch(2, repeats, lsm_n, [&]() {
+        std::string out;
+        size_t hits = 0;
+        for (int idx : lsm_get_order) {
+            if (sst_db->Get(lsm_keys[static_cast<size_t>(idx)], &out).ok()) ++hits;
+        }
+        if (hits != static_cast<size_t>(lsm_n)) std::abort();
+        do_not_optimize(hits);
+    });
+
+    const auto before_miss_stats = sst_db->Stats();
+    auto lsm_get_miss_bloom = measure_batch(2, repeats, lsm_n, [&]() {
+        std::string out;
+        size_t misses = 0;
+        for (int idx : lsm_get_order) {
+            if (sst_db->Get(lsm_miss_keys[static_cast<size_t>(idx)], &out).IsNotFound()) ++misses;
+        }
+        if (misses != static_cast<size_t>(lsm_n)) std::abort();
+        do_not_optimize(misses);
+    });
+    const auto after_miss_stats = sst_db->Stats();
+    const uint64_t bloom_checks_delta =
+            after_miss_stats.bloom_checks - before_miss_stats.bloom_checks;
+    const uint64_t bloom_rejects_delta =
+            after_miss_stats.bloom_rejects - before_miss_stats.bloom_rejects;
+    const double bloom_reject_pct = bloom_checks_delta > 0
+                                            ? (static_cast<double>(bloom_rejects_delta) * 100.0 /
+                                               static_cast<double>(bloom_checks_delta))
+                                            : 0.0;
+    sst_db.reset();
+
+    // WAL crash-recovery benchmark: reopen store with lsm_n/2 uncommitted WAL records.
+    const int wal_n = lsm_n / 2;
+    const auto wal_dir = lsm_root / "wal_fixture";
+    std::filesystem::remove_all(wal_dir, ec);
+    {
+        tinykv::LsmOptions wal_opts = lsm_opts;
+        wal_opts.memtable_budget_bytes = 16 * 1024 * 1024; // Keep all records in WAL + MemTable.
+        std::unique_ptr<tinykv::LsmStore> wdb;
+        if (!tinykv::LsmStore::Open(wal_dir.string(), wal_opts, &wdb).ok()) return 1;
+        for (int i = 0; i < wal_n; ++i) {
+            if (!wdb->Put(lsm_keys[static_cast<size_t>(i)], val).ok()) return 1;
+        }
+    }
+    auto lsm_wal_recovery = measure_batch(1, repeats, wal_n, [&]() {
+        tinykv::LsmOptions wal_opts = lsm_opts;
+        wal_opts.memtable_budget_bytes = 16 * 1024 * 1024;
+        std::unique_ptr<tinykv::LsmStore> rdb;
+        if (!tinykv::LsmStore::Open(wal_dir.string(), wal_opts, &rdb).ok()) std::abort();
+        if (rdb->Stats().wal_replayed_records != static_cast<uint64_t>(wal_n)) std::abort();
+        do_not_optimize(rdb->Stats().wal_replayed_records);
+    });
+    std::filesystem::remove_all(lsm_root, ec);
+
     auto print_row = [](const char* name, const Stats& s) {
         std::printf("%-26s median=%8.2f ns/op  p95=%8.2f  p99=%8.2f  mops=%.3f  spread=%.1f%%\n",
                     name, s.median_ns, s.p95_ns, s.p99_ns, s.mops_s, s.spread_pct);
     };
-    std::printf("TinyKV MemTable CLI Benchmark (N=%d, repeats=%d, bytes/entry=%.1f)\n", n, repeats,
-                memtable_bytes_per_entry);
+    std::printf(
+            "TinyKV MemTable + LSM Phase 2 CLI Benchmark (N=%d, lsm_N=%d, repeats=%d, "
+            "bytes/entry=%.1f, bloom_reject=%.2f%%)\n",
+            n, lsm_n, repeats, memtable_bytes_per_entry, bloom_reject_pct);
     print_row("memtable_seq_put", mt_seq_put);
     print_row("memtable_rand_put", mt_rand_put);
     print_row("std_map_rand_put", stdmap_rand_put);
@@ -240,17 +356,26 @@ int main(int argc, char** argv) {
     print_row("std_map_rand_get", stdmap_rand_get);
     print_row("std_umap_rand_get", umap_rand_get);
     print_row("memtable_4t_90r10w", mt_concurrent);
+    print_row("lsm_put_nosync", lsm_put_nosync);
+    print_row("lsm_get_hit_sst", lsm_get_hit_sst);
+    print_row("lsm_get_miss_bloom", lsm_get_miss_bloom);
+    print_row("lsm_wal_recovery", lsm_wal_recovery);
 
     if (!json_out.empty()) {
-        xlab::bench::Report rep("tinykv", "TinyKV MemTable Benchmark (CLI)", seed, "1.1");
+        xlab::bench::Report rep("tinykv", "TinyKV MemTable & LSM Phase 2 Benchmark (CLI)", seed,
+                                "1.1");
         rep.set_env(os_label, cpu_model, git_sha);
         if (!host_fp.empty()) rep.add_env("host_fingerprint", host_fp);
         rep.set_suite("quick");
         rep.add_summary("entries", n);
+        rep.add_summary("lsm_entries", lsm_n);
         rep.add_summary("repeats", repeats);
         rep.add_summary("memtable_bytes_per_entry",
                         std::round(memtable_bytes_per_entry * 10.0) / 10.0);
-        rep.add_note("Fixed-size pre-generated keys; MemTable iterator SeekToFirst() verified.");
+        rep.add_summary("lsm_bloom_reject_pct", std::round(bloom_reject_pct * 100.0) / 100.0);
+        rep.add_note(
+                "Fixed-size pre-generated keys; MemTable iterator SeekToFirst() + LSM Phase 2 "
+                "(WAL/SSTable/10-bit Bloom/Compaction/Recovery) verified.");
         rep.add_metric_spec("ns_per_op_p50", {"lower_is_better", "ns", 5.0, 15.0});
         rep.add_metric_spec("mops_s", {"higher_is_better", "Mops/s", 5.0, 15.0});
         rep.add_metric_spec("bytes_per_entry", {"lower_is_better", "B", 5.0, 15.0});
@@ -277,6 +402,13 @@ int main(int argc, char** argv) {
         add_stats(read_sec, "std_map_rand_get", stdmap_rand_get);
         add_stats(read_sec, "std_umap_rand_get", umap_rand_get);
         add_stats(read_sec, "memtable_4t_90r10w", mt_concurrent);
+
+        auto& lsm_sec = rep.add_section(
+                "LSM Phase 2: WAL + SSTable + Bloom + Recovery (N=" + std::to_string(lsm_n) + ")");
+        add_stats(lsm_sec, "lsm_put_nosync", lsm_put_nosync);
+        add_stats(lsm_sec, "lsm_get_hit_sst", lsm_get_hit_sst);
+        add_stats(lsm_sec, "lsm_get_miss_bloom", lsm_get_miss_bloom);
+        add_stats(lsm_sec, "lsm_wal_recovery", lsm_wal_recovery);
 
         rep.write_atomic(json_out);
         std::printf("BENCH_REPORT=%s\n", json_out.c_str());

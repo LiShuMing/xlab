@@ -281,6 +281,7 @@ function renderSectionHtml(
   cardIdx: number,
   secIdx: number,
   catalogMode = false,
+  includeChart = true,
 ): string {
   const cols = collectColumns(sec.rows);
   const narrative = getLabNarrative(report.lab);
@@ -290,7 +291,7 @@ function renderSectionHtml(
     secIdx === 0 ? narrative?.focusMetric : undefined,
   );
   const chart =
-    primaryCol !== undefined && sec.rows.length > 0
+    includeChart && primaryCol !== undefined && sec.rows.length > 0
       ? renderBarSvg(sec.rows, primaryCol, report.metricSpecs)
       : "";
 
@@ -461,8 +462,25 @@ function renderReportCardHtml(
     narrative !== undefined ? `<p class="entry-prose">${escapeHtml(narrative.note)}</p>` : "";
 
   const collapseAfter = options.collapseAfter ?? 999;
+  const maxCatalogSections = catalogMode ? 8 : Number.POSITIVE_INFINITY;
   const orderedSections = [...report.sections];
-  if (narrative?.focusSection !== undefined && orderedSections.length > collapseAfter) {
+  if (
+    catalogMode &&
+    orderedSections.length > maxCatalogSections &&
+    narrative?.focusSection !== undefined
+  ) {
+    const focusNeedle = narrative.focusSection.toLowerCase();
+    const capNeedle = focusNeedle.match(/capacity=\d+/)?.[0];
+    orderedSections.sort((a, b) => {
+      const aLow = a.heading.toLowerCase();
+      const bLow = b.heading.toLowerCase();
+      const aScore =
+        (aLow.includes(focusNeedle) ? 2 : 0) + (capNeedle && aLow.includes(capNeedle) ? 1 : 0);
+      const bScore =
+        (bLow.includes(focusNeedle) ? 2 : 0) + (capNeedle && bLow.includes(capNeedle) ? 1 : 0);
+      return bScore - aScore;
+    });
+  } else if (narrative?.focusSection !== undefined && orderedSections.length > collapseAfter) {
     const focusIdx = orderedSections.findIndex((s) =>
       s.heading.toLowerCase().includes(narrative.focusSection!.toLowerCase()),
     );
@@ -471,18 +489,24 @@ function renderReportCardHtml(
       if (promoted !== undefined) orderedSections.unshift(promoted);
     }
   }
-  const openSections = orderedSections.slice(
+  const visibleSections = orderedSections.slice(0, maxCatalogSections);
+  const omittedSectionCount = orderedSections.length - visibleSections.length;
+  const openSections = visibleSections.slice(
     0,
-    orderedSections.length > collapseAfter + 1 ? collapseAfter : orderedSections.length,
+    visibleSections.length > collapseAfter + 1 ? collapseAfter : visibleSections.length,
   );
-  const foldedSections = orderedSections.slice(openSections.length);
+  const foldedSections = visibleSections.slice(openSections.length);
 
   const openHtml = openSections
-    .map((sec, secIdx) => renderSectionHtml(sec, report, cardIdx, secIdx, catalogMode))
+    .map((sec, secIdx) => renderSectionHtml(sec, report, cardIdx, secIdx, catalogMode, true))
     .join("");
+  const omittedNoteHtml =
+    omittedSectionCount > 0
+      ? `<p class="entry-prose">其余 ${omittedSectionCount} 组多容量/参数变体场景未内联到总览页，完整矩阵与机制分析见 <code>${escapeHtml(narrative?.resultsDoc ?? "RESULTS.md")}</code>。</p>`
+      : "";
   const foldedHtml =
-    foldedSections.length > 0
-      ? `<details class="more-sections"><summary>展开其余 ${foldedSections.length} 组场景（共 ${report.sections.length} 组）</summary><div class="more-sections-body">${foldedSections.map((sec, idx) => renderSectionHtml(sec, report, cardIdx, openSections.length + idx, catalogMode)).join("")}</div></details>`
+    foldedSections.length > 0 || omittedSectionCount > 0
+      ? `<details class="more-sections"><summary>展开其余 ${foldedSections.length} 组代表场景（共 ${report.sections.length} 组）</summary><div class="more-sections-body">${foldedSections.map((sec, idx) => renderSectionHtml(sec, report, cardIdx, openSections.length + idx, catalogMode, false)).join("")}${omittedNoteHtml}</div></details>`
       : "";
 
   const idAttr = options.anchorId ? ` id="${escapeHtml(options.anchorId)}"` : "";

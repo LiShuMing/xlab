@@ -52,6 +52,12 @@ int main(int argc, char** argv) {
         } else if (algorithm == "arc") {
             cache_lab::Arc p(capacity);
             Probe(p, capacity);
+        } else if (algorithm == "s3fifo") {
+            cache_lab::S3Fifo p(capacity);
+            Probe(p, capacity);
+        } else if (algorithm == "sieve") {
+            cache_lab::Sieve p(capacity);
+            Probe(p, capacity);
         } else
             throw std::invalid_argument("unknown algorithm");
     } catch (const std::exception& error) {

@@ -308,6 +308,10 @@ int main(int argc, char** argv) {
             Benchmark<WTinyLfu>(c);
         else if (c.algorithm == "arc")
             Benchmark<Arc>(c);
+        else if (c.algorithm == "s3fifo")
+            Benchmark<S3Fifo>(c);
+        else if (c.algorithm == "sieve")
+            Benchmark<Sieve>(c);
         else if (c.algorithm == "reference-lru")
             Benchmark<ReferenceLru>(c);
         else

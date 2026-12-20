@@ -128,7 +128,7 @@ class ToolTests(unittest.TestCase):
 
     def test_matrix_and_controls(self):
         config = json.loads((LAB / "cases.json").read_text())["standard"]
-        self.assertEqual(len(matrix(config)), 540)
+        self.assertEqual(len(matrix(config)), 684)
         jobs = matrix(config)
         self.assertEqual(jobs, matrix(config))
         self.assertEqual(len(jobs), len({tuple(sorted(j.items())) for j in jobs}))
@@ -178,7 +178,12 @@ class ToolTests(unittest.TestCase):
             "failed_jobs": 0,
             "limitations": ["synthetic unit-test fixture"],
         }
-        jobs = [job("lru", hits=50, ns=20), job("wtinylfu", hits=75, ns=14)]
+        jobs = [
+            job("lru", hits=50, ns=20),
+            job("wtinylfu", hits=75, ns=14),
+            job("s3fifo", hits=78, ns=12),
+            job("sieve", hits=74, ns=11),
+        ]
         with tempfile.TemporaryDirectory() as tmpdir:
             out_dir = Path(tmpdir)
             generate(out_dir, manifest, jobs)

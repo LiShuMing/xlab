@@ -234,7 +234,7 @@ class NavigationTests(unittest.TestCase):
                 "labs/CHANGELOG.html",
                 "xlab 实验迭代变更记录",
                 "changelog",
-                "Wave 0–2",
+                "Wave 0–3",
             ),
         )
         with tempfile.TemporaryDirectory(prefix="xlab-doc-freshness-") as tmp:

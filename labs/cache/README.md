@@ -5,7 +5,7 @@
 也不读取仓库外的任何 checkout。
 
 研究缓存**淘汰**（谁离开）和**准入**（谁值得留下），比较 FIFO、LRU、LFU、SLRU、
-W-TinyLFU 与标准 ARC。算法原理、优劣和混合负载下的策略取舍见 [ALGORITHMS.md](ALGORITHMS.md)，
+W-TinyLFU、标准 ARC、S3-FIFO（SOSP'23）与 SIEVE（NSDI'24）。算法原理、优劣和混合负载下的策略取舍见 [ALGORITHMS.md](ALGORITHMS.md)，
 standard 套件的实测结果与分析报告见 [RESULTS.md](RESULTS.md)。
 
 ## 运行
@@ -44,10 +44,10 @@ ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 | `hot_shift` | 每四分之一轨迹换一组 256 键热点，5% 单次扫描块 | 频率历史与热点适应速度 |
 | `recency_bursts` | 每批 64 键按顺序重复四次后换批，64 个批区轮换 | 短期二次复用与小窗口的关系 |
 
-完整矩阵：3 个种子 × 3 个容量（128/512/1024）× 8 个负载 × 6 种策略。
+完整矩阵：3 个种子 × 3 个容量（128/512/1024）× 8 个负载 × 8 种策略（FIFO / LRU / LFU / SLRU / W-TinyLFU / ARC / S3-FIFO / SIEVE）。
 另在 `hot_shift` / `recency_bursts`、C=512 对照 W-TinyLFU 的 10%/20% 窗口、
 2C/40C 衰减周期，以及 SLRU 的 50%/90% 保护区。默认 W=1%、P=80%、A=10C。
-加上参考 LRU 共 540 个任务，每任务 3 个至少 20ms 的批量样本。
+加上参考 LRU 共 684 个任务，每任务 3 个至少 20ms 的批量样本。
 
 ## 可观测性与证据边界
 

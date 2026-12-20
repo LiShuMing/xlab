@@ -212,7 +212,7 @@ def cmd_dashboard(
             "labs/CHANGELOG.html",
             "xlab 实验迭代变更记录",
             "changelog",
-            "Wave 0–2",
+            "Wave 0–3",
         ),
     )
     for src_md, dst_html, title, tab, chip in sibling_docs:
