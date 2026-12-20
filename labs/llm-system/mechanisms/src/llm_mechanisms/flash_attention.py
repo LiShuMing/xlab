@@ -262,6 +262,7 @@ try:
         HEAD_DIM: tl.constexpr,
         BLOCK_M: tl.constexpr,
         BLOCK_N: tl.constexpr,
+        INPUT_PRECISION: tl.constexpr,
     ):
         pid_m = tl.program_id(0)
         pid_bh = tl.program_id(1)
@@ -290,7 +291,7 @@ try:
                 mask=k_mask[:, None],
                 other=0.0,
             ).to(tl.float32)
-            qk = tl.dot(q, tl.trans(k)) * scale
+            qk = tl.dot(q, tl.trans(k), input_precision=INPUT_PRECISION) * scale
             if CAUSAL:
                 qk = tl.where(offs_m[:, None] >= offs_n[None, :], qk, float("-inf"))
             else:
@@ -300,7 +301,7 @@ try:
             alpha = tl.exp(m_i - m_new)
             p = tl.exp(qk - m_new[:, None])
             l_i = l_i * alpha + tl.sum(p, axis=1)
-            acc = acc * alpha[:, None] + tl.dot(p, v)
+            acc = acc * alpha[:, None] + tl.dot(p, v, input_precision=INPUT_PRECISION)
             m_i = m_new
 
         o = acc / l_i[:, None]
@@ -321,6 +322,9 @@ def _flash_attention_triton(
     v_c = v.contiguous().view(bsz * n_heads, seq_len, head_dim)
     out = torch.empty_like(q_c)
     block_m, block_n = 64, 64
+    # Use IEEE FP32 matmul for FP32 inputs (Triton defaults to TF32 on Ampere/Hopper/Blackwell),
+    # while keeping TF32 Tensor Cores for 16-bit inputs whose mantissa is already <= 10 bits.
+    input_precision = "ieee" if q.dtype == torch.float32 else "tf32"
     grid = ((seq_len + block_m - 1) // block_m, bsz * n_heads)
     _triton_flash_attn_fwd_kernel[grid](
         q_c,
@@ -336,6 +340,7 @@ def _flash_attention_triton(
         HEAD_DIM=head_dim,
         BLOCK_M=block_m,
         BLOCK_N=block_n,
+        INPUT_PRECISION=input_precision,
     )
     return out.view(bsz, n_heads, seq_len, head_dim)
 

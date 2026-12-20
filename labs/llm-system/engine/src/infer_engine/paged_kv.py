@@ -225,6 +225,8 @@ class PagedKVCache:
         head_dim: int,
         device: torch.device | str = "cuda",
         dtype: torch.dtype = torch.bfloat16,
+        *,
+        extra_scratch_block: bool = False,
     ) -> None:
         self.num_layers = num_layers
         self.num_blocks = num_blocks
@@ -235,10 +237,14 @@ class PagedKVCache:
         self.dtype = dtype
 
         self.manager = BlockManager(num_blocks=num_blocks, block_size=block_size)
-        # Physical pool per layer: [num_blocks, num_kv_heads, block_size, head_dim]
+        # Optional dedicated scratch block outside BlockManager [0, num_blocks) so CUDA Graph
+        # bucket padding writes never corrupt live sequences or affect block-conservation invariants.
+        phys_blocks = num_blocks + 1 if extra_scratch_block else num_blocks
+        self.scratch_block_id: int | None = num_blocks if extra_scratch_block else None
+        # Physical pool per layer: [phys_blocks, num_kv_heads, block_size, head_dim]
         self.k_pools = [
             torch.empty(
-                (num_blocks, num_kv_heads, block_size, head_dim),
+                (phys_blocks, num_kv_heads, block_size, head_dim),
                 device=self.device,
                 dtype=dtype,
             )
@@ -246,7 +252,7 @@ class PagedKVCache:
         ]
         self.v_pools = [
             torch.empty(
-                (num_blocks, num_kv_heads, block_size, head_dim),
+                (phys_blocks, num_kv_heads, block_size, head_dim),
                 device=self.device,
                 dtype=dtype,
             )

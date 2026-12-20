@@ -46,9 +46,13 @@ class MechanismsTests(unittest.TestCase):
             q_bf = torch.randn(1, 4, 256, 64, device=self.device, dtype=torch.bfloat16)
             k_bf = torch.randn(1, 4, 256, 64, device=self.device, dtype=torch.bfloat16)
             v_bf = torch.randn(1, 4, 256, 64, device=self.device, dtype=torch.bfloat16)
+            ref_fp32 = F.scaled_dot_product_attention(
+                q_bf.float(), k_bf.float(), v_bf.float(), is_causal=True
+            )
             ref_bf = F.scaled_dot_product_attention(q_bf, k_bf, v_bf, is_causal=True)
             fa_bf = flash_attention_forward(q_bf, k_bf, v_bf, causal=True)
-            self.assertLess((fa_bf.float() - ref_bf.float()).abs().max().item(), 1e-2)
+            self.assertLess((fa_bf.float() - ref_fp32).abs().max().item(), 1e-2)
+            self.assertLess((fa_bf.float() - ref_bf.float()).abs().max().item(), 2e-2)
 
     def test_b2_ring_and_striped_attention_parity_and_causal_load_balance(self) -> None:
         """RingAttention & Striped Attention match full SDPA (< 1e-5); Striped fixes causal skew."""

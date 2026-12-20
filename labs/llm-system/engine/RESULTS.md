@@ -108,7 +108,29 @@
 
 ---
 
-## 第二部分：Phase 2（M2.1–M2.4）RTX 5070 Ti WSL2 历史实测
+## 第二部分：Phase 3（M3.1–M3.5）RTX 5070 Ti（WSL2 + CUDA 13 + Triton 3.6 + CUDA Graph）实测
+
+测试日期：`2026-12-20`
+硬件环境：NVIDIA GeForce RTX 5070 Ti（Blackwell `sm_120`，70 SMs，15.92 GiB GDDR7），WSL2 (`6.6.87`)
+软件环境：Python `3.12.3`（共享 `~/.venvs/ml-cu13` 零拷贝薄环境）、PyTorch `2.11.0+cu130`、Triton `3.6.0`
+测试状态：`make test-cuda` **19/19 全通过**（`M3.5` Triton PagedAttention 相对 FP32 真值舍入到 BF16 误差实测 `0.0`，与 CUDA BF16 SDPA 最大差 1 ULP = `0.00390625`）。
+
+### 2.1 Phase 3 核心指标与 Apple M4 Pro 横向对比
+
+| 模块 | RTX 5070 Ti（WSL2 + CUDA 13 / Triton） | Apple M4 Pro（MPS / Metal MSL） | 核心跨硬件洞察 |
+| --- | --- | --- | --- |
+| **M3.3 CUDA Graph（0.6B BF16）** | Eager `30.268 ms` (`30.8 tok/s`) → **CUDA Graph `2.888 ms` (`293.4 tok/s`，`10.48×` 加速)** | Static `6.801 ms` (`139.8 tok/s`) | 开启 CUDA Graph 彻底消除 WSL2 宿主发核税，反超 M4 Pro **`2.35×`** |
+| **M3.5a PagedAttention Kernel（`B=16`, `ctx=256`）** | Gather `6.079 ms` → **Triton `0.049 ms`（`123.25×`！）**；24 层整步 `206.39 → 29.45 ms`（**`7.01×`**） | Metal MSL `0.510 ms`（`6.27×`）；24 层整步 `77.48 → 26.03 ms`（`2.98×`） | Triton 单层仅 **49 µs**（比 M4 Pro Metal 快 **`10.4×`**）；24 层整步在 `B=1→16` 稳态 `34.9 → 29.5 ms` 说明剩余耗时几乎全是 WSL2 Python 发核税 |
+| **M3.1 动态 $\gamma$ 投机解码（80/20 CoT, FP16）** | Target `2787.0 ms` → 固定 $\gamma=4$ `2542.1 ms` (`1.10×`) → **动态 $\gamma$ `1530.5 ms`（`1.82×`, `parity_ok=True`）**；0% 接受 Draft 调用 **`-74.1%`** | 动态 $\gamma$ `2.80×` | 即使未开 Graph，动态 $\gamma$ 已在 WSL2 Eager 上跑出明确正加速 |
+| **M3.4 COW Fork 128 路 GRPO** | Prefill `32,768 → 2,048`（**`16.0×`**），峰值 KV `320 → 80` 块（**`-75.0%`**），`315.8 → 338.7 tok/s`（`1.07×`） | `418.7 → 530.9 tok/s`（`1.27×`） | 显存与 Prefill 收益硬件无关；WSL2 上须叠加上层分桶 CUDA Graph 才能把整步吞吐拉到 `1,000+ tok/s` |
+| **M3.5b 长短 CoT 混合调度** | `sjf` 短请求 P50 TTFT `1848.8 → 1031.9 ms`（`-44.2%`），P99 TTFT `3477.7 → 1794.6 ms`（`-48.4%`） | P50 TTFT `-63.6%`，P99 `-66.2%` | 同样稳定打破长 CoT 队头阻塞，代价为整体批次墙钟拉长（`9963.9 → 14554.1 ms`） |
+| **M3.5c Sparse MoE（8E Top-2）** | `uniform` `B=1→64`：`89.12 → 81.70 ms`，吞吐 `11.2 → 783.3 tok/s`（**`70.0×`**） | `18.25 → 34.05 ms`（`34.3×`） | 大 Batch 同时摊薄专家权重带宽与 WSL2 发核税 |
+
+> **精度边界说明**：在 16-bit 合成随机权重下，`M3.3`（BF16）与 `M2.4b`（FP16 on CUDA）存在局部 argmax 尾数翻转（`parity_ok=False`），而 `M3.1` 80/20 CoT（`parity_ok=True`）及全部 19 项 FP32/结构单测 100% 精确通过。
+
+---
+
+## 第三部分：Phase 2（M2.1–M2.4）RTX 5070 Ti WSL2 历史实测
 
 测试日期：2026-11-21
 硬件环境：NVIDIA GeForce RTX 5070 Ti（`sm_120`，15.92 GiB GDDR7），WSL2 (`6.6.87`)

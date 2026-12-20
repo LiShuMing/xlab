@@ -41,6 +41,8 @@ class RolloutBatchMetrics:
     eos_finished: int
     wall_ms: float
     gen_tok_per_s: float
+    cuda_graph_captures: int = 0
+    cuda_graph_replays: int = 0
 
 
 def _request_to_sample(req: SequenceRequest, started_s: float, device: torch.device) -> Sample:
@@ -78,16 +80,24 @@ class PagedRolloutEngine:
         eviction_policy: str = "lfu",
         scheduling_policy: str = "fifo",
         use_paged_attention_kernel: bool = True,
+        use_cuda_graph: bool | None = None,
     ) -> None:
         self.qwen3 = qwen3
+        param = next(qwen3.parameters())
+        self.device = param.device
+        self.dtype = param.dtype
+        enable_cuda_graph = (
+            (self.device.type == "cuda" and use_paged_attention_kernel)
+            if use_cuda_graph is None
+            else bool(use_cuda_graph and self.device.type == "cuda" and use_paged_attention_kernel)
+        )
+        self.use_cuda_graph = enable_cuda_graph
         self.adapter = Qwen3PagedAdapter(
             qwen3,
             max_seq_len=max_seq_len,
             use_paged_attention_kernel=use_paged_attention_kernel,
+            use_cuda_graph=enable_cuda_graph,
         )
-        param = next(qwen3.parameters())
-        self.device = param.device
-        self.dtype = param.dtype
         self.paged_kv = PagedKVCache(
             num_layers=self.adapter.cfg.num_layers,
             num_blocks=num_kv_blocks,
@@ -96,6 +106,7 @@ class PagedRolloutEngine:
             head_dim=self.adapter.cfg.head_dim,
             device=self.device,
             dtype=self.dtype,
+            extra_scratch_block=enable_cuda_graph,
         )
         self.prefix_cache: RadixPrefixCache | None = (
             RadixPrefixCache(self.paged_kv.manager, eviction_policy=eviction_policy)
@@ -110,6 +121,14 @@ class PagedRolloutEngine:
             prefix_cache=self.prefix_cache,
             scheduling_policy=scheduling_policy,
         )
+
+    def warmup_cuda_graphs(self, batch_sizes: tuple[int, ...] = (1, 2, 4, 8, 16, 32, 64)) -> None:
+        """Pre-capture CUDA Graph decode buckets outside timed rollouts."""
+        self.adapter.warmup_cuda_graphs(self.paged_kv, batch_sizes=batch_sizes)
+
+    def invalidate_cuda_graphs(self) -> None:
+        """Drop captured CUDA Graphs if model storage addresses are replaced."""
+        self.adapter.invalidate_cuda_graphs()
 
     def invalidate_prefix_cache(self) -> None:
         """Clear cached KV prefixes (call after LoRA weights are updated in GRPO training)."""
@@ -147,6 +166,8 @@ class PagedRolloutEngine:
             cow_before = self.paged_kv.manager.total_cow_copies
             hit_before = self.prefix_cache.total_hit_blocks if self.prefix_cache else 0
             lookup_before = self.prefix_cache.total_lookup_blocks if self.prefix_cache else 0
+            cg_cap_before = self.adapter.cuda_graph_captures
+            cg_rep_before = self.adapter.cuda_graph_replays
             self.engine.peak_used_blocks = self.paged_kv.manager.num_used_blocks
 
             synchronize(self.device)
@@ -220,6 +241,8 @@ class PagedRolloutEngine:
                 eos_finished=eos_finished,
                 wall_ms=round(wall_ms, 2),
                 gen_tok_per_s=round(gen_delta / max(wall_ms / 1000.0, 1e-6), 1),
+                cuda_graph_captures=self.adapter.cuda_graph_captures - cg_cap_before,
+                cuda_graph_replays=self.adapter.cuda_graph_replays - cg_rep_before,
             )
             return samples_by_prompt, metrics
         finally:

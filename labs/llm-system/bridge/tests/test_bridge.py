@@ -240,6 +240,67 @@ class BridgeTests(unittest.TestCase):
                 self.assertLess(row["rollout_train_ratio_drift_max"], 1e-3)
                 self.assertGreater(row["rollout_peak_kv_blocks"], 0)
 
+    def test_cuda_graph_paged_rollout_parity_padding_and_live_lora(self) -> None:
+        """Verify bucketed CUDA Graph decode matches eager bit-for-bit across padding & LoRA updates."""
+        if self.device.type != "cuda":
+            self.skipTest("CUDA Graph paged rollout test requires CUDA")
+
+        model = _tiny_qwen3(self.device, nonzero_lora=True, seed=77)
+        prompt = [4, 9, 15, 21, 33, 45, 51, 63, 71, 82, 93]  # 11 tokens (tail block COW)
+        seeds = [11, 22, 33]  # group_size=3 exercises padding into bucket B_cap=4!
+
+        eager = PagedRolloutEngine(
+            model,
+            num_kv_blocks=64,
+            block_size=8,
+            max_seq_len=128,
+            use_cuda_graph=False,
+        )
+        graphed = PagedRolloutEngine(
+            model,
+            num_kv_blocks=64,
+            block_size=8,
+            max_seq_len=128,
+            use_cuda_graph=True,
+        )
+
+        eager_out, _ = eager.rollout_group(
+            prompt, group_size=3, max_new_tokens=10, temperature=0.8, seeds=seeds
+        )
+        graph_out, m1 = graphed.rollout_group(
+            prompt, group_size=3, max_new_tokens=10, temperature=0.8, seeds=seeds
+        )
+        self.assertGreater(m1.cuda_graph_captures, 0)
+        self.assertGreater(m1.cuda_graph_replays, 0)
+        for e_s, g_s in zip(eager_out, graph_out, strict=True):
+            self.assertEqual(g_s.token_ids, e_s.token_ids)
+            self.assertLess((g_s.log_probs.cpu() - e_s.log_probs.cpu()).abs().max().item(), 1e-4)
+
+        # In-place LoRA mutation must take effect on replayed CUDA Graph with zero extra captures.
+        with torch.no_grad():
+            for name, p in model.named_parameters():
+                if name.endswith(".B"):
+                    p.fill_(0.4)
+        graphed.invalidate_prefix_cache()
+
+        ref_after = generate(model, prompt, max_new_tokens=8, temperature=0.0, eos_id=None)
+        graph_after, m2 = graphed.rollout_group(
+            prompt, group_size=3, max_new_tokens=8, temperature=0.0, seeds=seeds
+        )
+        self.assertEqual(m2.cuda_graph_captures, 0)
+        self.assertGreater(m2.cuda_graph_replays, 0)
+        for g_s in graph_after:
+            self.assertEqual(g_s.token_ids, ref_after.token_ids)
+            self.assertLess(
+                (g_s.log_probs.cpu() - ref_after.log_probs.cpu()).abs().max().item(), 1e-4
+            )
+        graphed.invalidate_prefix_cache()
+        graphed.paged_kv.manager.check_invariants()
+        self.assertEqual(
+            graphed.paged_kv.manager.num_free_blocks,
+            graphed.paged_kv.manager.num_blocks,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,3 +35,11 @@ make bench-mechanisms
 - **C1 Selective SSM vs KV Cache（$D=1024, N=16$）**：
   - **内存与延迟交叉点**：`L=16,384` 时单层 BF16 KV Cache 膨胀至 **`32,768 KB`**（为 SSM 恒定 `64 KB` 状态的 **`512×`**），单步耗时 `0.360 ms` 反超 SSM 恒定的 **`0.096 ms`（`3.75×` 更快）**；
   - **大海捞针随机 6 位验证码容量边界**：KV Cache 在 `K = 4..128` 始终保持 **`100.0%`** 精确召回；固定状态维度 $N$ 的最优秩-$N$ 线性压缩器在 $K \le N$ 时 `100.0%` 召回，一旦进入 $K = 2N$（如 $N=64, K=128$），精确召回率立刻从 **`100.0%` 断崖跌至 `0.0%`**（`digit MSE = 3.88`），直接解释了为什么固定大小状态与有损压缩无法替代完整 KV 索引、以及为什么现代长上下文架构走向 **Hybrid（SSM + 周期性全注意力）**。
+
+## NVIDIA RTX 5070 Ti（WSL2 + CUDA 13 + Triton 3.6）实测要点
+
+- **B1 FlashAttention-2（$B=1, H=8, D=64$, Causal, BF16）**：
+  - **精度工程细节**：Triton 在 Blackwell 上默认将 FP32 `tl.dot` 降精度为 TF32（10-bit 尾数，误差 `~2.5e-3`）；[flash_attention.py](src/llm_mechanisms/flash_attention.py) 已针对 FP32 输入显式指定 `input_precision="ieee"`（16-bit 仍走 `"tf32"` Tensor Core），FP32 非对齐 `N=147` 误差 `< 1e-5`、BF16 相对 FP32 真值误差 `< 1e-2`。
+  - **跨硬件算力对比**：`N=4096` 时 Standard Attention `8.05 ms` → **60 行 Triton FA2 `0.64 ms`（`12.58×` 加速）** vs PyTorch CUDA SDPA `0.40 ms`；`N=8192` 时 **Triton FA2 `1.83 ms`**（对比 M4 Pro 标量 Metal `599.6 ms` 快 **`327×`**，甚至快于 M4 Pro 原生 SDPA `11.4 ms` 达 `6.2×`），原生 CUDA SDPA 仅 **`0.99 ms`**（超 M4 Pro `11.5×`）。
+- **B2 Ring vs Striped Attention（$P=4, N=512$）**：输出最大误差 `1.4e-6`，负载不均衡比同样从 `6.953×` 压平至 `1.012×`。
+- **C1 Selective SSM vs KV Cache（$D=1024, N=16$）**：`L=256..4096` 时受 WSL2 Python 发核税影响，纯 PyTorch 递推 `ssm_step`（`0.44–0.61 ms`）慢于单核 SDPA（`0.25–0.28 ms`）；到 **`L=16,384`**（KV 膨胀至 SSM 状态的 `512×`），Attention 跳升至 `0.622 ms` 被 SSM 恒定 **`0.513 ms`** 反超；大海捞针容量断崖与 M4 Pro 完全一致。

@@ -707,7 +707,9 @@ class InferEngineTests(unittest.TestCase):
         if not has_paged_attention_kernel(self.device):
             self.skipTest(f"No GPU PagedAttention kernel on device={self.device}")
         torch.manual_seed(3501)
-        for dtype, tol in ((torch.float32, 1e-5), (torch.bfloat16, 1e-3)):
+        # BF16 has 7 mantissa bits (1 ULP = 0.00390625 on [0.5, 1.0), 0.0078125 on [1.0, 2.0)),
+        # so comparing FP32-accumulated Triton/Metal kernels against CUDA BF16 SDPA allows ~1-2 ULP.
+        for dtype, tol in ((torch.float32, 1e-5), (torch.bfloat16, 1e-2)):
             bsz, heads, kv_heads, block_size, head_dim, num_blocks = 6, 8, 2, 16, 64, 32
             q = torch.randn(bsz, heads, head_dim, device=self.device, dtype=dtype)
             k_pool = torch.randn(
