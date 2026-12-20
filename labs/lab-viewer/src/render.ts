@@ -2,10 +2,9 @@
  * Pure Markdown and self-contained HTML renderers for normalized xlab benchmark reports
  * and multi-lab longitudinal catalogs.
  *
- * Formal technical-report typography and layout: calm slate-navy header (#0f293a),
- * restrained teal accent (#0f6a6f), warm light canvas (#f7f9fb), crisp card elevation,
- * sticky blog-style left TOC with scrollspy, formatted tabular numbers, print styles,
- * and zero external dependencies. All dynamic text is escaped prior to interpolation.
+ * Editorial engineering-note aesthetic: crisp white paper surface (#ffffff), deep charcoal
+ * ink (#1f2328), quiet ink-blue links (#0969da), hairline dividers, borderless sticky left
+ * outline, unobtrusive Tufte-style SVG bars, and zero external dependencies.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -54,7 +53,7 @@ function formatTimestamp(raw?: string): string {
   if (!m) return raw;
   const [, date, hm, tz] = m;
   if (tz === "Z") return `${date} ${hm} UTC`;
-  if (tz === "+08:00") return `${date} ${hm} UTC+8`;
+  if (tz === "+08:00") return `${date} ${hm} +08:00`;
   return tz ? `${date} ${hm} ${tz}` : `${date} ${hm}`;
 }
 
@@ -96,20 +95,20 @@ function renderReportBodyMarkdown(
   const narrative = getLabNarrative(report.lab);
   const displayTitle =
     catalogMode && narrative !== undefined
-      ? `${report.lab} — ${narrative.shortTitle}`
+      ? `${report.lab}：${narrative.shortTitle}`
       : report.title;
   lines.push(`${headingLevel} ${displayTitle}`);
 
   if (catalogMode) {
     const metaParts = [`套件 \`${report.suite ?? "default"}\``];
-    if (report.generatedAt !== undefined) metaParts.push(`更新 \`${formatTimestamp(report.generatedAt)}\``);
-    if (report.env?.git_sha !== undefined) metaParts.push(`提交 \`${report.env.git_sha.slice(0, 8)}\``);
+    if (report.generatedAt !== undefined) metaParts.push(formatTimestamp(report.generatedAt));
+    if (report.env?.git_sha !== undefined) metaParts.push(`\`${report.env.git_sha.slice(0, 8)}\``);
     if (narrative?.resultsDoc !== undefined) {
-      metaParts.push(`完整分析：[${narrative.resultsDoc}](${narrative.resultsDoc})`);
+      metaParts.push(`[完整记录](${narrative.resultsDoc})`);
     }
-    lines.push(`> ${metaParts.join(" · ")}`);
+    lines.push("", `_${metaParts.join(" · ")}_`);
     if (narrative !== undefined) {
-      lines.push("", `- **测试目标**：${narrative.what}`, `- **核心结论**：${narrative.takeaway}`);
+      lines.push("", narrative.note);
     }
   } else {
     const metaParts = [`\`${report.sourceFile}\` (\`${report.lab}\`)`];
@@ -122,13 +121,13 @@ function renderReportBodyMarkdown(
     if (summaryPairs.length > 0) {
       lines.push(`- Summary: ${summaryPairs}`);
     }
-  }
-  if (report.notes !== undefined && report.notes.length > 0) {
-    lines.push(`- **口径说明**：${report.notes.map((n) => escapeMarkdownCell(n)).join("；")}`);
-  }
-  if (report.artifacts !== undefined && report.artifacts.length > 0) {
-    const arts = report.artifacts.map((a) => `\`${a.kind}:${a.path}\``).join(", ");
-    lines.push(`- **关联产物**：${arts}`);
+    if (report.notes !== undefined && report.notes.length > 0) {
+      lines.push(`- Notes: ${report.notes.map((n) => escapeMarkdownCell(n)).join("; ")}`);
+    }
+    if (report.artifacts !== undefined && report.artifacts.length > 0) {
+      const arts = report.artifacts.map((a) => `\`${a.kind}:${a.path}\``).join(", ");
+      lines.push(`- Artifacts: ${arts}`);
+    }
   }
   lines.push("");
 
@@ -180,15 +179,11 @@ function renderBarSvg(
   const labelW = Math.min(250, Math.max(150, longestLabel * 7 + 18));
   const barMaxW = 340;
   const viewW = labelW + barMaxW + 108;
-  const rowH = 30;
-  const height = points.length * rowH + 16;
+  const rowH = 27;
+  const height = points.length * rowH + 10;
   const maxChars = Math.floor((labelW - 14) / 7);
   const dir = describeDirection(metricKey, metricSpecs);
-  const hintBits = [
-    dir.unit,
-    dir.arrow ? `${dir.arrow} ${dir.label}` : "",
-    points.length > 1 && dir.arrow ? "深青绿为组内最优" : "",
-  ].filter(Boolean);
+  const hintBits = [dir.unit, dir.arrow ? `${dir.arrow} ${dir.label}` : ""].filter(Boolean);
   const hintHtml =
     hintBits.length > 0 ? `<span class="chart-hint">${escapeHtml(hintBits.join(" · "))}</span>` : "";
 
@@ -201,23 +196,23 @@ function renderBarSvg(
 
   const bars = points
     .map((p, i) => {
-      const y = i * rowH + 8;
-      const w = Math.max(3, Math.round((p.val / maxVal) * barMaxW));
+      const y = i * rowH + 5;
+      const w = Math.max(2, Math.round((p.val / maxVal) * barMaxW));
       const shownLabel =
         p.label.length > maxChars ? `${p.label.slice(0, Math.max(4, maxChars - 3))}...` : p.label;
       const isBest = Number.isFinite(bestVal) && points.length > 1 && Math.abs(p.val - bestVal) < 1e-12;
-      const fill = isBest ? "#0f6a6f" : "#6488a3";
+      const fill = isBest ? "#1f2937" : "#9ca3af";
       const valText = formatDisplayNumber(p.val);
       return [
-        `<text x="0" y="${y + 16}" fill="#334b60" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">${escapeHtml(shownLabel)}</text>`,
-        `<rect x="${labelW}" y="${y + 4}" width="${barMaxW}" height="16" rx="4" fill="#edf2f7" />`,
-        `<rect x="${labelW}" y="${y + 4}" width="${w}" height="16" rx="4" fill="${fill}" />`,
-        `<text x="${labelW + barMaxW + 10}" y="${y + 16}" fill="${isBest ? "#0f6a6f" : "#253a4e"}" font-size="11.5" font-weight="${isBest ? "600" : "400"}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">${escapeHtml(valText)}</text>`,
+        `<text x="0" y="${y + 13}" fill="#374151" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">${escapeHtml(shownLabel)}</text>`,
+        `<rect x="${labelW}" y="${y + 3}" width="${barMaxW}" height="12" rx="2" fill="#f3f4f6" />`,
+        `<rect x="${labelW}" y="${y + 3}" width="${w}" height="12" rx="2" fill="${fill}" />`,
+        `<text x="${labelW + barMaxW + 10}" y="${y + 13}" fill="${isBest ? "#111827" : "#4b5563"}" font-size="11.5" font-weight="${isBest ? "600" : "400"}" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">${escapeHtml(valText)}</text>`,
       ].join("");
     })
     .join("");
 
-  return `<div class="chart"><div class="chart-head"><div class="chart-title">${escapeHtml(metricKey)}</div>${hintHtml}</div><svg class="bar-svg" width="100%" viewBox="0 0 ${viewW} ${height}" role="img" aria-label="${escapeHtml(metricKey)} bar chart">${bars}</svg></div>`;
+  return `<figure class="chart"><figcaption class="chart-head"><div class="chart-title">${escapeHtml(metricKey)}</div>${hintHtml}</figcaption><svg class="bar-svg" width="100%" viewBox="0 0 ${viewW} ${height}" role="img" aria-label="${escapeHtml(metricKey)}">${bars}</svg></figure>`;
 }
 
 function renderTrendSvg(
@@ -225,12 +220,12 @@ function renderTrendSvg(
   points: ReadonlyArray<{ readonly label: string; readonly value: number }>,
 ): string {
   if (points.length < 2) return "";
-  const width = 540;
-  const height = 142;
+  const width = 520;
+  const height = 132;
   const padL = 62;
-  const padR = 26;
-  const padT = 22;
-  const padB = 30;
+  const padR = 24;
+  const padT = 20;
+  const padB = 28;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
   const minVal = Math.min(...points.map((p) => p.value));
@@ -246,13 +241,13 @@ function renderTrendSvg(
   const dots = coords
     .map(
       (c) =>
-        `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4" fill="#0f6a6f" stroke="#ffffff" stroke-width="2" />` +
-        `<text x="${c.x.toFixed(1)}" y="${(c.y - 8).toFixed(1)}" text-anchor="middle" fill="#142638" font-size="10.5" font-weight="600" font-family="ui-monospace,monospace">${escapeHtml(formatDisplayNumber(c.value))}</text>` +
-        `<text x="${c.x.toFixed(1)}" y="${height - 8}" text-anchor="middle" fill="#64788a" font-size="10" font-family="ui-monospace,monospace">${escapeHtml(c.label)}</text>`,
+        `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.5" fill="#1f2937" stroke="#ffffff" stroke-width="1.5" />` +
+        `<text x="${c.x.toFixed(1)}" y="${(c.y - 8).toFixed(1)}" text-anchor="middle" fill="#111827" font-size="10.5" font-family="ui-monospace,monospace">${escapeHtml(formatDisplayNumber(c.value))}</text>` +
+        `<text x="${c.x.toFixed(1)}" y="${height - 7}" text-anchor="middle" fill="#6b7280" font-size="10" font-family="ui-monospace,monospace">${escapeHtml(c.label)}</text>`,
     )
     .join("");
 
-  return `<div class="chart trend-card"><div class="chart-head"><div class="chart-title">Trend: ${escapeHtml(title)}</div><span class="chart-hint">${points.length} 次快照</span></div><svg width="100%" viewBox="0 0 ${width} ${height}" role="img" aria-label="Trend ${escapeHtml(title)}"><line x1="${padL}" y1="${padT}" x2="${width - padR}" y2="${padT}" stroke="#e2e8f0" stroke-dasharray="3,3" /><line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="#cbd5e1" /><text x="6" y="${padT + 4}" fill="#64788a" font-size="10" font-family="ui-monospace,monospace">${escapeHtml(formatDisplayNumber(maxVal))}</text><text x="6" y="${padT + plotH}" fill="#64788a" font-size="10" font-family="ui-monospace,monospace">${escapeHtml(formatDisplayNumber(minVal))}</text><polyline fill="none" stroke="#0f6a6f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${polyline}" />${dots}</svg></div>`;
+  return `<figure class="chart"><figcaption class="chart-head"><div class="chart-title">Trend: ${escapeHtml(title)}</div><span class="chart-hint">${points.length} 次记录</span></figcaption><svg width="100%" viewBox="0 0 ${width} ${height}" role="img" aria-label="Trend ${escapeHtml(title)}"><line x1="${padL}" y1="${padT}" x2="${width - padR}" y2="${padT}" stroke="#e5e7eb" stroke-dasharray="2,3" /><line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="#d1d5db" /><text x="4" y="${padT + 4}" fill="#6b7280" font-size="10" font-family="ui-monospace,monospace">${escapeHtml(formatDisplayNumber(maxVal))}</text><text x="4" y="${padT + plotH}" fill="#6b7280" font-size="10" font-family="ui-monospace,monospace">${escapeHtml(formatDisplayNumber(minVal))}</text><polyline fill="none" stroke="#1f2937" stroke-width="1.8" points="${polyline}" />${dots}</svg></figure>`;
 }
 
 function renderSectionHtml(
@@ -275,7 +270,7 @@ function renderSectionHtml(
       : "";
 
   const headCells = [
-    `<th>测试项</th>`,
+    `<th>Case</th>`,
     ...cols.map((c) => {
       const dir = describeDirection(c, report.metricSpecs);
       const arrow = dir.arrow ? ` <span class="dir-arrow" title="${escapeHtml(dir.label)}">${dir.arrow}</span>` : "";
@@ -289,8 +284,8 @@ function renderSectionHtml(
     .flatMap((c) => {
       const key = `m${cols.indexOf(c)}`;
       return [
-        `<option value="${key}:asc">${escapeHtml(c)} ↑ 升序</option>`,
-        `<option value="${key}:desc">${escapeHtml(c)} ↓ 降序</option>`,
+        `<option value="${key}:asc">${escapeHtml(c)} 升序</option>`,
+        `<option value="${key}:desc">${escapeHtml(c)} 降序</option>`,
       ];
     })
     .join("");
@@ -314,7 +309,7 @@ function renderSectionHtml(
             return `<td class="num">${escapeHtml(shown)}</td>`;
           }
           if (typeof val === "boolean") {
-            return `<td class="bool-cell">${val ? "是" : "否"}</td>`;
+            return `<td class="bool-cell">${val ? "true" : "false"}</td>`;
           }
           return `<td>${escapeHtml(val === undefined ? "—" : String(val))}</td>`;
         }),
@@ -327,7 +322,7 @@ function renderSectionHtml(
   const tableId = `tbl-${cardIdx}-${secIdx}`;
   const showControls = sec.rows.length >= 4;
   const controlsHtml = showControls
-    ? `<div class="explorer-controls"><input type="search" data-report-search placeholder="按测试项或指标值筛选..." aria-label="筛选数据行" />${sortOptions ? `<select data-report-sort aria-label="按列排序"><option value="">默认顺序</option>${sortOptions}</select>` : ""}<button type="button" data-report-reset>重置</button><span class="count" data-report-count>显示 ${sec.rows.length} / ${sec.rows.length} 条</span></div>`
+    ? `<div class="explorer-controls"><input type="search" data-report-search placeholder="过滤行..." aria-label="过滤数据行" />${sortOptions ? `<select data-report-sort aria-label="按列排序"><option value="">原顺序</option>${sortOptions}</select>` : ""}<button type="button" data-report-reset>重置</button><span class="count" data-report-count>共 ${sec.rows.length} 条</span></div>`
     : "";
 
   return `<section class="sub-section" data-report-explorer><h4>${escapeHtml(sec.heading)}</h4>${chart}${controlsHtml}<div class="table-wrap"><table id="${tableId}" data-report-table><thead><tr>${headCells}</tr></thead><tbody>${bodyRows}</tbody></table></div></section>`;
@@ -340,17 +335,6 @@ interface CardOptions {
   readonly catalogMode?: boolean;
 }
 
-const PROVENANCE_SUMMARY_KEYS = new Set([
-  "schema_version",
-  "os",
-  "cpu",
-  "git_sha",
-  "suite",
-  "seed",
-  "host_fingerprint",
-  "status",
-]);
-
 function renderReportCardHtml(
   report: NormalizedReport,
   cardIdx: number,
@@ -358,66 +342,56 @@ function renderReportCardHtml(
 ): string {
   const catalogMode = options.catalogMode === true;
   const narrative = catalogMode ? getLabNarrative(report.lab) : undefined;
-  const domain = getDomainForLab(report.lab);
 
   const displayTitle =
     catalogMode && narrative !== undefined
-      ? `${report.lab} — ${narrative.shortTitle}`
+      ? `${report.lab}：${narrative.shortTitle}`
       : report.title;
 
-  let headerMeta: string;
+  let metaHtml: string;
   if (catalogMode) {
-    const bits = [`套件 ${report.suite ?? "default"}`];
-    if (options.runCount !== undefined) bits.push(`快照 ${options.runCount} 次`);
-    if (report.generatedAt !== undefined) bits.push(`更新 ${formatTimestamp(report.generatedAt)}`);
-    if (report.env?.git_sha !== undefined) bits.push(`提交 ${report.env.git_sha.slice(0, 8)}`);
-    headerMeta = bits.join(" · ");
+    const bits: string[] = [`suite=${report.suite ?? "default"}`];
+    if (options.runCount !== undefined && options.runCount > 1) bits.push(`${options.runCount} 次快照`);
+    if (report.generatedAt !== undefined) bits.push(formatTimestamp(report.generatedAt));
+    if (report.env?.git_sha !== undefined) bits.push(report.env.git_sha.slice(0, 8));
+    const docLink = narrative?.resultsDoc
+      ? ` · <a href="${escapeHtml(narrative.resultsDoc)}">完整记录 →</a>`
+      : "";
+    metaHtml = `<div class="entry-meta">${escapeHtml(bits.join(" · "))}${docLink}</div>`;
   } else {
     const bits = [report.sourceFile, report.lab];
     if (report.suite !== undefined) bits.push(`suite=${report.suite}`);
     if (report.generatedAt !== undefined) bits.push(report.generatedAt);
-    headerMeta = bits.join(" · ");
+    metaHtml = `<div class="entry-meta">${escapeHtml(bits.join(" · "))}</div>`;
   }
 
   let badgesHtml = "";
   let provenanceHtml = "";
   if (catalogMode) {
-    const keyStats = Object.entries(report.summary)
-      .filter(([k]) => !PROVENANCE_SUMMARY_KEYS.has(k))
-      .slice(0, 6);
-    if (keyStats.length > 0) {
-      badgesHtml = `<dl class="stat-strip">${keyStats
-        .map(([k, v]) => {
-          const shown = typeof v === "number" ? formatDisplayNumber(v) : String(v);
-          return `<div class="stat-item"><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(shown)}</dd></div>`;
-        })
-        .join("")}</dl>`;
-    }
-
     const provRows: string[] = [
-      `<li><strong>原始标题：</strong>${escapeHtml(report.title)}</li>`,
-      `<li><strong>协议版本：</strong><code>${escapeHtml(report.schemaVersion ?? "1.0")}</code> · <strong>随机种子：</strong><code>${escapeHtml(String(report.seed ?? "—"))}</code></li>`,
+      `<li>原始标题：${escapeHtml(report.title)}</li>`,
+      `<li>schema=${escapeHtml(report.schemaVersion ?? "1.0")} · seed=${escapeHtml(String(report.seed ?? "—"))}</li>`,
     ];
     if (report.env !== undefined) {
       provRows.push(
-        `<li><strong>Git 提交：</strong><code>${escapeHtml(report.env.git_sha)}</code> · <strong>硬件指纹：</strong><code>${escapeHtml(formatHostTag(report.env))}</code></li>`,
+        `<li>commit=<code>${escapeHtml(report.env.git_sha)}</code> · host=<code>${escapeHtml(formatHostTag(report.env))}</code></li>`,
       );
     }
     if (report.run?.command !== undefined) {
-      provRows.push(`<li><strong>复现命令：</strong><code>${escapeHtml(report.run.command)}</code></li>`);
+      provRows.push(`<li>命令：<code>${escapeHtml(report.run.command)}</code></li>`);
     }
     if (report.notes !== undefined && report.notes.length > 0) {
       for (const note of report.notes) {
-        provRows.push(`<li><strong>实验口径：</strong>${escapeHtml(note)}</li>`);
+        provRows.push(`<li>口径：${escapeHtml(note)}</li>`);
       }
     }
     if (report.artifacts !== undefined && report.artifacts.length > 0) {
       for (const a of report.artifacts) {
-        const sha = a.sha256 ? ` (sha256: ${a.sha256.slice(0, 12)})` : "";
-        provRows.push(`<li><strong>关联产物：</strong><code>${escapeHtml(a.kind)}</code> · <code>${escapeHtml(a.path)}</code>${escapeHtml(sha)}</li>`);
+        const sha = a.sha256 ? ` (${a.sha256.slice(0, 12)})` : "";
+        provRows.push(`<li>产物：<code>${escapeHtml(a.kind)}</code> · <code>${escapeHtml(a.path)}</code>${escapeHtml(sha)}</li>`);
       }
     }
-    provenanceHtml = `<details class="provenance-details"><summary>技术元数据、实验口径与审计字段</summary><ul>${provRows.join("")}</ul></details>`;
+    provenanceHtml = `<details class="quiet-details"><summary>运行元信息与口径说明</summary><ul>${provRows.join("")}</ul></details>`;
   } else {
     const badges = Object.entries(report.summary)
       .map(
@@ -428,19 +402,17 @@ function renderReportCardHtml(
     badgesHtml = `<div class="badges">${badges}</div>`;
     const notesHtml =
       report.notes !== undefined && report.notes.length > 0
-        ? `<details class="provenance-details"><summary>Notes (${report.notes.length})</summary><ul>${report.notes.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul></details>`
+        ? `<details class="quiet-details"><summary>Notes (${report.notes.length})</summary><ul>${report.notes.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul></details>`
         : "";
     const artifactsHtml =
       report.artifacts !== undefined && report.artifacts.length > 0
-        ? `<details class="provenance-details"><summary>Artifacts (${report.artifacts.length})</summary><ul>${report.artifacts.map((a) => `<li><code>${escapeHtml(a.kind)}</code>: <code>${escapeHtml(a.path)}</code></li>`).join("")}</ul></details>`
+        ? `<details class="quiet-details"><summary>Artifacts (${report.artifacts.length})</summary><ul>${report.artifacts.map((a) => `<li><code>${escapeHtml(a.kind)}</code>: <code>${escapeHtml(a.path)}</code></li>`).join("")}</ul></details>`
         : "";
     provenanceHtml = `${notesHtml}${artifactsHtml}`;
   }
 
-  const narrativeHtml =
-    narrative !== undefined
-      ? `<div class="lab-narrative"><div class="narrative-row"><span class="narrative-tag">测试目标</span><p>${escapeHtml(narrative.what)}</p></div><div class="narrative-row"><span class="narrative-tag is-conclusion">核心结论</span><p>${escapeHtml(narrative.takeaway)}</p></div></div>`
-      : "";
+  const proseHtml =
+    narrative !== undefined ? `<p class="entry-prose">${escapeHtml(narrative.note)}</p>` : "";
 
   const collapseAfter = options.collapseAfter ?? 999;
   const orderedSections = [...report.sections];
@@ -464,501 +436,246 @@ function renderReportCardHtml(
     .join("");
   const foldedHtml =
     foldedSections.length > 0
-      ? `<details class="more-sections"><summary>展开其余 ${foldedSections.length} 组详细子场景矩阵（共 ${report.sections.length} 组）</summary><div class="more-sections-body">${foldedSections.map((sec, idx) => renderSectionHtml(sec, report, cardIdx, openSections.length + idx, catalogMode)).join("")}</div></details>`
+      ? `<details class="more-sections"><summary>其余 ${foldedSections.length} 组场景（共 ${report.sections.length} 组）</summary><div class="more-sections-body">${foldedSections.map((sec, idx) => renderSectionHtml(sec, report, cardIdx, openSections.length + idx, catalogMode)).join("")}</div></details>`
       : "";
 
   const idAttr = options.anchorId ? ` id="${escapeHtml(options.anchorId)}"` : "";
-  const headActions = catalogMode
-    ? `<div class="card-actions">${narrative?.resultsDoc ? `<a class="btn-outline" href="${escapeHtml(narrative.resultsDoc)}">完整报告 ↗</a>` : ""}<span class="domain-pill">${escapeHtml(domain.badge)}</span></div>`
-    : "";
-
-  return `<article class="card report-item"${idAttr}><div class="card-head"><div><h3>${escapeHtml(displayTitle)}</h3><div class="meta">${escapeHtml(headerMeta)}</div></div>${headActions}</div>${narrativeHtml}${badgesHtml}${openHtml}${foldedHtml}${provenanceHtml}</article>`;
+  return `<article class="lab-entry report-item"${idAttr}><h3>${escapeHtml(displayTitle)}</h3>${metaHtml}${proseHtml}${badgesHtml}${openHtml}${foldedHtml}${provenanceHtml}</article>`;
 }
 
 const BASE_STYLES = `
   :root {
-    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
-    --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --navy: #0f293a;
-    --navy-mid: #163b50;
-    --teal: #0f6a6f;
-    --teal-soft: #eaf5f5;
-    --teal-border: #bddcdc;
-    --bg: #f7f9fb;
-    --surface: #ffffff;
-    --surface-subtle: #f8fafc;
-    --border: #e2e8f0;
-    --border-strong: #cbd5e1;
-    --ink: #142638;
-    --ink-secondary: #485e72;
-    --ink-muted: #6b7f93;
-    --amber-bg: #fffaf0;
-    --amber-border: #d97706;
-    --amber-ink: #784405;
-    --shadow-sm: 0 1px 2px rgba(15, 41, 58, 0.04);
+    --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --bg: #ffffff;
+    --subtle: #f6f8fa;
+    --border: #d8dee4;
+    --border-light: #eaeef2;
+    --ink: #1f2328;
+    --ink-2: #424a53;
+    --muted: #656d76;
+    --link: #0969da;
+    --link-bg: #eef5ff;
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   [id] { scroll-margin-top: 24px; }
   body {
     margin: 0;
-    font-family: var(--font-sans);
-    font-size: 14.5px;
-    line-height: 1.75;
     background: var(--bg);
     color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.75;
     -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
-  a { color: var(--teal); text-decoration: none; }
+  a { color: var(--link); text-decoration: none; }
   a:hover { text-decoration: underline; }
   a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
-    outline: 2px solid var(--teal);
+    outline: 2px solid var(--link);
     outline-offset: 2px;
   }
 
-  /* Formal Report Hero */
-  .hero {
-    background: linear-gradient(135deg, var(--navy) 0%, var(--navy-mid) 100%);
-    color: #ffffff;
-    padding: 36px 24px 28px;
-    border-bottom: 3px solid var(--teal);
-  }
-  .hero-inner { max-width: 1480px; margin: 0 auto; }
-  .hero-eyebrow {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: #7dd3cf;
-    margin-bottom: 8px;
-  }
-  .hero h1 {
-    margin: 0 0 8px;
-    font-size: 27px;
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    line-height: 1.3;
-  }
-  .hero .subtitle {
-    color: #cbd5e1;
-    font-size: 14.5px;
-    margin: 0;
-    max-width: 74ch;
-    line-height: 1.65;
-  }
-  .hero-meta-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 24px;
-    margin-top: 20px;
-    padding-top: 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.14);
-    font-size: 12.5px;
-  }
-  .hero-meta-item { display: flex; align-items: baseline; gap: 8px; }
-  .hero-meta-label { color: #94a3b8; font-weight: 500; }
-  .hero-meta-val {
-    color: #f1f5f9;
-    font-family: var(--font-mono);
-    font-size: 12px;
-  }
-
-  /* Two-Column Editorial Layout */
-  main { max-width: 1160px; margin: 0 auto; padding: 28px 24px 56px; }
+  /* Two-Column Blog Layout */
   .page-layout {
-    max-width: 1480px;
+    max-width: 1380px;
     margin: 0 auto;
-    padding: 28px 24px 64px;
+    padding: 36px 28px 80px;
     display: grid;
-    grid-template-columns: 268px minmax(0, 1fr);
-    gap: 32px;
+    grid-template-columns: 236px minmax(0, 1fr);
+    gap: 48px;
     align-items: start;
   }
-  .page-content { min-width: 0; }
-  .page-layout > main.page-content { max-width: none; margin: 0; padding: 0; }
+  .single-page {
+    max-width: 1020px;
+    margin: 0 auto;
+    padding: 36px 24px 72px;
+  }
+  .page-content { min-width: 0; max-width: 980px; }
 
-  /* Blog-Style Left Sidebar TOC */
+  /* Quiet Sticky Left TOC (Docs / Engineering Blog Style) */
   .toc-sidebar {
     position: sticky;
-    top: 22px;
-    max-height: calc(100vh - 44px);
+    top: 28px;
+    max-height: calc(100vh - 56px);
     overflow-y: auto;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px 14px 14px;
-    box-shadow: var(--shadow-sm);
+    padding-right: 12px;
+    border-right: 1px solid var(--border-light);
+    font-size: 13px;
   }
   .toc-drawer { margin: 0; }
   .toc-drawer > summary {
     list-style: none;
     cursor: pointer;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    color: var(--navy);
-    padding: 2px 6px 11px;
-    margin-bottom: 8px;
-    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    padding: 0 8px 10px;
+    margin-bottom: 6px;
   }
   .toc-drawer > summary::-webkit-details-marker { display: none; }
-  .toc-count {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--teal);
-    background: var(--teal-soft);
-    border-radius: 999px;
-    padding: 1px 8px;
-  }
   .toc-list { list-style: none; margin: 0; padding: 0; }
-  .toc-group { margin-top: 12px; padding-top: 10px; border-top: 1px solid #edf2f7; }
+  .toc-group { margin-top: 14px; }
   .toc-link {
     display: block;
-    padding: 5px 9px;
-    border-radius: 6px;
-    border-left: 2.5px solid transparent;
-    color: var(--ink-secondary);
-    font-size: 13px;
+    padding: 4px 8px;
+    border-left: 2px solid transparent;
+    color: var(--muted);
     line-height: 1.45;
     text-decoration: none;
-    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
   }
-  .toc-link:hover { background: #f1f5f9; color: var(--navy); text-decoration: none; }
+  .toc-link:hover { color: var(--ink); text-decoration: none; }
   .toc-link.is-active {
-    background: var(--teal-soft);
-    color: var(--teal);
-    border-left-color: var(--teal);
+    color: var(--link);
+    border-left-color: var(--link);
+    background: var(--link-bg);
+    border-radius: 0 4px 4px 0;
     font-weight: 600;
   }
-  .toc-domain-link { font-weight: 600; color: var(--navy); font-size: 12.5px; }
-  .toc-sublist {
-    list-style: none;
-    margin: 3px 0 0 8px;
-    padding: 0 0 0 8px;
-    border-left: 1px solid #e6edf3;
-  }
-  .toc-item-link {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    padding: 4px 8px;
-    font-size: 12px;
-  }
-  .toc-item-slug {
-    font-family: var(--font-mono);
-    font-size: 12px;
+  .toc-domain-link {
+    color: var(--ink);
     font-weight: 600;
-    color: inherit;
-  }
-  .toc-item-desc {
-    font-size: 11.5px;
-    color: var(--ink-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .toc-link.is-active .toc-item-desc { color: var(--teal); }
-  .toc-footer {
-    margin-top: 14px;
-    padding-top: 10px;
-    border-top: 1px solid #edf2f7;
-    display: flex;
-    justify-content: space-between;
-    font-size: 12px;
-    padding-left: 6px;
-    padding-right: 6px;
-  }
-  .toc-footer a { color: var(--ink-muted); font-weight: 500; }
-  .toc-footer a:hover { color: var(--teal); }
-
-  /* Executive KPI & Reading Guide */
-  .kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
-    margin-bottom: 20px;
-  }
-  .kpi-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px 18px;
-    box-shadow: var(--shadow-sm);
-  }
-  .kpi-label {
-    font-size: 12px;
-    color: var(--ink-muted);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-  }
-  .kpi-value {
-    font-size: 26px;
-    font-weight: 700;
-    color: var(--navy);
-    margin: 4px 0 2px;
-    line-height: 1.2;
-    font-variant-numeric: tabular-nums;
-  }
-  .kpi-value.is-mono { font-family: var(--font-mono); font-size: 19px; padding-top: 4px; }
-  .kpi-sub { font-size: 12px; color: var(--ink-muted); line-height: 1.5; }
-
-  .guide-grid {
-    display: grid;
-    grid-template-columns: 1.35fr 1fr;
-    gap: 16px;
-    margin-bottom: 24px;
-  }
-  .guide-box {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 18px 22px;
-    box-shadow: var(--shadow-sm);
-  }
-  .guide-box h2, .boundary-box h2 {
-    margin: 0 0 10px;
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--navy);
-  }
-  .guide-box ul { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--ink-secondary); }
-  .guide-box li { margin-bottom: 6px; max-width: 72ch; }
-  .guide-box li:last-child { margin-bottom: 0; }
-  .guide-box strong { color: var(--ink); }
-
-  .boundary-box {
-    background: var(--amber-bg);
-    border: 1px solid #f2dbb0;
-    border-left: 4px solid var(--amber-border);
-    border-radius: 10px;
-    padding: 18px 20px;
-    color: var(--amber-ink);
-    font-size: 13.5px;
-    line-height: 1.7;
-  }
-  .boundary-box h2 { color: var(--amber-ink); }
-  .boundary-box p { margin: 0 0 8px; }
-  .boundary-box p:last-child { margin-bottom: 0; }
-
-  /* Domain Sections & Chapter Cards */
-  .domain-block { margin-top: 38px; }
-  .domain-header {
-    padding: 0 0 14px;
-    margin-bottom: 18px;
-    border-bottom: 2px solid var(--navy);
-  }
-  .domain-eyebrow {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    color: var(--teal);
-    text-transform: uppercase;
+    font-size: 13px;
     margin-bottom: 2px;
   }
-  .domain-header h2 {
-    margin: 0 0 6px;
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    color: var(--navy);
+  .toc-sublist { list-style: none; margin: 0; padding: 0 0 0 10px; }
+  .toc-item-link {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 3px 8px;
   }
-  .domain-header p {
+  .toc-footer {
+    margin-top: 18px;
+    padding: 12px 8px 0;
+    border-top: 1px solid var(--border-light);
+    display: flex;
+    gap: 14px;
+    font-size: 12px;
+  }
+  .toc-footer a { color: var(--muted); }
+  .toc-footer a:hover { color: var(--link); }
+
+  /* Plain Editorial Masthead */
+  .doc-header {
+    padding-bottom: 22px;
+    margin-bottom: 28px;
+    border-bottom: 1px solid var(--border);
+  }
+  .doc-header h1 {
+    margin: 0 0 10px;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+  .doc-meta {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--muted);
+    margin: 0 0 16px;
+  }
+  .doc-intro {
     margin: 0;
-    color: var(--ink-secondary);
-    font-size: 14px;
-    max-width: 78ch;
+    max-width: 72ch;
+    color: var(--ink-2);
+    font-size: 15px;
+    line-height: 1.8;
+  }
+  .doc-intro + .doc-intro { margin-top: 10px; }
+  .doc-note {
+    margin: 14px 0 0;
+    padding: 10px 14px;
+    max-width: 72ch;
+    background: var(--subtle);
+    border-left: 3px solid #9ca3af;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.7;
   }
 
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 24px 28px;
-    margin-bottom: 22px;
-    box-shadow: var(--shadow-sm);
+  /* Sections & Entries */
+  .section-block { margin-top: 40px; }
+  .section-block > h2, .domain-block > h2 {
+    margin: 0 0 8px;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    color: var(--ink);
   }
-  .card-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 16px;
-    padding-bottom: 14px;
-    margin-bottom: 16px;
-    border-bottom: 1px solid #edf2f7;
+  .domain-block { margin-top: 52px; }
+  .domain-desc {
+    margin: 0 0 24px;
+    max-width: 72ch;
+    color: var(--ink-2);
+    font-size: 14.5px;
   }
-  .card h2 {
+
+  .lab-entry {
+    padding-top: 26px;
+    margin-top: 26px;
+    border-top: 1px solid var(--border-light);
+  }
+  .domain-block > .lab-entry:first-of-type {
+    padding-top: 4px;
+    margin-top: 8px;
+    border-top: none;
+  }
+  .lab-entry > h3 {
     margin: 0 0 4px;
     font-size: 18px;
-    font-weight: 700;
-    color: var(--navy);
-    letter-spacing: -0.01em;
-  }
-  .card h3 {
-    margin: 0 0 4px;
-    font-size: 17.5px;
-    font-weight: 700;
-    color: var(--navy);
-    letter-spacing: -0.01em;
-  }
-  .card-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-  .btn-outline {
-    display: inline-block;
-    padding: 4px 11px;
-    border: 1px solid var(--teal-border);
-    border-radius: 6px;
-    font-size: 12px;
     font-weight: 600;
-    color: var(--teal);
-    background: var(--surface);
-    white-space: nowrap;
-  }
-  .btn-outline:hover { background: var(--teal-soft); text-decoration: none; }
-  .domain-pill {
-    flex-shrink: 0;
-    background: var(--teal-soft);
-    color: var(--teal);
-    border-radius: 999px;
-    padding: 3px 10px;
-    font-size: 11.5px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .meta {
-    color: var(--ink-muted);
-    font-size: 12.5px;
-    font-family: var(--font-mono);
-    overflow-wrap: anywhere;
-  }
-
-  /* Narrative Brief & Stat Strip */
-  .lab-narrative {
-    background: var(--surface-subtle);
-    border: 1px solid #e6edf3;
-    border-left: 3.5px solid var(--teal);
-    border-radius: 8px;
-    padding: 14px 18px;
-    margin: 0 0 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .narrative-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; align-items: baseline; }
-  .narrative-tag {
-    font-size: 11.5px;
-    font-weight: 700;
-    color: var(--ink-secondary);
-    background: #e8eef4;
-    border-radius: 4px;
-    padding: 1px 7px;
-    text-align: center;
-  }
-  .narrative-tag.is-conclusion { background: var(--teal-soft); color: var(--teal); }
-  .narrative-row p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--ink); max-width: 78ch; }
-
-  .stat-strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin: 0 0 18px;
-    padding: 0;
-  }
-  .stat-item {
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 7px 12px;
-    min-width: 112px;
-  }
-  .stat-item dt {
-    font-size: 11px;
-    color: var(--ink-muted);
-    font-family: var(--font-mono);
-    margin: 0;
-  }
-  .stat-item dd {
-    margin: 2px 0 0;
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--navy);
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Legacy single-report badges */
-  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-  .badge {
-    background: #f1f5f9;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 2px 10px;
-    font-size: 12px;
     color: var(--ink);
+  }
+  .entry-meta {
     font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 12px;
   }
-
-  /* Collapsible Subsections & Provenance */
-  .more-sections, .provenance-details {
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 14px;
-    margin-top: 14px;
-    font-size: 13px;
-  }
-  .provenance-details { background: #fbfcfd; color: var(--ink-secondary); }
-  .more-sections > summary, .provenance-details > summary {
-    cursor: pointer;
-    color: var(--teal);
-    font-weight: 600;
-    font-size: 13px;
-  }
-  .provenance-details > summary { color: var(--ink-muted); font-weight: 500; font-size: 12.5px; }
-  .provenance-details ul { margin: 10px 0 2px; padding-left: 18px; font-size: 12.5px; line-height: 1.65; }
-  .provenance-details li { margin-bottom: 4px; }
-  .more-sections-body { margin-top: 14px; }
-
-  /* Charts & Tables */
-  .sub-section { margin-top: 20px; }
-  .sub-section:first-of-type { margin-top: 6px; }
-  .sub-section h4 {
-    margin: 0 0 10px;
+  .entry-prose {
+    margin: 0 0 18px;
+    max-width: 72ch;
+    color: var(--ink-2);
     font-size: 14.5px;
+    line-height: 1.8;
+  }
+
+  /* Subsections, Charts & Tables */
+  .sub-section { margin: 20px 0 24px; }
+  .sub-section > h4 {
+    margin: 0 0 10px;
+    font-size: 14px;
     font-weight: 600;
-    color: var(--navy);
-    padding-left: 10px;
-    border-left: 3px solid var(--border-strong);
+    color: var(--ink);
   }
-  .chart {
-    background: var(--surface-subtle);
-    border: 1px solid #e6edf3;
-    border-radius: 8px;
-    padding: 14px 16px;
+  figure.chart {
     margin: 8px 0 14px;
+    padding: 12px 14px;
+    background: #fbfcfd;
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
   }
-  .bar-svg { max-width: 780px; display: block; }
+  .bar-svg { max-width: 760px; display: block; }
   .chart-head {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
     flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
   }
   .chart-title {
-    color: var(--navy);
-    font-size: 12.5px;
-    font-weight: 600;
     font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
   }
-  .chart-hint { color: var(--ink-muted); font-size: 12px; }
+  .chart-hint { font-size: 12px; color: var(--muted); }
   .trend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 14px; }
 
   .explorer-controls {
@@ -968,80 +685,105 @@ const BASE_STYLES = `
     gap: 8px;
     margin: 10px 0;
     font-size: 12.5px;
-    color: var(--ink-muted);
+    color: var(--muted);
   }
   .explorer-controls input, .explorer-controls select, .explorer-controls button {
     font-family: var(--font-sans);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--ink);
-    border: 1px solid #d1dce6;
-    border-radius: 6px;
-    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 4px 9px;
     font-size: 12.5px;
   }
-  .explorer-controls input { min-width: 210px; }
-  .explorer-controls button { cursor: pointer; font-weight: 600; color: var(--teal); }
-  .explorer-controls button:hover { background: var(--teal-soft); }
+  .explorer-controls input { min-width: 190px; }
+  .explorer-controls button { cursor: pointer; color: var(--ink-2); }
+  .explorer-controls button:hover { background: var(--subtle); }
 
   .table-wrap {
     width: 100%;
     overflow-x: auto;
-    max-height: 460px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    margin-bottom: 12px;
+    max-height: 440px;
+    margin-bottom: 10px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
   }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--bg); }
   th, td {
     text-align: left;
-    padding: 9px 12px;
-    border-bottom: 1px solid #edf2f7;
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--border-light);
     white-space: nowrap;
   }
-  td.wrap-cell { white-space: normal; min-width: 260px; max-width: 460px; line-height: 1.55; }
+  td.wrap-cell { white-space: normal; min-width: 220px; max-width: 380px; color: var(--ink-2); }
   td.case-cell {
     font-family: var(--font-mono);
     font-size: 12.5px;
     font-weight: 600;
-    color: var(--navy);
+    color: var(--ink);
   }
   td.num {
     font-family: var(--font-mono);
     font-size: 12.5px;
     font-variant-numeric: tabular-nums;
     text-align: right;
-    color: var(--ink);
   }
-  td.bool-cell { font-size: 12.5px; color: var(--ink-secondary); text-align: center; }
+  td.bool-cell { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
   thead th {
     position: sticky;
     top: 0;
-    background: #f1f5f9;
-    color: var(--navy);
+    background: var(--subtle);
+    color: var(--ink-2);
     font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.015em;
     z-index: 1;
-    border-bottom: 1.5px solid #cbd5e1;
+    border-bottom: 1px solid var(--border);
   }
-  tbody tr:nth-child(even) { background: #fafcfd; }
-  tbody tr:hover { background: #f0f7f8; }
-  .dir-arrow { color: var(--teal); font-weight: 700; }
-  code {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    background: #eff4f8;
-    color: var(--navy);
-    padding: 1px 5px;
+  tbody tr:hover { background: #f9fafb; }
+  .dir-arrow { color: var(--muted); font-weight: 600; }
+
+  /* Collapsible Secondary Details */
+  .more-sections, .quiet-details {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .more-sections > summary, .quiet-details > summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 12.5px;
+    user-select: none;
+  }
+  .more-sections > summary { color: var(--link); font-weight: 500; }
+  .more-sections-body { margin-top: 12px; padding-left: 12px; border-left: 2px solid var(--border-light); }
+  .quiet-details ul { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); line-height: 1.65; }
+  .quiet-details li { margin-bottom: 3px; }
+
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .badge {
+    background: var(--subtle);
+    border: 1px solid var(--border-light);
     border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--ink-2);
   }
 
-  /* Formal Report Footer */
+  code {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    background: var(--subtle);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--ink);
+  }
+
   .report-footer {
-    margin-top: 40px;
-    padding-top: 20px;
-    border-top: 1px solid var(--border);
-    color: var(--ink-muted);
+    margin-top: 56px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border-light);
+    color: var(--muted);
     font-size: 12.5px;
     display: flex;
     flex-wrap: wrap;
@@ -1049,28 +791,23 @@ const BASE_STYLES = `
     gap: 10px;
   }
 
-  @media (max-width: 1080px) {
-    .page-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-    .toc-sidebar { position: static; max-height: none; }
+  @media (max-width: 1024px) {
+    .page-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 24px 18px 56px; }
+    .toc-sidebar {
+      position: static;
+      max-height: none;
+      border-right: none;
+      border-bottom: 1px solid var(--border-light);
+      padding: 0 0 14px;
+    }
   }
-  @media (max-width: 900px) {
-    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .guide-grid, .trend-grid { grid-template-columns: 1fr; }
-    .card { padding: 18px 18px; }
-    .card-head { flex-direction: column; gap: 10px; }
-    .narrative-row { grid-template-columns: 1fr; gap: 4px; }
-    .narrative-tag { width: fit-content; }
-  }
-  @media (max-width: 520px) {
-    .kpi-grid { grid-template-columns: 1fr; }
-    .hero { padding: 24px 16px 20px; }
-    .hero h1 { font-size: 22px; }
+  @media (max-width: 760px) {
+    .trend-grid { grid-template-columns: 1fr; }
+    .doc-header h1 { font-size: 23px; }
   }
   @media print {
-    body { background: #ffffff; font-size: 12px; }
-    .toc-sidebar, .explorer-controls, .btn-outline { display: none !important; }
+    .toc-sidebar, .explorer-controls { display: none !important; }
     .page-layout { display: block; padding: 0; }
-    .card, .kpi-card, .guide-box, .boundary-box { box-shadow: none; break-inside: avoid; }
     .table-wrap { max-height: none; overflow: visible; }
   }
 `;
@@ -1106,7 +843,7 @@ const TOC_SCROLLSPY_JS = `(() => {
           setActive(visible[0].target.id);
         }
       },
-      { rootMargin: '-10% 0px -72% 0px', threshold: 0 },
+      { rootMargin: '-8% 0px -74% 0px', threshold: 0 },
     );
     for (const el of targets) observer.observe(el);
   }
@@ -1124,18 +861,15 @@ export function renderHtml(reports: readonly NormalizedReport[]): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>xlab Benchmark Report Viewer</title>
+<title>xlab Benchmark Report</title>
 <style>${BASE_STYLES}</style>
 </head>
 <body>
-<header class="hero">
-  <div class="hero-inner">
-    <div class="hero-eyebrow">XLAB BENCHMARK REPORT</div>
-    <h1>xlab Benchmark Report Viewer</h1>
-    <p class="subtitle">Generated offline from ${reports.length} JSON report(s)</p>
-  </div>
-</header>
-<main>
+<main class="single-page">
+  <header class="doc-header">
+    <h1>xlab Benchmark Report</h1>
+    <p class="doc-meta">${reports.length} JSON report(s)</p>
+  </header>
   ${cards || "<p>No reports loaded.</p>"}
 </main>
 ${inlineScript}
@@ -1216,11 +950,10 @@ export function renderCatalogMarkdown(reports: readonly NormalizedReport[]): str
   const mdTocLines: string[] = [
     "## 目录",
     "",
-    "- [执行环境与阅读指南](#执行环境与阅读指南)",
-    "- [全局总览（按技术领域归类）](#全局总览按技术领域归类)",
+    "- [总览](#总览)",
     ...activeDomains.map((d) => {
       const domainTracks = tracks.filter((t) => t.domainId === d.id);
-      const labSummary = domainTracks.map((t) => `\`${t.lab}\``).join(" · ");
+      const labSummary = domainTracks.map((t) => `\`${t.lab}\``).join(" / ");
       const ghSlug = d.title.replace(/[、，,（）()]/g, "").replace(/\s+/g, "-").toLowerCase();
       return `- [${d.title}](#${ghSlug})（${labSummary}）`;
     }),
@@ -1230,23 +963,15 @@ export function renderCatalogMarkdown(reports: readonly NormalizedReport[]): str
   const lines: string[] = [
     "# xlab Cross-Lab Benchmark Catalog",
     "",
-    "> 本报告由 `python3 tools/lab.py dashboard` 从各实验最新实测 `bench-report-v1` 产物聚合生成，同代码库一起维护。交互式离线报告见 [DASHBOARD.html](DASHBOARD.html)，演进路线见 [ROADMAP.md](ROADMAP.md)，变更台账见 [CHANGELOG.md](CHANGELOG.md)。",
+    `> 运行环境：\`${host.cpu}\` · \`${host.os}\` · 指纹 \`${host.fingerprint}\` · 更新于 ${host.latestTimestamp}（共 ${tracks.length} 项实验，${reports.length} 份快照）。网页版见 [DASHBOARD.html](DASHBOARD.html)，规划与变更见 [ROADMAP.md](ROADMAP.md) / [CHANGELOG.md](CHANGELOG.md)。`,
+    "",
+    "这台机器没有 GPU，系统是 Linux 4.19 / glibc 2.17 / GCC 9.2.1，因此这里的数字只用于同机纵向对比，不直接拿去跟其他硬件比绝对值。需要现代 Linux 内核、CUDA、Apple Silicon 或外部依赖的实验记在 [ROADMAP.md](ROADMAP.md) 的交接清单里。表格中延迟/内存/探查次数类指标越低越好（`↓`），吞吐/命中率越高越好（`↑`）。",
     "",
     ...mdTocLines,
-    "## 执行环境与阅读指南",
+    "## 总览",
     "",
-    "| 维度 | 说明 |",
-    "| --- | --- |",
-    `| 覆盖范围 | 聚合 **${reports.length}** 份原始快照，去重归纳为 **${tracks.length}** 条实测轨道（覆盖 **${activeDomains.length}** 个技术领域） |`,
-    `| 宿主机画像 | \`${host.cpu}\` · \`${host.os}\` · 硬件指纹 \`${host.fingerprint}\` |`,
-    `| 最新更新 | \`${host.latestTimestamp}\` |`,
-    "| 指标方向 | 延迟、耗时、内存与探查次数类指标为 **↓ 越低越好**；吞吐、命中率与加速比为 **↑ 越高越好** |",
-    "| 可比边界 | 全部实测仅代表当前单机 Xeon x86_64（无 GPU）基线；跨硬件对比须核对 `host_fingerprint`；需现代内核/GPU/macOS 的实验见 [ROADMAP.md](ROADMAP.md) Handoff A–D |",
-    "",
-    "## 全局总览（按技术领域归类）",
-    "",
-    "| 领域 | 实验 | 套件 | 快照 | 核心实测指标 | 一句话核心结论 | 提交 / 指纹 | 详报 |",
-    "| --- | --- | --- | ---: | --- | --- | --- | --- |",
+    "| 实验 | 分类 | 代表指标 | 要点 | 快照 | 提交 / 指纹 | 详报 |",
+    "| --- | --- | --- | --- | ---: | --- | --- |",
   ];
 
   for (const domain of activeDomains) {
@@ -1257,9 +982,9 @@ export function renderCatalogMarkdown(reports: readonly NormalizedReport[]): str
       const hostTag = formatHostTag(track.latest.env);
       const shaShort = (track.latest.env?.git_sha ?? "—").slice(0, 8);
       const docLink = narrative?.resultsDoc ? `[详报](${narrative.resultsDoc})` : "—";
-      const conclusion = narrative?.takeaway ?? track.latest.title;
+      const brief = narrative?.brief ?? track.latest.title;
       lines.push(
-        `| ${escapeMarkdownCell(domain.badge)} | \`${escapeMarkdownCell(track.lab)}\` | \`${escapeMarkdownCell(track.suite)}\` | ${track.runs.length} | \`${escapeMarkdownCell(primary)}\` | ${escapeMarkdownCell(conclusion)} | \`${escapeMarkdownCell(shaShort)}\` / \`${escapeMarkdownCell(hostTag)}\` | ${docLink} |`,
+        `| \`${escapeMarkdownCell(track.lab)}\` | ${escapeMarkdownCell(domain.badge)} | \`${escapeMarkdownCell(primary)}\` | ${escapeMarkdownCell(brief)} | ${track.runs.length} | \`${escapeMarkdownCell(shaShort)}\` / \`${escapeMarkdownCell(hostTag)}\` | ${docLink} |`,
       );
     }
   }
@@ -1294,17 +1019,16 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
       const hostTag = formatHostTag(latest.env);
       const primary = formatPrimarySnapshot(latest);
       const shaShort = (latest.env?.git_sha ?? "—").slice(0, 8);
-      const titleText = narrative?.shortTitle ?? latest.title;
-      const takeawayText = narrative?.takeaway ?? latest.title;
+      const brief = narrative?.brief ?? latest.title;
       const searchStr =
-        `${domain.badge} ${track.lab} ${track.suite} ${titleText} ${takeawayText} ${primary} ${hostTag}`.toLowerCase();
+        `${domain.badge} ${domain.title} ${track.lab} ${track.suite} ${narrative?.shortTitle ?? ""} ${brief} ${primary} ${hostTag}`.toLowerCase();
 
       overviewRows.push(
         `<tr data-domain="${escapeHtml(domain.id)}" data-runs="${track.runs.length}" data-search="${escapeHtml(searchStr)}">` +
-          `<td><span class="domain-pill">${escapeHtml(domain.badge)}</span></td>` +
-          `<td class="case-cell"><a href="#${escapeHtml(track.anchorId)}">${escapeHtml(track.lab)}</a> <span class="chart-hint">${escapeHtml(track.suite)}</span></td>` +
-          `<td class="wrap-cell"><strong>${escapeHtml(titleText)}</strong><br /><span class="chart-hint">${escapeHtml(takeawayText)}</span></td>` +
+          `<td class="case-cell"><a href="#${escapeHtml(track.anchorId)}">${escapeHtml(track.lab)}</a></td>` +
+          `<td>${escapeHtml(domain.badge)}</td>` +
           `<td><code>${escapeHtml(primary)}</code></td>` +
+          `<td class="wrap-cell">${escapeHtml(brief)}</td>` +
           `<td class="num">${track.runs.length}</td>` +
           `<td><code>${escapeHtml(shaShort)}</code></td>` +
           `<td><code>${escapeHtml(hostTag)}</code></td>` +
@@ -1334,46 +1058,46 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
   }
 
   const domainFilterOptions = activeDomains
-    .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.badge)}</option>`)
+    .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.title)}</option>`)
     .join("");
 
   const tocGroupsHtml = activeDomains
     .map((domain) => {
       const domainTracks = tracks.filter((t) => t.domainId === domain.id);
       const itemsHtml = domainTracks
-        .map((track) => {
-          const narrative = getLabNarrative(track.lab);
-          const desc = narrative?.shortTitle ?? track.suite;
-          return `<li><a class="toc-link toc-item-link" href="#${escapeHtml(track.anchorId)}"><span class="toc-item-slug">${escapeHtml(track.lab)}</span><span class="toc-item-desc">${escapeHtml(desc)}</span></a></li>`;
-        })
+        .map(
+          (track) =>
+            `<li><a class="toc-link toc-item-link" href="#${escapeHtml(track.anchorId)}">${escapeHtml(track.lab)}</a></li>`,
+        )
         .join("");
       return `<li class="toc-group"><a class="toc-link toc-domain-link" href="#domain-${escapeHtml(domain.id)}">${escapeHtml(domain.title)}</a><ul class="toc-sublist">${itemsHtml}</ul></li>`;
     })
     .join("");
 
-  const tocSidebarHtml = `<aside class="toc-sidebar" aria-label="报告目录">
+  const tocSidebarHtml = `<aside class="toc-sidebar" aria-label="目录">
   <details class="toc-drawer" open>
-    <summary><span>目录导航</span><span class="toc-count">${tracks.length} 轨道</span></summary>
-    <nav aria-label="章节目录">
+    <summary>目录</summary>
+    <nav aria-label="章节导航">
       <ul class="toc-list">
-        <li><a class="toc-link" href="#summary">执行概览与阅读指南</a></li>
-        <li><a class="toc-link" href="#overview">全局实测总览</a></li>
-        ${trendCharts.length > 0 ? '<li><a class="toc-link" href="#trends">多轮运行趋势</a></li>' : ""}
+        <li><a class="toc-link" href="#intro">说明与环境</a></li>
+        <li><a class="toc-link" href="#overview">总览</a></li>
+        ${trendCharts.length > 0 ? '<li><a class="toc-link" href="#trends">历史趋势</a></li>' : ""}
         ${tocGroupsHtml}
       </ul>
     </nav>
     <div class="toc-footer">
-      <a href="#top">↑ 返回顶部</a>
-      <a href="ROADMAP.md">路线图</a>
+      <a href="#top">↑ 顶部</a>
+      <a href="ROADMAP.md">Roadmap</a>
+      <a href="CHANGELOG.md">Changelog</a>
     </div>
   </details>
 </aside>`;
 
   let cardIndex = 0;
   const domainSectionsHtml = activeDomains
-    .map((domain, domIdx) => {
+    .map((domain) => {
       const domainTracks = tracks.filter((t) => t.domainId === domain.id);
-      const cardsHtml = domainTracks
+      const entriesHtml = domainTracks
         .map((track) =>
           renderReportCardHtml(track.latest, cardIndex++, {
             anchorId: track.anchorId,
@@ -1383,14 +1107,13 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
           }),
         )
         .join("");
-      const sectionCode = `SECTION ${String(domIdx + 1).padStart(2, "0")} · ${domainTracks.length} TRACKS`;
-      return `<section class="domain-block" id="domain-${escapeHtml(domain.id)}"><div class="domain-header"><div class="domain-eyebrow">${escapeHtml(sectionCode)}</div><h2>${escapeHtml(domain.title)}</h2><p>${escapeHtml(domain.description)}</p></div>${cardsHtml}</section>`;
+      return `<section class="domain-block" id="domain-${escapeHtml(domain.id)}"><h2>${escapeHtml(domain.title)}</h2><p class="domain-desc">${escapeHtml(domain.description)}</p>${entriesHtml}</section>`;
     })
     .join("");
 
   const trendsBlockHtml =
     trendCharts.length > 0
-      ? `<article class="card" id="trends"><div class="card-head"><div><h2>多轮运行趋势</h2><div class="meta">已累积 2 次及以上基线快照的实验轨道，用于追踪跨提交的性能波动与回归趋势</div></div></div><div class="trend-grid">${trendCharts.join("")}</div></article>`
+      ? `<section class="section-block" id="trends"><h2>历史趋势</h2><p class="domain-desc">同一轨道累积 2 次及以上快照时的指标走势。</p><div class="trend-grid">${trendCharts.join("")}</div></section>`
       : "";
 
   const reportUiJs = loadSharedReportUiJs();
@@ -1402,110 +1125,60 @@ export function renderCatalogHtml(reports: readonly NormalizedReport[]): string 
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>xlab 跨实验室性能与机制基准报告</title>
+<title>xlab 本机基准记录</title>
 <style>${BASE_STYLES}</style>
 </head>
 <body id="top">
-<header class="hero">
-  <div class="hero-inner">
-    <div class="hero-eyebrow">XLAB TECHNICAL BENCHMARK REPORT · WAVE 0–2</div>
-    <h1>xlab 跨实验室性能与机制基准报告</h1>
-    <p class="subtitle">系统汇总单机数据结构、并发运行时、查询优化与分布式数据引擎的实测基线与机制对照，遵循统一 bench-report-v1.1 契约，支持完全离线审阅与跨提交回归追溯。</p>
-    <div class="hero-meta-bar">
-      <div class="hero-meta-item"><span class="hero-meta-label">处理器</span><span class="hero-meta-val">${escapeHtml(host.cpu)}</span></div>
-      <div class="hero-meta-item"><span class="hero-meta-label">操作系统</span><span class="hero-meta-val">${escapeHtml(host.os)}</span></div>
-      <div class="hero-meta-item"><span class="hero-meta-label">硬件指纹</span><span class="hero-meta-val">${escapeHtml(host.fingerprint)}</span></div>
-      <div class="hero-meta-item"><span class="hero-meta-label">最新更新</span><span class="hero-meta-val">${escapeHtml(host.latestTimestamp)}</span></div>
-    </div>
-  </div>
-</header>
 <div class="page-layout">
 ${tocSidebarHtml}
 <main class="page-content">
-  <section id="summary" class="kpi-grid" aria-label="核心概览">
-    <div class="kpi-card">
-      <div class="kpi-label">实测实验轨道</div>
-      <div class="kpi-value">${tracks.length}</div>
-      <div class="kpi-sub">覆盖 ${activeDomains.length} 大技术域，按轨道去重展示最新快照</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">聚合报告快照</div>
-      <div class="kpi-value">${reports.length}</div>
-      <div class="kpi-sub">全部通过 bench-report-v1 / v1.1 契约校验</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">多轮趋势轨道</div>
-      <div class="kpi-value">${trendCharts.length}</div>
-      <div class="kpi-sub">已沉淀多次提交对比与趋势折线</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">宿主机硬件指纹</div>
-      <div class="kpi-value is-mono">${escapeHtml(host.fingerprint)}</div>
-      <div class="kpi-sub">同指纹结果可直接对比，跨机自动告警</div>
-    </div>
-  </section>
+  <header class="doc-header" id="intro">
+    <h1>xlab 本机基准记录</h1>
+    <p class="doc-meta">${escapeHtml(host.cpu)} · ${escapeHtml(host.os)} · 指纹 ${escapeHtml(host.fingerprint)} · 更新于 ${escapeHtml(host.latestTimestamp)} · ${tracks.length} 项实验 / ${reports.length} 份快照</p>
+    <p class="doc-intro">这份记录汇总了 <code>labs/</code> 下目前能在本机直接跑通的 ${tracks.length} 项基准，按主题分成四个部分。每项只展开最新快照和最关键的几组场景，其余长表和原始元信息折叠在底部，方便直接读数字而不被界面打断。</p>
+    <p class="doc-note">说明：这台机器没有 GPU，环境为 Linux 4.19 / glibc 2.17 / GCC 9.2.1，结果仅用于同机对比（跨硬件请先核对指纹）。表头中 <code>↓</code> 表示越低越好，<code>↑</code> 表示越高越好，条形图里深色条是该组最优项。需要现代内核、CUDA 或 Apple Silicon 的实验见 <a href="ROADMAP.md">ROADMAP.md</a>。</p>
+  </header>
 
-  <section class="guide-grid">
-    <div class="guide-box">
-      <h2>阅读指南</h2>
-      <ul>
-        <li><strong>目录定位</strong>：左侧吸顶目录按四大技术领域组织，点击即可平滑跳转至具体实验并自动展开折叠区，随滚动高亮当前章节。</li>
-        <li><strong>指标口径</strong>：表头与图表右上角均标明优化方向（<code>↓ 越低越好</code> 对应延迟、内存与探查次数；<code>↑ 越高越好</code> 对应吞吐、命中率与加速比），条形图以深青绿色标注组内最优变体。</li>
-        <li><strong>分层展开</strong>：包含多组工作负载的大矩阵默认展示前 2 组核心场景，其余子表与技术审计元数据收纳于底部折叠面板，保持正文清爽且信息完整。</li>
-      </ul>
-    </div>
-    <div class="boundary-box">
-      <h2>适用边界与跨机交接</h2>
-      <p><strong>硬件范围</strong>：本报告全部数值采自当前无 GPU 的单机 Xeon x86_64 宿主机（Linux 4.19 / glibc 2.17 / GCC 9.2.1），适用于同机纵向迭代对比与机制分析，不作为跨机型绝对榜单。</p>
-      <p><strong>跨环境任务</strong>：依赖现代 Linux 6.12+（<code>ebpf</code>、<code>async-io</code>、<code>reactor</code>）、GCC ≥ 10（<code>slatedb-oss</code>）、CUDA GPU（<code>gpu-kernel</code>、<code>llama-cpp</code>、<code>llm-system</code>）或 Apple Silicon（<code>mac-lens</code> 原生 GPU、<code>blender-labs</code>）的实测交由 <code>labs/ROADMAP.md</code> 中的 Handoff A–D 完成。</p>
-    </div>
-  </section>
-
-  <article class="card" id="overview" data-report-explorer>
-    <div class="card-head">
-      <div>
-        <h2>全局实测总览</h2>
-        <div class="meta">支持按关键词检索、按领域筛选与按快照次数排序；点击实验名称直达对应章节</div>
-      </div>
-    </div>
+  <section class="section-block" id="overview" data-report-explorer>
+    <h2>总览</h2>
     <div class="explorer-controls">
-      <input type="search" data-report-search placeholder="检索实验、指标或核心结论..." aria-label="检索总览" />
-      <select data-report-filter="domain" aria-label="按技术领域筛选">
-        <option value="all">全部技术领域（${activeDomains.length}）</option>
+      <input type="search" data-report-search placeholder="过滤实验或关键词..." aria-label="过滤总览" />
+      <select data-report-filter="domain" aria-label="按分类筛选">
+        <option value="all">全部分类</option>
         ${domainFilterOptions}
       </select>
-      <select data-report-sort aria-label="排序方式">
-        <option value="">默认按领域顺序</option>
-        <option value="runs:desc">快照次数 ↓ 降序</option>
-        <option value="runs:asc">快照次数 ↑ 升序</option>
+      <select data-report-sort aria-label="排序">
+        <option value="">默认顺序</option>
+        <option value="runs:desc">快照数从多到少</option>
+        <option value="runs:asc">快照数从少到多</option>
       </select>
-      <button type="button" data-report-reset>重置筛选</button>
-      <span class="count" data-report-count>显示 ${tracks.length} / ${tracks.length} 条</span>
+      <button type="button" data-report-reset>重置</button>
+      <span class="count" data-report-count>共 ${tracks.length} 项</span>
     </div>
     <div class="table-wrap">
       <table data-report-table>
         <thead>
           <tr>
-            <th>技术领域</th>
-            <th>实验 / 套件</th>
-            <th>主题与核心结论</th>
-            <th>代表性指标</th>
+            <th>实验</th>
+            <th>分类</th>
+            <th>代表指标</th>
+            <th>要点</th>
             <th>快照</th>
             <th>提交</th>
             <th>指纹</th>
           </tr>
         </thead>
-        <tbody>${overviewRows.join("") || '<tr><td colspan="7">暂未发现可聚合的 bench-report JSON 报告。</td></tr>'}</tbody>
+        <tbody>${overviewRows.join("") || '<tr><td colspan="7">未找到基准报告。</td></tr>'}</tbody>
       </table>
     </div>
-  </article>
+  </section>
 
   ${trendsBlockHtml}
   ${domainSectionsHtml}
 
   <footer class="report-footer">
-    <div>由 <code>python3 tools/lab.py dashboard</code> 离线生成 · 遵循 <code>bench-report-v1.1</code> 契约</div>
-    <div><a href="DASHBOARD.md">Markdown 版本</a> · <a href="ROADMAP.md">迭代路线图</a> · <a href="CHANGELOG.md">变更台账</a></div>
+    <span>由 <code>python3 tools/lab.py dashboard</code> 生成 · 数据格式 <code>bench-report-v1.1</code></span>
+    <span><a href="DASHBOARD.md">Markdown</a> · <a href="ROADMAP.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a></span>
   </footer>
 </main>
 </div>

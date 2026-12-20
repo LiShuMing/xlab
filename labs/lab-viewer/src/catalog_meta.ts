@@ -1,6 +1,6 @@
 /**
- * Domain taxonomy, Chinese explanatory narratives, and smart primary-metric selection
- * for cross-lab catalog dashboards (`labs/DASHBOARD.md` & `labs/DASHBOARD.html`).
+ * Domain grouping, concise engineering notes, and primary-metric selection
+ * for `labs/DASHBOARD.md` and `labs/DASHBOARD.html`.
  */
 
 import type { BenchMetricSpec, MetricRow, NormalizedReport } from "./loader.ts";
@@ -15,8 +15,8 @@ export interface DomainDef {
 
 export interface LabNarrative {
   readonly shortTitle: string;
-  readonly what: string;
-  readonly takeaway: string;
+  readonly brief: string;
+  readonly note: string;
   readonly focusMetric?: string;
   readonly focusSection?: string;
   readonly resultsDoc?: string;
@@ -25,149 +25,134 @@ export interface LabNarrative {
 export const DOMAINS: readonly DomainDef[] = [
   {
     id: "storage-ds",
-    title: "一、数据结构、缓存与存储引擎",
-    badge: "存储与底层",
+    title: "数据结构与存储",
+    badge: "存储",
     description:
-      "聚焦单机核心数据结构、CPU 缓存/SIMD 微架构与存储内存表：量化哈希探查、缓存准入淘汰策略、SkipList MemTable 及 AVX2/AVX-512 向量化的真实性能边界。",
+      "哈希表探查、缓存淘汰、SkipList 内存表和 SIMD 向量化——这一组都贴着单机 CPU 缓存与内存带宽跑。",
     labs: ["hashmap", "cache", "tinykv", "lowlevel", "slatedb-oss", "duckdb-oss-compare"],
   },
   {
     id: "concurrency-kernel",
-    title: "二、并发、运行时与内核控制面",
-    badge: "并发与内核",
+    title: "并发与内核",
+    badge: "并发",
     description:
-      "覆盖多核并行计数与伪共享、无锁 Work-Stealing 线程池、Linux 调度/内存/网络基线以及 Kubernetes 控制器收敛循环，直观展示锁竞争与无锁/分片设计在多核下的分化。",
+      "从 96 核计数器、无锁窃取线程池，到 Linux 调度往返延迟和 Go 控制面收敛，主要看多核争用下的扩展性。",
     labs: ["counting", "runtime", "linux", "k8s-lab", "ebpf", "async-io"],
   },
   {
     id: "query-compiler",
-    title: "三、查询优化、增量计算与编译器",
-    badge: "优化与编译",
-    description:
-      "覆盖 Volcano/Cascades 代价优化器搜索与剪枝、Rust DBSP 增量视图维护与双线性增量 Join，以及自举 C 解释器的多层解释开销标定。",
+    title: "查询优化与编译",
+    badge: "优化/编译",
+    description: "代价优化器的搜索剪枝、Rust 增量视图维护，以及一个三层套娃自举的 C 解释器。",
     labs: ["query-optimizer", "ivm", "interpreter"],
   },
   {
     id: "distributed-ml",
-    title: "四、分布式数据与执行引擎",
-    badge: "数据与分布式",
-    description:
-      "验证列式引擎向量化执行与 Python UDF 批大小效应（Daft），以及分布式对象存储内存压力下的自动落盘 Spill 与回读恢复机制（Ray）。",
+    title: "数据引擎与分布式",
+    badge: "数据/分布",
+    description: "Daft 列式执行里的 UDF 批大小开销，以及 Ray 对象存储打满后的落盘与回读实测。",
     labs: ["daft", "raylab", "sklearn", "llm-observability", "datus-lab"],
   },
 ];
 
 export const FALLBACK_DOMAIN: DomainDef = {
   id: "other",
-  title: "五、其他实验轨道",
+  title: "其他实验",
   badge: "其他",
-  description: "尚未归类到预设技术域的扩展实验报告。",
+  description: "暂未归类到以上分组的实验记录。",
   labs: [],
 };
 
 export const LAB_NARRATIVES: Readonly<Record<string, LabNarrative>> = {
   hashmap: {
-    shortTitle: "SIMD SwissTable 哈希表",
-    what: "在 uint64 / short64 / short256 / long256 四类键型与 build / lookup / churn 负载下，横向对比 std::unordered_map、Linear Probing 与 16-way SSE2 SwissTable。",
-    takeaway:
-      "7-bit H2 控制字节组探查 + Abseil 空槽消除使 build-reserved/uint64 提速 8.37x（12.62 ns/op）、churn 提速 5.00x、0%-hit 查找平均探查压低至 1.004 次。",
+    shortTitle: "SwissTable 哈希表",
+    brief: "构表 8.37x，0% 命中平均探查 1.004 次",
+    note: "按 uint64 / short64 / short256 / long256 四类键对比 std::unordered_map、线性探查和 16-way SSE2 SwissTable。7-bit H2 控制字节加空槽消除把 build-reserved/uint64 压到 12.62 ns/op（8.37x），churn 快 5.00x，未命中查找几乎一次命中空槽结束。",
     focusMetric: "median_ns_per_op",
     focusSection: "build-reserved / uint64",
     resultsDoc: "hashmap/RESULTS.md",
   },
   cache: {
-    shortTitle: "缓存准入与淘汰策略矩阵",
-    what: "在 hot_shift、zipf、scan_mix 等确定性访问轨迹上对比 LRU、FIFO、LFU、SLRU、ARC 与 W-TinyLFU 的命中率、单次开销与内部事件计数。",
-    takeaway:
-      "抗扫描负载中 W-TinyLFU 与 ARC 明显优于纯 LRU；本矩阵同时记录准入/淘汰/幽灵命中与延迟分位，便于持续评估 S3-FIFO/SIEVE 等新策略。",
+    shortTitle: "缓存淘汰策略",
+    brief: "42 组轨迹对比 LRU / ARC / W-TinyLFU 等 6 种策略",
+    note: "在 hot_shift、zipf、scan_mix 等固定轨迹上跑 LRU、FIFO、LFU、SLRU、ARC 和 W-TinyLFU，同时记录每次准入、淘汰和幽灵队列命中。带扫描噪声的负载里 W-TinyLFU 与 ARC 明显稳过纯 LRU，这组数据留作后续加 S3-FIFO / SIEVE 的基线。",
     focusMetric: "hit_rate_pct",
   },
   tinykv: {
-    shortTitle: "C++ MemTable (Arena + SkipList)",
-    what: "测量无外部依赖的 Arena + SkipList MemTable 顺序/随机写、点查、全表顺序扫描与 4 线程 90R/10W 并发延迟，并与 std::map / std::unordered_map 对照。",
-    takeaway:
-      "顺序迭代器扫描达 31.6–33.4 Mops/s（~30 ns/entry），单条记录 Arena 内存开销稳定在 114.4 B；点查与并发吞吐为后续 WAL/SSTable Phase 2 提供基线。",
+    shortTitle: "Arena + SkipList 内存表",
+    brief: "顺序扫描 31.6–33.4 Mops/s，单条占 114.4 B",
+    note: "无外部依赖的 C++ MemTable，测了单线程顺序/随机写、点查、全表扫描和 4 线程 90R/10W 混跑。顺序遍历约 30 ns/entry，Arena 内存开销稳在每条 114.4 B；随机写读目前仍慢于 std::map，留待后面补 WAL 和 SSTable 时一起调。",
     focusMetric: "ns_per_op_p50",
   },
   lowlevel: {
-    shortTitle: "SIMD 向量化（Scalar → SSE → AVX2 → AVX-512）",
-    what: "在 65,539 个粒子的牛顿引力 N-body 核心循环上，同二进制校验并对比 AoS/SoA 标量、SSE、AVX2+FMA 与 AVX-512F 吞吐与浮点精度。",
-    takeaway:
-      "AVX2+FMA 达 35.85 GFLOP/s（7.77x 加速）；AVX-512F 实测 35.05 GFLOP/s（7.59x），直观呈现 Skylake-X 512-bit 降频与除法吞吐瓶颈。",
+    shortTitle: "SIMD N-body 向量化",
+    brief: "AVX2+FMA 7.77x（35.85 GFLOP/s），略快于 AVX-512",
+    note: "同一个二进制里跑 65,539 粒子的引力核心循环，依次对比标量（AoS/SoA）、SSE、AVX2+FMA 和 AVX-512F 并核对浮点误差。AVX-512F（35.05 GFLOP/s）在这颗 Skylake-X 上反而比 AVX2（35.85 GFLOP/s）略慢，512-bit 降频加上开方与除法吞吐抵消了宽向量收益。",
     focusMetric: "median_us",
   },
   counting: {
-    shortTitle: "96 核并行计数器与 membarrier 限流",
-    what: "基于 perfbook 第 5 章在 1–96 线程 Xeon 上对比全局原子加、Per-Thread 统计、Striped 与精准限流（含 Linux membarrier 快速路径）及伪共享对齐。",
-    takeaway:
-      "96T 下 Per-Thread 达 29,445 Mops/s（领先全局原子加 1,005.6x）；08_lim_membarrier 零信号单线程达 230.05 Mops/s（5.33x 提速）且窃取公平性 0.937；cl64 消除伪共享提速 20.95x。",
+    shortTitle: "96 核并行计数器",
+    brief: "96T Per-Thread 29,445 Mops/s（1,005x），membarrier 5.33x",
+    note: "照 perfbook 第 5 章在 96 线程 Xeon 上把 8 种计数器拉通测了一遍。全局原子加在 96 核下掉到 29 Mops/s，Per-Thread 跑到 29,445 Mops/s；新补的 membarrier 限流（补齐 glibc 2.17 缺失的 SYS_membarrier=324）单线程 230 Mops/s 且不用发信号，限流窃取公平性 0.937；64B 对齐消除伪共享快了 20.95x。",
     focusMetric: "mops_s",
     focusSection: "96",
     resultsDoc: "counting/RESULTS_X86_64.md",
   },
   runtime: {
-    shortTitle: "无锁 Chase-Lev Work-Stealing 线程池",
-    what: "在 1–16 线程非均衡 fork-join（32,000 子任务）负载下，对比全局锁队列、互斥窃取队列与无锁 Chase-Lev 双端队列的吞吐、窃取数与 CAS 冲突。",
-    takeaway:
-      "16 线程下 chase_lev_lf 达 4,362.6 kops/s（7.34 ms），领先 global_queue 5.98x、领先 mutex_ws 1.52x，并通过 ThreadSanitizer 零竞态验证。",
+    shortTitle: "Chase-Lev 窃取线程池",
+    brief: "16T 4,362.6 kops/s（领先全局队列 5.98x），TSan 零告警",
+    note: "在 1–16 线程非均衡 fork-join（32,000 任务）上对比全局锁队列、互斥窃取队列和无锁 Chase-Lev 双端队列。低线程数下无锁内存序开销略高于互斥队列，到 16 核争用上来后 chase_lev_lf 反超到 7.34 ms（4,362.6 kops/s，比 mutex_ws 快 1.52x、比全局队列快 5.98x），TSan 跑完无竞态。",
     focusMetric: "kops_s",
     focusSection: "threads=16",
     resultsDoc: "runtime/pool/RESULTS.md",
   },
   linux: {
-    shortTitle: "Linux kernel-lens 微基准与调度分位",
-    what: "通过 Rust kernel-lens 标定宿主机的单核整数 ALU、顺序内存拷贝、跨线程管道调度往返延迟（含 P50/P95/P99）及本机 TCP 回环带宽。",
-    takeaway:
-      "建立本机底层硬件参考尺：ALU 413.37 M iters/s、内存拷贝 6.70 GiB/s、管道调度往返 P50 9.35 µs / P99 12.25 µs、TCP 回环 4.17 GiB/s。",
+    shortTitle: "kernel-lens 宿主机底数",
+    brief: "管道调度 P50 9.35 µs / P99 12.25 µs，拷贝 6.70 GiB/s",
+    note: "用 Rust kernel-lens 给这台机器测一组底数：单核整数循环 413.4 M iters/s，顺序拷贝 6.70 GiB/s，跨线程管道往返延迟 P50 9.35 µs、P99 12.25 µs，TCP 回环 4.17 GiB/s。看其他实验的绝对耗时时可以拿这组数对照。",
     focusMetric: "rtt_p50_us",
     resultsDoc: "linux/RESULTS.md",
   },
   "k8s-lab": {
-    shortTitle: "mini Kubernetes 控制面收敛与组件基准",
-    what: "端到端测量纯 Go 实现的 MVCC Store、指数退避 RateLimitingQueue、ReplicaSet 扩缩容/自愈收敛，以及 LLM 前缀感知路由与 PD 分离模拟延迟。",
-    takeaway:
-      "Workqueue Add/Get/Done 仅 217 ns/op（0 allocs）；20/60 Pod 扩容分别在 2.40 ms / 5.22 ms 内收敛（P99 reconcile 162 µs）；前缀感知路由命中率 86.0%。",
+    shortTitle: "mini Kubernetes 控制面",
+    brief: "Workqueue 217 ns/op（0 alloc），60 Pod 扩容 5.22 ms 收敛",
+    note: "纯 Go 标准库写的 MVCC 存储、指数退避 Workqueue 和 ReplicaSet 调谐循环，外加前缀感知路由与 PD 分离模拟。队列入出队 217 ns/op 且零分配，20 / 60 Pod 扩容分别在 2.40 ms 和 5.22 ms 内收敛，P99 reconcile 162 µs，前缀路由命中率 86.0%。",
     focusMetric: "ns_per_op",
     resultsDoc: "k8s-lab/RESULTS.md",
   },
   "query-optimizer": {
-    shortTitle: "Cascades vs Volcano 查询优化器",
-    what: "在 13 组连接拓扑（链式、星型、过滤下推、DP 精确对照）上比较自底向上 Volcano 与带 Group-ID Memo 去重及下界分支定界剪枝的 Cascades 优化器。",
-    takeaway:
-      "Cascades 总编译耗时 118.6–124.8 ms，较 Volcano 提速 2.49–2.55x（222 次下界剪枝 + 167 次 Memo 去重命中），star-schema 代价下降 40.9% 且 13/13 最优性一致。",
+    shortTitle: "Cascades vs Volcano 优化器",
+    brief: "13 组查询总编译快 2.49–2.55x，star-schema 代价 -40.9%",
+    note: "在 13 组链式、星型与过滤下推查询上对比 Volcano 和带 Group-ID Memo 去重、下界分支定界剪枝的 Cascades。Cascades 编译总耗时从约 305 ms 降到 118.6–124.8 ms（触发 222 次下界剪枝与 167 次 Memo 命中），修完多级过滤下推丢谓词后 star-schema 代价降了 40.9%，与 DP 精确解全部对上。",
     focusMetric: "cascades_compile_ms",
     resultsDoc: "query-optimizer/RESULTS.md",
   },
   ivm: {
-    shortTitle: "Rust DBSP 增量时间序列与 Spine Join",
-    what: "在 N=1k–50k 时间序列与 N=500–3000 双表连接上，对比每次小批次变更（|δ|=16）增量维护与全量重算的延迟和加速比。",
-    takeaway:
-      "TimeSeries::apply_batch 消除 O(N) 克隆后，N=50k 增量查询仅 1.73 µs（177.0x 加速）；二项堆 Spine + 双线性增量 Join 在 N=3000 达 175.9 µs（139.6x 加速）。",
+    shortTitle: "Rust DBSP 增量视图与 Join",
+    brief: "N=50k 增量查询 177x，N=3000 Spine Join 139.6x",
+    note: "对比每次写入 16 条变更时增量维护和全量重算的差距。把 TimeSeries::apply_batch 里的 O(N) 克隆改成按 delta 暂存提交后，N=50k 增量查询只要 1.73 µs（全量 305.4 µs，177x）；新写的二项堆 Spine + 双线性增量 Join 在 N=3000 上是 175.9 µs 对 24.55 ms（139.6x）。",
     focusMetric: "inc_query_us",
     resultsDoc: "ivm/rust/RESULTS.md",
   },
   interpreter: {
-    shortTitle: "自举 C 解释器三层套娃扩展性",
-    what: "以 fibonacci(0..10) 为校验程序，测量原生编译 xc（Layer 1）、自举解释 xc.c（Layer 2）与双层自举解释（Layer 3）的耗时与放大倍率。",
-    takeaway:
-      "修复 xc.c 硬编码调试开关与块注释词法后，三层真自举全部输出 fibonacci(10) = 89，开销梯度 0.90 ms → 5.21 ms（5.79x）→ 334.34 ms（371.49x）。",
+    shortTitle: "自举 C 解释器三层套娃",
+    brief: "1/2/3 层自举均算对 fib(10)=89，耗时 0.90 → 5.21 → 334.34 ms",
+    note: "修掉 xc.c 里写死的 debug/assembly 开关并补上 /* ... */ 块注释后，拿 fibonacci(10)=89 跑通了一到三层真自举。套一层解释器慢 5.79x，套两层放大到 371.5x，适合后面改 threaded code 或字节码调度时观察收益。",
     focusMetric: "wall_ms",
     resultsDoc: "interpreter/RESULTS.md",
   },
   daft: {
-    shortTitle: "Daft 列式执行与 Python UDF 批大小",
-    what: "在隔离 rootfs（4 核 `RAYON_NUM_THREADS=4`、10 万行 Parquet）中对比 Rust builtin 表达式、行级/批级 Python UDF、批大小（64/1024/16384）及有状态 UDF。",
-    takeaway:
-      "行级 UDF 慢于 builtin 39.1x；批大小升至 16384 后耗时从 1,202 ms 骤降至 14.84 ms（6.74M rows/s，接近 builtin 13.65 ms）；有状态线程 UDF 较无状态快 10.06x。",
+    shortTitle: "Daft 列式执行与 UDF",
+    brief: "batch-16384 14.84 ms 逼近 builtin（13.65 ms），行级慢 39x",
+    note: "在隔离 rootfs（4 核、10 万行 Parquet）下测 builtin 表达式、行级/批级 Python UDF 和有状态 UDF。行级 UDF 跑到 533.8 ms，比 builtin 慢 39 倍；把 batch 调到 16384 后降到 14.84 ms（6.74M rows/s），和 Rust builtin（13.65 ms）只差 9%；复用线程状态比无状态快 10 倍。",
     focusMetric: "query_ms",
     focusSection: "Case: compute",
     resultsDoc: "daft/RESULTS.md",
   },
   raylab: {
-    shortTitle: "Ray Plasma 内存压力与对象落盘 Spill",
-    what: "在 80 MiB Plasma 对象存储上限下生成 16×8 MiB（128 MiB）不可变数组，观测 Ray 自动落盘 spill、回读校验与引用释放回收全链路。",
-    takeaway:
-      "Plasma 稳态控制在 64.0 MiB（80% 水位），实测落盘 88.0 MiB（4 个融合文件），16/16 回读校验通过且吞吐 175.25 MiB/s，释放引用后内存回落至 8.0 MiB。",
+    shortTitle: "Ray Plasma 落盘 Spill",
+    brief: "80 MiB Plasma 写入 128 MiB，实测落盘 88 MiB、回读 175.25 MiB/s",
+    note: "在本地 Ray 3.0.0.dev0 上把 Plasma 锁到 80 MiB，连续生成 16 个 8 MiB 数组（128 MiB）逼出对象落盘。Plasma 稳态停在 64 MiB（80% 水位），磁盘合并写出 4 个文件共 88 MiB，逐个 ray.get 校验全部一致（175.25 MiB/s），删掉引用 GC 后内存降回 8 MiB。",
     focusMetric: "restore_throughput_mib_s",
     resultsDoc: "raylab/RESULTS.md",
   },
@@ -288,25 +273,24 @@ export function formatPrimarySnapshot(report: NormalizedReport): string {
     );
     if (matched !== undefined) targetSec = matched;
   }
-  if (targetSec === undefined || targetSec.rows.length === 0) return "-";
+  if (targetSec === undefined || targetSec.rows.length === 0) return "—";
 
   const key = selectPrimaryMetricKey(targetSec.rows, report.metricSpecs, narrative?.focusMetric);
-  if (key === undefined) return "-";
+  if (key === undefined) return "—";
 
   const dir = describeDirection(key, report.metricSpecs);
   const values = targetSec.rows
     .map((r) => ({ label: r.label, val: r.metrics[key] }))
     .filter((p): p is { label: string; val: number } => isPositiveChartable(p.val));
-  if (values.length === 0) return "-";
+  if (values.length === 0) return "—";
 
-  // Pick the best row when direction is known, else first row.
   let chosen = values[0];
-  if (chosen === undefined) return "-";
+  if (chosen === undefined) return "—";
   if (dir.arrow === "↑") {
     for (const v of values) if (v.val > chosen.val) chosen = v;
   } else if (dir.arrow === "↓") {
     for (const v of values) if (v.val < chosen.val && v.val > 0) chosen = v;
   }
   const unitSuffix = dir.unit ? ` ${dir.unit}` : "";
-  return `${key} = ${formatDisplayNumber(chosen.val)}${unitSuffix} (${chosen.label})`;
+  return `${key} = ${formatDisplayNumber(chosen.val)}${unitSuffix}`;
 }

@@ -1,54 +1,44 @@
 # xlab Cross-Lab Benchmark Catalog
 
-> 本报告由 `python3 tools/lab.py dashboard` 从各实验最新实测 `bench-report-v1` 产物聚合生成，同代码库一起维护。交互式离线报告见 [DASHBOARD.html](DASHBOARD.html)，演进路线见 [ROADMAP.md](ROADMAP.md)，变更台账见 [CHANGELOG.md](CHANGELOG.md)。
+> 运行环境：`Intel(R) Xeon(R) Platinum 8163 CPU @ 2.50GHz` · `Linux 4.19.91 (x86_64)` · 指纹 `5b7d6cf5f657` · 更新于 2026-12-19 21:46 +08:00（共 13 项实验，16 份快照）。网页版见 [DASHBOARD.html](DASHBOARD.html)，规划与变更见 [ROADMAP.md](ROADMAP.md) / [CHANGELOG.md](CHANGELOG.md)。
+
+这台机器没有 GPU，系统是 Linux 4.19 / glibc 2.17 / GCC 9.2.1，因此这里的数字只用于同机纵向对比，不直接拿去跟其他硬件比绝对值。需要现代 Linux 内核、CUDA、Apple Silicon 或外部依赖的实验记在 [ROADMAP.md](ROADMAP.md) 的交接清单里。表格中延迟/内存/探查次数类指标越低越好（`↓`），吞吐/命中率越高越好（`↑`）。
 
 ## 目录
 
-- [执行环境与阅读指南](#执行环境与阅读指南)
-- [全局总览（按技术领域归类）](#全局总览按技术领域归类)
-- [一、数据结构、缓存与存储引擎](#一数据结构缓存与存储引擎)（`cache` · `hashmap` · `lowlevel` · `tinykv`）
-- [二、并发、运行时与内核控制面](#二并发运行时与内核控制面)（`counting` · `k8s-lab` · `linux` · `runtime`）
-- [三、查询优化、增量计算与编译器](#三查询优化增量计算与编译器)（`interpreter` · `ivm` · `query-optimizer`）
-- [四、分布式数据与执行引擎](#四分布式数据与执行引擎)（`daft` · `raylab`）
+- [总览](#总览)
+- [数据结构与存储](#数据结构与存储)（`cache` / `hashmap` / `lowlevel` / `tinykv`）
+- [并发与内核](#并发与内核)（`counting` / `k8s-lab` / `linux` / `runtime`）
+- [查询优化与编译](#查询优化与编译)（`interpreter` / `ivm` / `query-optimizer`）
+- [数据引擎与分布式](#数据引擎与分布式)（`daft` / `raylab`）
 
-## 执行环境与阅读指南
+## 总览
 
-| 维度 | 说明 |
-| --- | --- |
-| 覆盖范围 | 聚合 **16** 份原始快照，去重归纳为 **13** 条实测轨道（覆盖 **4** 个技术领域） |
-| 宿主机画像 | `Intel(R) Xeon(R) Platinum 8163 CPU @ 2.50GHz` · `Linux 4.19.91 (x86_64)` · 硬件指纹 `5b7d6cf5f657` |
-| 最新更新 | `2026-12-19 21:46 UTC+8` |
-| 指标方向 | 延迟、耗时、内存与探查次数类指标为 **↓ 越低越好**；吞吐、命中率与加速比为 **↑ 越高越好** |
-| 可比边界 | 全部实测仅代表当前单机 Xeon x86_64（无 GPU）基线；跨硬件对比须核对 `host_fingerprint`；需现代内核/GPU/macOS 的实验见 [ROADMAP.md](ROADMAP.md) Handoff A–D |
+| 实验 | 分类 | 代表指标 | 要点 | 快照 | 提交 / 指纹 | 详报 |
+| --- | --- | --- | --- | ---: | --- | --- |
+| `cache` | 存储 | `hit_rate_pct = 22.25` | 42 组轨迹对比 LRU / ARC / W-TinyLFU 等 6 种策略 | 1 | `bfa3906e` / `xeon-8163` | — |
+| `hashmap` | 存储 | `median_ns_per_op = 12.62` | 构表 8.37x，0% 命中平均探查 1.004 次 | 1 | `13ffbdd4` / `xeon-8163` | [详报](hashmap/RESULTS.md) |
+| `lowlevel` | 存储 | `median_us = 643.5 us` | AVX2+FMA 7.77x（35.85 GFLOP/s），略快于 AVX-512 | 1 | `bfa3906e` / `5b7d6cf5f657` | — |
+| `tinykv` | 存储 | `ns_per_op_p50 = 416.09 ns` | 顺序扫描 31.6–33.4 Mops/s，单条占 114.4 B | 2 | `4ea118c0` / `5b7d6cf5f657` | — |
+| `counting` | 并发 | `mops_s = 29,993.96 Mops/s` | 96T Per-Thread 29,445 Mops/s（1,005x），membarrier 5.33x | 1 | `14f88a56` / `5b7d6cf5f657` | [详报](counting/RESULTS_X86_64.md) |
+| `k8s-lab` | 并发 | `ns_per_op = 224.05 ns` | Workqueue 217 ns/op（0 alloc），60 Pod 扩容 5.22 ms 收敛 | 1 | `13ffbdd4` / `0202cdb7e73d` | [详报](k8s-lab/RESULTS.md) |
+| `linux` | 并发 | `rtt_p50_us = 9.353 us` | 管道调度 P50 9.35 µs / P99 12.25 µs，拷贝 6.70 GiB/s | 1 | `4ea118c0` / `5b7d6cf5f657` | [详报](linux/RESULTS.md) |
+| `runtime` | 并发 | `kops_s = 4,362.60 kops/s` | 16T 4,362.6 kops/s（领先全局队列 5.98x），TSan 零告警 | 1 | `13ffbdd4` / `5b7d6cf5f657` | [详报](runtime/pool/RESULTS.md) |
+| `interpreter` | 优化/编译 | `wall_ms = 0.9 ms` | 1/2/3 层自举均算对 fib(10)=89，耗时 0.90 → 5.21 → 334.34 ms | 1 | `4ea118c0` / `5b7d6cf5f657` | [详报](interpreter/RESULTS.md) |
+| `ivm` | 优化/编译 | `inc_query_us = 0.82 us` | N=50k 增量查询 177x，N=3000 Spine Join 139.6x | 1 | `14f88a56` / `xeon-8163` | [详报](ivm/rust/RESULTS.md) |
+| `query-optimizer` | 优化/编译 | `cascades_compile_ms = 1.727 ms` | 13 组查询总编译快 2.49–2.55x，star-schema 代价 -40.9% | 3 | `7603e17b` / `5b7d6cf5f657` | [详报](query-optimizer/RESULTS.md) |
+| `daft` | 数据/分布 | `query_ms = 13.65 ms` | batch-16384 14.84 ms 逼近 builtin（13.65 ms），行级慢 39x | 1 | `4ea118c0` / `5b7d6cf5f657` | [详报](daft/RESULTS.md) |
+| `raylab` | 数据/分布 | `restore_throughput_mib_s = 175.25 MiB/s` | 80 MiB Plasma 写入 128 MiB，实测落盘 88 MiB、回读 175.25 MiB/s | 1 | `4ea118c0` / `5b7d6cf5f657` | [详报](raylab/RESULTS.md) |
 
-## 全局总览（按技术领域归类）
+## 数据结构与存储
 
-| 领域 | 实验 | 套件 | 快照 | 核心实测指标 | 一句话核心结论 | 提交 / 指纹 | 详报 |
-| --- | --- | --- | ---: | --- | --- | --- | --- |
-| 存储与底层 | `cache` | `quick` | 1 | `hit_rate_pct = 22.25 (lru)` | 抗扫描负载中 W-TinyLFU 与 ARC 明显优于纯 LRU；本矩阵同时记录准入/淘汰/幽灵命中与延迟分位，便于持续评估 S3-FIFO/SIEVE 等新策略。 | `bfa3906e` / `xeon-8163` | — |
-| 存储与底层 | `hashmap` | `quick` | 1 | `median_ns_per_op = 12.62 (swiss (n=4096, hit=50%, uniform))` | 7-bit H2 控制字节组探查 + Abseil 空槽消除使 build-reserved/uint64 提速 8.37x（12.62 ns/op）、churn 提速 5.00x、0%-hit 查找平均探查压低至 1.004 次。 | `13ffbdd4` / `xeon-8163` | [详报](hashmap/RESULTS.md) |
-| 存储与底层 | `lowlevel` | `simd` | 1 | `median_us = 643.5 us (avx2_fma_soa)` | AVX2+FMA 达 35.85 GFLOP/s（7.77x 加速）；AVX-512F 实测 35.05 GFLOP/s（7.59x），直观呈现 Skylake-X 512-bit 降频与除法吞吐瓶颈。 | `bfa3906e` / `5b7d6cf5f657` | — |
-| 存储与底层 | `tinykv` | `quick` | 2 | `ns_per_op_p50 = 416.09 ns (memtable_seq_put)` | 顺序迭代器扫描达 31.6–33.4 Mops/s（~30 ns/entry），单条记录 Arena 内存开销稳定在 114.4 B；点查与并发吞吐为后续 WAL/SSTable Phase 2 提供基线。 | `4ea118c0` / `5b7d6cf5f657` | — |
-| 并发与内核 | `counting` | `manycore` | 1 | `mops_s = 29,993.96 Mops/s (02_stat_perthread)` | 96T 下 Per-Thread 达 29,445 Mops/s（领先全局原子加 1,005.6x）；08_lim_membarrier 零信号单线程达 230.05 Mops/s（5.33x 提速）且窃取公平性 0.937；cl64 消除伪共享提速 20.95x。 | `14f88a56` / `5b7d6cf5f657` | [详报](counting/RESULTS_X86_64.md) |
-| 并发与内核 | `k8s-lab` | `quick` | 1 | `ns_per_op = 224.05 ns (workqueue_dedup_cycle)` | Workqueue Add/Get/Done 仅 217 ns/op（0 allocs）；20/60 Pod 扩容分别在 2.40 ms / 5.22 ms 内收敛（P99 reconcile 162 µs）；前缀感知路由命中率 86.0%。 | `13ffbdd4` / `0202cdb7e73d` | [详报](k8s-lab/RESULTS.md) |
-| 并发与内核 | `linux` | `kernel-lens` | 1 | `rtt_p50_us = 9.353 us (scheduler)` | 建立本机底层硬件参考尺：ALU 413.37 M iters/s、内存拷贝 6.70 GiB/s、管道调度往返 P50 9.35 µs / P99 12.25 µs、TCP 回环 4.17 GiB/s。 | `4ea118c0` / `5b7d6cf5f657` | [详报](linux/RESULTS.md) |
-| 并发与内核 | `runtime` | `pool-scaling` | 1 | `kops_s = 4,362.60 kops/s (chase_lev_lf)` | 16 线程下 chase_lev_lf 达 4,362.6 kops/s（7.34 ms），领先 global_queue 5.98x、领先 mutex_ws 1.52x，并通过 ThreadSanitizer 零竞态验证。 | `13ffbdd4` / `5b7d6cf5f657` | [详报](runtime/pool/RESULTS.md) |
-| 优化与编译 | `interpreter` | `self-hosting` | 1 | `wall_ms = 0.9 ms (layer1_direct)` | 修复 xc.c 硬编码调试开关与块注释词法后，三层真自举全部输出 fibonacci(10) = 89，开销梯度 0.90 ms → 5.21 ms（5.79x）→ 334.34 ms（371.49x）。 | `4ea118c0` / `5b7d6cf5f657` | [详报](interpreter/RESULTS.md) |
-| 优化与编译 | `ivm` | `quick` | 1 | `inc_query_us = 0.82 us (ts_n1000_d16)` | TimeSeries::apply_batch 消除 O(N) 克隆后，N=50k 增量查询仅 1.73 µs（177.0x 加速）；二项堆 Spine + 双线性增量 Join 在 N=3000 达 175.9 µs（139.6x 加速）。 | `14f88a56` / `xeon-8163` | [详报](ivm/rust/RESULTS.md) |
-| 优化与编译 | `query-optimizer` | `quick` | 3 | `cascades_compile_ms = 1.727 ms (aggregation)` | Cascades 总编译耗时 118.6–124.8 ms，较 Volcano 提速 2.49–2.55x（222 次下界剪枝 + 167 次 Memo 去重命中），star-schema 代价下降 40.9% 且 13/13 最优性一致。 | `7603e17b` / `5b7d6cf5f657` | [详报](query-optimizer/RESULTS.md) |
-| 数据与分布式 | `daft` | `all-timing` | 1 | `query_ms = 13.65 ms (builtin)` | 行级 UDF 慢于 builtin 39.1x；批大小升至 16384 后耗时从 1,202 ms 骤降至 14.84 ms（6.74M rows/s，接近 builtin 13.65 ms）；有状态线程 UDF 较无状态快 10.06x。 | `4ea118c0` / `5b7d6cf5f657` | [详报](daft/RESULTS.md) |
-| 数据与分布式 | `raylab` | `exp-12` | 1 | `restore_throughput_mib_s = 175.25 MiB/s (12_object_spilling)` | Plasma 稳态控制在 64.0 MiB（80% 水位），实测落盘 88.0 MiB（4 个融合文件），16/16 回读校验通过且吞吐 175.25 MiB/s，释放引用后内存回落至 8.0 MiB。 | `4ea118c0` / `5b7d6cf5f657` | [详报](raylab/RESULTS.md) |
+哈希表探查、缓存淘汰、SkipList 内存表和 SIMD 向量化——这一组都贴着单机 CPU 缓存与内存带宽跑。
 
-## 一、数据结构、缓存与存储引擎
+### cache：缓存淘汰策略
 
-聚焦单机核心数据结构、CPU 缓存/SIMD 微架构与存储内存表：量化哈希探查、缓存准入淘汰策略、SkipList MemTable 及 AVX2/AVX-512 向量化的真实性能边界。
+_套件 `quick` · 2026-12-19 18:45 +08:00 · `bfa3906e`_
 
-### cache — 缓存准入与淘汰策略矩阵
-> 套件 `quick` · 更新 `2026-12-19 18:45 UTC+8` · 提交 `bfa3906e`
-
-- **测试目标**：在 hot_shift、zipf、scan_mix 等确定性访问轨迹上对比 LRU、FIFO、LFU、SLRU、ARC 与 W-TinyLFU 的命中率、单次开销与内部事件计数。
-- **核心结论**：抗扫描负载中 W-TinyLFU 与 ARC 明显优于纯 LRU；本矩阵同时记录准入/淘汰/幽灵命中与延迟分位，便于持续评估 S3-FIFO/SIEVE 等新策略。
-- **口径说明**：single-thread shared host; no I/O, TTL, writes, pinning or variable-size blocks；equal resident entry budgets; ghost/sketch metadata is additional；policy latency is clock-instrumented; throughput includes full lifecycle；payload budget models 4KiB blocks but does not allocate block payloads；no database runtime or production causality evidence
+在 hot_shift、zipf、scan_mix 等固定轨迹上跑 LRU、FIFO、LFU、SLRU、ARC 和 W-TinyLFU，同时记录每次准入、淘汰和幽灵队列命中。带扫描噪声的负载里 W-TinyLFU 与 ARC 明显稳过纯 LRU，这组数据留作后续加 S3-FIFO / SIEVE 的基线。
 
 #### Workload: hot_shift (capacity=64)
 | Case | hit_rate_pct | point_hit_pct | scan_hit_pct | median_ns_per_op | cpu_ns_per_op | p50_ns | p95_ns | p99_ns | clock_floor_p50_ns | spread_pct | delta_pct | hit_delta_pp | sketch_bytes | history_entries | sample_count | ev_admissions | ev_evictions | ev_rejections | ev_promotions | ev_demotions | ev_sketch_resets | ev_ghost_hits |
@@ -116,12 +106,11 @@
 | slru p80% | 52.12 | 92.67 | 0 | 169.86 | 169.9 | 215 | 448 | 551 | 27 | 0 | 30.51 | 3.992 | 0 | 0 | 1 | 3,922 | 3,666 | 0 | 847 | 643 | 0 | 0 |
 | wtinylfu w1% p80% a10C | 52.83 | 93.92 | 0 | 229.72 | 229.76 | 275 | 528 | 636 | 27 | 0 | 76.5 | 4.7 | 2,048 | 0 | 1 | 3,864 | 3,608 | 3,593 | 878 | 675 | 3 | 0 |
 
-### hashmap — SIMD SwissTable 哈希表
-> 套件 `quick` · 更新 `2026-12-19 18:50 UTC+8` · 提交 `13ffbdd4` · 完整分析：[hashmap/RESULTS.md](hashmap/RESULTS.md)
+### hashmap：SwissTable 哈希表
 
-- **测试目标**：在 uint64 / short64 / short256 / long256 四类键型与 build / lookup / churn 负载下，横向对比 std::unordered_map、Linear Probing 与 16-way SSE2 SwissTable。
-- **核心结论**：7-bit H2 控制字节组探查 + Abseil 空槽消除使 build-reserved/uint64 提速 8.37x（12.62 ns/op）、churn 提速 5.00x、0%-hit 查找平均探查压低至 1.004 次。
-- **口径说明**：shared host；warm independent-query throughput；batch sample ranges are not operation percentiles；memory excludes allocator overhead and shared literals
+_套件 `quick` · 2026-12-19 18:50 +08:00 · `13ffbdd4` · [完整记录](hashmap/RESULTS.md)_
+
+按 uint64 / short64 / short256 / long256 四类键对比 std::unordered_map、线性探查和 16-way SSE2 SwissTable。7-bit H2 控制字节加空槽消除把 build-reserved/uint64 压到 12.62 ns/op（8.37x），churn 快 5.00x，未命中查找几乎一次命中空槽结束。
 
 #### build-growing / strings
 | Case | median_ns_per_op | min_ns_per_op | max_ns_per_op | spread_pct | speedup | delta_pct | map_bytes | key_bytes | actual_load | sample_count |
@@ -243,12 +232,11 @@
 | std (n=4096, hit=50%, uniform) | 43.06 | 42.98 | 43.41 | 1 | 1 | 0 | 175,168 | 32,768 | 0.744 | — | — | 3 |
 | swiss (n=4096, hit=50%, uniform) | 13.07 | 13.05 | 13.18 | 0.94 | 3.296 | -69.66 | 139,368 | 32,768 | 0.5 | 1.004 | 2 | 3 |
 
-### lowlevel — SIMD 向量化（Scalar → SSE → AVX2 → AVX-512）
-> 套件 `simd` · 提交 `bfa3906e`
+### lowlevel：SIMD N-body 向量化
 
-- **测试目标**：在 65,539 个粒子的牛顿引力 N-body 核心循环上，同二进制校验并对比 AoS/SoA 标量、SSE、AVX2+FMA 与 AVX-512F 吞吐与浮点精度。
-- **核心结论**：AVX2+FMA 达 35.85 GFLOP/s（7.77x 加速）；AVX-512F 实测 35.05 GFLOP/s（7.59x），直观呈现 Skylake-X 512-bit 降频与除法吞吐瓶颈。
-- **口径说明**：Deterministic non-zero init + epsilon softening; verified against scalar_aos.
+_套件 `simd` · `bfa3906e`_
+
+同一个二进制里跑 65,539 粒子的引力核心循环，依次对比标量（AoS/SoA）、SSE、AVX2+FMA 和 AVX-512F 并核对浮点误差。AVX-512F（35.05 GFLOP/s）在这颗 Skylake-X 上反而比 AVX2（35.85 GFLOP/s）略慢，512-bit 降频加上开方与除法吞吐抵消了宽向量收益。
 
 #### Particle-Force SIMD Matrix
 | Case | median_us | p95_us | p99_us | gflops | speedup_vs_scalar_aos | max_abs_err |
@@ -259,12 +247,11 @@
 | avx2_fma_soa | 643.5 | 656 | 657.1 | 35.85 | 7.77 | 0 |
 | avx512_fma_soa | 658.2 | 677.5 | 681.8 | 35.05 | 7.59 | 0 |
 
-### tinykv — C++ MemTable (Arena + SkipList)
-> 套件 `quick` · 提交 `4ea118c0`
+### tinykv：Arena + SkipList 内存表
 
-- **测试目标**：测量无外部依赖的 Arena + SkipList MemTable 顺序/随机写、点查、全表顺序扫描与 4 线程 90R/10W 并发延迟，并与 std::map / std::unordered_map 对照。
-- **核心结论**：顺序迭代器扫描达 31.6–33.4 Mops/s（~30 ns/entry），单条记录 Arena 内存开销稳定在 114.4 B；点查与并发吞吐为后续 WAL/SSTable Phase 2 提供基线。
-- **口径说明**：Fixed-size pre-generated keys; MemTable iterator SeekToFirst() verified.
+_套件 `quick` · `4ea118c0`_
+
+无外部依赖的 C++ MemTable，测了单线程顺序/随机写、点查、全表扫描和 4 线程 90R/10W 混跑。顺序遍历约 30 ns/entry，Arena 内存开销稳在每条 114.4 B；随机写读目前仍慢于 std::map，留待后面补 WAL 和 SSTable 时一起调。
 
 #### Put Throughput (N=20000)
 | Case | ns_per_op_p50 | ns_per_op_p95 | ns_per_op_p99 | mops_s | spread_pct | bytes_per_entry |
@@ -282,16 +269,15 @@
 | std_umap_rand_get | 91.74 | 92.01 | 92.01 | 10.9 | 0.8 |
 | memtable_4t_90r10w | 962.37 | 983.45 | 983.45 | 1.039 | 11.8 |
 
-## 二、并发、运行时与内核控制面
+## 并发与内核
 
-覆盖多核并行计数与伪共享、无锁 Work-Stealing 线程池、Linux 调度/内存/网络基线以及 Kubernetes 控制器收敛循环，直观展示锁竞争与无锁/分片设计在多核下的分化。
+从 96 核计数器、无锁窃取线程池，到 Linux 调度往返延迟和 Go 控制面收敛，主要看多核争用下的扩展性。
 
-### counting — 96 核并行计数器与 membarrier 限流
-> 套件 `manycore` · 更新 `2026-12-19 21:29 UTC+8` · 提交 `14f88a56` · 完整分析：[counting/RESULTS_X86_64.md](counting/RESULTS_X86_64.md)
+### counting：96 核并行计数器
 
-- **测试目标**：基于 perfbook 第 5 章在 1–96 线程 Xeon 上对比全局原子加、Per-Thread 统计、Striped 与精准限流（含 Linux membarrier 快速路径）及伪共享对齐。
-- **核心结论**：96T 下 Per-Thread 达 29,445 Mops/s（领先全局原子加 1,005.6x）；08_lim_membarrier 零信号单线程达 230.05 Mops/s（5.33x 提速）且窃取公平性 0.937；cl64 消除伪共享提速 20.95x。
-- **口径说明**：Throughput (mops_s) and latency (ns_per_op) use median across repeats.；speedup_vs_atomic compares each implementation against 01_atomic in the same group.
+_套件 `manycore` · 2026-12-19 21:29 +08:00 · `14f88a56` · [完整记录](counting/RESULTS_X86_64.md)_
+
+照 perfbook 第 5 章在 96 线程 Xeon 上把 8 种计数器拉通测了一遍。全局原子加在 96 核下掉到 29 Mops/s，Per-Thread 跑到 29,445 Mops/s；新补的 membarrier 限流（补齐 glibc 2.17 缺失的 SYS_membarrier=324）单线程 230 Mops/s 且不用发信号，限流窃取公平性 0.937；64B 对齐消除伪共享快了 20.95x。
 
 #### Threads=1 | read=0.00% | batch=1024 | arch=native (cl=64B)
 | Case | mops_s | ns_per_op | fairness_min_max | cv_pct | total_ops | elapsed_ms | speedup_vs_atomic |
@@ -353,12 +339,11 @@
 | 07_striped | 389.06 | 246.75 | 0.084 | 6.76 | 97,285,120 | 250.05 | 14.33 |
 | 08_lim_membarrier | 279.14 | 343.91 | 0.292 | 0.36 | 69,801,344 | 250.06 | 10.28 |
 
-### k8s-lab — mini Kubernetes 控制面收敛与组件基准
-> 套件 `quick` · 更新 `2026-12-19 11:01 UTC` · 提交 `13ffbdd4` · 完整分析：[k8s-lab/RESULTS.md](k8s-lab/RESULTS.md)
+### k8s-lab：mini Kubernetes 控制面
 
-- **测试目标**：端到端测量纯 Go 实现的 MVCC Store、指数退避 RateLimitingQueue、ReplicaSet 扩缩容/自愈收敛，以及 LLM 前缀感知路由与 PD 分离模拟延迟。
-- **核心结论**：Workqueue Add/Get/Done 仅 217 ns/op（0 allocs）；20/60 Pod 扩容分别在 2.40 ms / 5.22 ms 内收敛（P99 reconcile 162 µs）；前缀感知路由命中率 86.0%。
-- **口径说明**：All components run in-process with zero external dependencies (pure Go stdlib).；ReplicaSet convergence uses kubelet WithStartupDelay(0) and RateLimitingQueue exponential backoff.
+_套件 `quick` · 2026-12-19 11:01 UTC · `13ffbdd4` · [完整记录](k8s-lab/RESULTS.md)_
+
+纯 Go 标准库写的 MVCC 存储、指数退避 Workqueue 和 ReplicaSet 调谐循环，外加前缀感知路由与 PD 分离模拟。队列入出队 217 ns/op 且零分配，20 / 60 Pod 扩容分别在 2.40 ms 和 5.22 ms 内收敛，P99 reconcile 162 µs，前缀路由命中率 86.0%。
 
 #### Control-Plane Primitives
 | Case | iterations | ns_per_op | ops_per_sec |
@@ -382,12 +367,11 @@
 | prefix_aware | 1.31 | 13.41 | 56.96 | 46.59 | 311.41 | 84.75 |
 | pd_disaggregated | 1.1 | 10.83 | 65.89 | 15 | 256.36 | 86 |
 
-### linux — Linux kernel-lens 微基准与调度分位
-> 套件 `kernel-lens` · 更新 `2026-12-19 21:40 UTC+8` · 提交 `4ea118c0` · 完整分析：[linux/RESULTS.md](linux/RESULTS.md)
+### linux：kernel-lens 宿主机底数
 
-- **测试目标**：通过 Rust kernel-lens 标定宿主机的单核整数 ALU、顺序内存拷贝、跨线程管道调度往返延迟（含 P50/P95/P99）及本机 TCP 回环带宽。
-- **核心结论**：建立本机底层硬件参考尺：ALU 413.37 M iters/s、内存拷贝 6.70 GiB/s、管道调度往返 P50 9.35 µs / P99 12.25 µs、TCP 回环 4.17 GiB/s。
-- **口径说明**：Unpinned CPU/NUMA on shared Linux host; scheduler includes channel sync + wakeup tail latency (p50/p95/p99).；No raw block access, privilege escalation, or external network traffic.
+_套件 `kernel-lens` · 2026-12-19 21:40 +08:00 · `4ea118c0` · [完整记录](linux/RESULTS.md)_
+
+用 Rust kernel-lens 给这台机器测一组底数：单核整数循环 413.4 M iters/s，顺序拷贝 6.70 GiB/s，跨线程管道往返延迟 P50 9.35 µs、P99 12.25 µs，TCP 回环 4.17 GiB/s。看其他实验的绝对耗时时可以拿这组数对照。
 
 #### kernel-lens Release Benchmarks (3-round median)
 | Case | m_iters_per_s | copy_gib_s | rtt_mean_us | rtt_p50_us | rtt_p95_us | rtt_p99_us | tcp_gib_s |
@@ -397,12 +381,11 @@
 | scheduler | — | — | 9.572 | 9.353 | 9.667 | 12.25 | — |
 | tcp-loopback | — | — | — | — | — | — | 4.174 |
 
-### runtime — 无锁 Chase-Lev Work-Stealing 线程池
-> 套件 `pool-scaling` · 提交 `13ffbdd4` · 完整分析：[runtime/pool/RESULTS.md](runtime/pool/RESULTS.md)
+### runtime：Chase-Lev 窃取线程池
 
-- **测试目标**：在 1–16 线程非均衡 fork-join（32,000 子任务）负载下，对比全局锁队列、互斥窃取队列与无锁 Chase-Lev 双端队列的吞吐、窃取数与 CAS 冲突。
-- **核心结论**：16 线程下 chase_lev_lf 达 4,362.6 kops/s（7.34 ms），领先 global_queue 5.98x、领先 mutex_ws 1.52x，并通过 ThreadSanitizer 零竞态验证。
-- **口径说明**：Steady-state pools outside timed loop; internal worker submission hits thread_local deque.
+_套件 `pool-scaling` · `13ffbdd4` · [完整记录](runtime/pool/RESULTS.md)_
+
+在 1–16 线程非均衡 fork-join（32,000 任务）上对比全局锁队列、互斥窃取队列和无锁 Chase-Lev 双端队列。低线程数下无锁内存序开销略高于互斥队列，到 16 核争用上来后 chase_lev_lf 反超到 7.34 ms（4,362.6 kops/s，比 mutex_ws 快 1.52x、比全局队列快 5.98x），TSan 跑完无竞态。
 
 #### Fork-Join Scaling (threads=1)
 | Case | median_ms | ns_per_task | kops_s | local_pops | successful_steals | steal_attempts | failed_cas |
@@ -439,16 +422,15 @@
 | mutex_ws | 11.17 | 348.9 | 2,865.90 | 52,234 | 107,806 | 223,702 | 0 |
 | chase_lev_lf | 7.34 | 229.2 | 4,362.60 | 37,607 | 122,433 | 278,650 | 8,888 |
 
-## 三、查询优化、增量计算与编译器
+## 查询优化与编译
 
-覆盖 Volcano/Cascades 代价优化器搜索与剪枝、Rust DBSP 增量视图维护与双线性增量 Join，以及自举 C 解释器的多层解释开销标定。
+代价优化器的搜索剪枝、Rust 增量视图维护，以及一个三层套娃自举的 C 解释器。
 
-### interpreter — 自举 C 解释器三层套娃扩展性
-> 套件 `self-hosting` · 更新 `2026-12-19 21:40 UTC+8` · 提交 `4ea118c0` · 完整分析：[interpreter/RESULTS.md](interpreter/RESULTS.md)
+### interpreter：自举 C 解释器三层套娃
 
-- **测试目标**：以 fibonacci(0..10) 为校验程序，测量原生编译 xc（Layer 1）、自举解释 xc.c（Layer 2）与双层自举解释（Layer 3）的耗时与放大倍率。
-- **核心结论**：修复 xc.c 硬编码调试开关与块注释词法后，三层真自举全部输出 fibonacci(10) = 89，开销梯度 0.90 ms → 5.21 ms（5.79x）→ 334.34 ms（371.49x）。
-- **口径说明**：Layer 1 runs hello.c directly on native-compiled xc.；Layer 2 runs xc.c on native xc to interpret hello.c.；Layer 3 runs xc.c inside xc.c inside native xc to interpret hello.c.
+_套件 `self-hosting` · 2026-12-19 21:40 +08:00 · `4ea118c0` · [完整记录](interpreter/RESULTS.md)_
+
+修掉 xc.c 里写死的 debug/assembly 开关并补上 /* ... */ 块注释后，拿 fibonacci(10)=89 跑通了一到三层真自举。套一层解释器慢 5.79x，套两层放大到 371.5x，适合后面改 threaded code 或字节码调度时观察收益。
 
 #### Self-Hosting Bootstrap Layers
 | Case | wall_ms | verified_fib10 | slowdown_vs_layer1 |
@@ -457,12 +439,11 @@
 | layer2_self_host | 5.21 | true | 5.79 |
 | layer3_double_self_host | 334.34 | true | 371.49 |
 
-### ivm — Rust DBSP 增量时间序列与 Spine Join
-> 套件 `quick` · 提交 `14f88a56` · 完整分析：[ivm/rust/RESULTS.md](ivm/rust/RESULTS.md)
+### ivm：Rust DBSP 增量视图与 Join
 
-- **测试目标**：在 N=1k–50k 时间序列与 N=500–3000 双表连接上，对比每次小批次变更（|δ|=16）增量维护与全量重算的延迟和加速比。
-- **核心结论**：TimeSeries::apply_batch 消除 O(N) 克隆后，N=50k 增量查询仅 1.73 µs（177.0x 加速）；二项堆 Spine + 双线性增量 Join 在 N=3000 达 175.9 µs（139.6x 加速）。
-- **口径说明**：TimeSeries::apply_batch uses O(\|delta\| log N) staged validation instead of O(N) full ZSet cloning.；IncrementalJoin maintains binomial-heap Spine traces and computes Δ(L ⋈ R) = (ΔL ⋈ R_old) + (L_old ⋈ ΔR) + (ΔL ⋈ ΔR).
+_套件 `quick` · `14f88a56` · [完整记录](ivm/rust/RESULTS.md)_
+
+对比每次写入 16 条变更时增量维护和全量重算的差距。把 TimeSeries::apply_batch 里的 O(N) 克隆改成按 delta 暂存提交后，N=50k 增量查询只要 1.73 µs（全量 305.4 µs，177x）；新写的二项堆 Spine + 双线性增量 Join 在 N=3000 上是 175.9 µs 对 24.55 ms（139.6x）。
 
 #### TimeSeries Incremental Apply & Radix Range Query vs Full Scan
 | Case | inc_update_us | inc_query_us | full_query_us | query_speedup | nodes_visited |
@@ -478,12 +459,11 @@
 | join_n1500_d16 | 104.6 | 6,738.16 | 64.42 | 6 | 36 |
 | join_n3000_d16 | 175.91 | 24,554.41 | 139.58 | 6 | 36 |
 
-### query-optimizer — Cascades vs Volcano 查询优化器
-> 套件 `quick` · 更新 `2026-12-19 19:11 UTC+8` · 提交 `7603e17b` · 完整分析：[query-optimizer/RESULTS.md](query-optimizer/RESULTS.md)
+### query-optimizer：Cascades vs Volcano 优化器
 
-- **测试目标**：在 13 组连接拓扑（链式、星型、过滤下推、DP 精确对照）上比较自底向上 Volcano 与带 Group-ID Memo 去重及下界分支定界剪枝的 Cascades 优化器。
-- **核心结论**：Cascades 总编译耗时 118.6–124.8 ms，较 Volcano 提速 2.49–2.55x（222 次下界剪枝 + 167 次 Memo 去重命中），star-schema 代价下降 40.9% 且 13/13 最优性一致。
-- **口径说明**：Cascades uses Group-ID structural Memo deduplication, non-destructive child-group logical bindings, and admissible lower-bound branch-and-bound pruning.；On star-schema, Cascades pushes both dimension filters down through child groups, finding a lower-cost plan (106,946 rows) than Volcano (109,666 rows).
+_套件 `quick` · 2026-12-19 19:11 +08:00 · `7603e17b` · [完整记录](query-optimizer/RESULTS.md)_
+
+在 13 组链式、星型与过滤下推查询上对比 Volcano 和带 Group-ID Memo 去重、下界分支定界剪枝的 Cascades。Cascades 编译总耗时从约 305 ms 降到 118.6–124.8 ms（触发 222 次下界剪枝与 167 次 Memo 命中），修完多级过滤下推丢谓词后 star-schema 代价降了 40.9%，与 DP 精确解全部对上。
 
 #### Named Example Queries
 | Case | volcano_compile_ms | cascades_compile_ms | cascades_nopruning_ms | cascades_speedup_vs_volcano | volcano_rel_sets | memo_groups | memo_expressions | memo_dedup_hits | volcano_rule_firings | cascades_rule_firings | lower_bound_prunings | physical_prunings | pruned_candidates | volcano_cost_rows | best_cost_rows | best_cost_cpu | pruning_preserves_optimum | volcano_cascades_match | plan_hash |
@@ -510,16 +490,15 @@
 | star_n3 | 4.615 | 5.635 | 5.174 | 0.82 | 5 | 6 | 20 | 3 | 13 | 14 | 10 | 0 | 10 | 873,200 | 873,200 | 128,720 | true | true | f2a73593f688 | 0.699 | 873,200 |
 | star_n4 | 23.96 | 14.03 | 19.39 | 1.71 | 8 | 11 | 46 | 21 | 29 | 35 | 34 | 0 | 34 | 5,790,000 | 5,790,000 | 283,280 | true | true | 8b06a6153526 | 3.201 | 5,790,000 |
 
-## 四、分布式数据与执行引擎
+## 数据引擎与分布式
 
-验证列式引擎向量化执行与 Python UDF 批大小效应（Daft），以及分布式对象存储内存压力下的自动落盘 Spill 与回读恢复机制（Ray）。
+Daft 列式执行里的 UDF 批大小开销，以及 Ray 对象存储打满后的落盘与回读实测。
 
-### daft — Daft 列式执行与 Python UDF 批大小
-> 套件 `all-timing` · 更新 `2026-12-19 21:46 UTC+8` · 提交 `4ea118c0` · 完整分析：[daft/RESULTS.md](daft/RESULTS.md)
+### daft：Daft 列式执行与 UDF
 
-- **测试目标**：在隔离 rootfs（4 核 `RAYON_NUM_THREADS=4`、10 万行 Parquet）中对比 Rust builtin 表达式、行级/批级 Python UDF、批大小（64/1024/16384）及有状态 UDF。
-- **核心结论**：行级 UDF 慢于 builtin 39.1x；批大小升至 16384 后耗时从 1,202 ms 骤降至 14.84 ms（6.74M rows/s，接近 builtin 13.65 ms）；有状态线程 UDF 较无状态快 10.06x。
-- **口径说明**：Daft native execution experiments comparing builtin expressions, row/batch Python UDFs, and filter pushdown.；Timing mode disables JSONL event instrumentation for cleaner latency measurements.
+_套件 `all-timing` · 2026-12-19 21:46 +08:00 · `4ea118c0` · [完整记录](daft/RESULTS.md)_
+
+在隔离 rootfs（4 核、10 万行 Parquet）下测 builtin 表达式、行级/批级 Python UDF 和有状态 UDF。行级 UDF 跑到 533.8 ms，比 builtin 慢 39 倍；把 batch 调到 16384 后降到 14.84 ms（6.74M rows/s），和 Rust builtin（13.65 ms）只差 9%；复用线程状态比无状态快 10 倍。
 
 #### Case: batch
 | Case | status | repeats | query_ms | min_ms | max_ms | rows_per_sec | peak_pss_mib |
@@ -553,12 +532,11 @@
 | stateful-thread | passed | 2 | 139.75 | 135.24 | 139.75 | 715,581.80 | 119.84 |
 | stateless-thread | passed | 2 | 1,406.07 | 1,399.22 | 1,406.07 | 71,120 | 119.21 |
 
-### raylab — Ray Plasma 内存压力与对象落盘 Spill
-> 套件 `exp-12` · 更新 `2026-12-19 21:45 UTC+8` · 提交 `4ea118c0` · 完整分析：[raylab/RESULTS.md](raylab/RESULTS.md)
+### raylab：Ray Plasma 落盘 Spill
 
-- **测试目标**：在 80 MiB Plasma 对象存储上限下生成 16×8 MiB（128 MiB）不可变数组，观测 Ray 自动落盘 spill、回读校验与引用释放回收全链路。
-- **核心结论**：Plasma 稳态控制在 64.0 MiB（80% 水位），实测落盘 88.0 MiB（4 个融合文件），16/16 回读校验通过且吞吐 175.25 MiB/s，释放引用后内存回落至 8.0 MiB。
-- **口径说明**：Single-node Ray mechanism experiments with bounded CPUs and Plasma store memory.；Exported from raylab suite artifacts into bench-report-v1.1 for longitudinal tracking.
+_套件 `exp-12` · 2026-12-19 21:45 +08:00 · `4ea118c0` · [完整记录](raylab/RESULTS.md)_
+
+在本地 Ray 3.0.0.dev0 上把 Plasma 锁到 80 MiB，连续生成 16 个 8 MiB 数组（128 MiB）逼出对象落盘。Plasma 稳态停在 64 MiB（80% 水位），磁盘合并写出 4 个文件共 88 MiB，逐个 ray.get 校验全部一致（175.25 MiB/s），删掉引用 GC 后内存降回 8 MiB。
 
 #### Ray Experiments Execution
 | Case | elapsed_s | status | spilled_summary_mib | spill_disk_mib | restore_ms | restore_throughput_mib_s | restored_summary_mib | produce_ms |
