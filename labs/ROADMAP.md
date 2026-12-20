@@ -109,6 +109,26 @@
 | **Handoff C** | Apple Silicon macOS（Metal、Blender 5.x、`sandbox-exec`、`ffmpeg`） | `mac-lens`、`blender-labs`、`counting`(ARM64)、`async-io`(kqueue)、`datus-lab`(E2E)、`llm-observability`(Metal P2)、`llm-system`(MPS)、`vla-lab`(GLFW) | `mac-lens` IOReport/Mach VM 实机联调；`blender-labs` 渲染与 `03/04/05`；`datus-lab` 机制验证 + Vector/FTS + Dosi A/B；`llm-observability` P2 真机取消/错误/断连与 6 条件矩阵；`counting` ARM64 LL/SC vs LSE；`async-io` 原生 BSD `kqueue`；`vla-lab` 仿真与黑匣子渲染 |
 | **Handoff D** | 现代 glibc Python（SQLite ≥ 3.41）+ 授权凭据 / 外部源码仓 | `slatedb-oss`(OSS+DuckDB)、`ivm/sql-verifier`、`sklearn`(全量实测)、`optimizer-research`(实仓+LLM) | `slatedb-oss` 真实 OSS E2E/Bench + DuckDB 同桶对比；`ivm/sql-verifier` Iceberg v2 + TPC-H/DS 基线；`sklearn` 8 组多种子实测；`optimizer-research` 多引擎实仓模板验证 |
 
+### Handoff B（RTX 5070 Ti `sm_120` WSL2）当前进度与续跑清单（2026-12-20）
+
+- **已完成（本机 RTX 5070 Ti 16 GiB + CUDA 13.3 + PyTorch `2.11.0+cu130` + Triton `3.6.0`）**：
+  - [x] **零拷贝共享环境与模型索引对齐**：`~/.MODELS` 全部 7 条路径核验可用；`labs/llm-system/training/.venv` 以 `ml-thin-venv` 零拷贝挂载 `~/.venvs/ml-cu13`（仅 26 MB），`Qwen3-0.6B`（1.5 GB）已软链就位。
+  - [x] **[`llm-system`](llm-system/)（已本地提交 `f7dc7200`）**：
+    - 修复 Triton FA2 FP32 默认 TF32 精度（显式 `ieee`/`tf32`）与 BF16 ULP 断言，全四层 CUDA/CPU 单测 100% 通过（`engine CUDA 19/19`、`training 52/52`、`bridge CUDA 5/5`、`mechanisms CUDA 3/3`）。
+    - 在 `PagedKVCache` + `Qwen3PagedAdapter` / `PagedRolloutEngine` 落地隔离 scratch 块 + 共享显存池分桶 CUDA Graph（LoRA 原位更新零重捕获），真实 `Qwen3-0.6B` 64 路 Rollout 达 **`1,065.9 tok/s`（`16.10×` Naive / `3.75×` Paged Eager / `1.77×` M4 Pro）**。
+    - 跑通真实 `Qwen3-0.6B` 200 步 BF16 LoRA SFT（`dev-40 Pass@1 = 58.1%`）→ 90s 等预算三臂 GRPO（`paged_g12_b4` 达 **`486.8 tok/s` / 21 步 / `11.51×` Rollout 提速 / `-16.7pp` 零方差跳过率**）+ Phase A4 早停扫描 + Engine `M3.1–M3.5`（`M3.3` CUDA Graph `2.888 ms / 10.48×`、`M3.5a` Triton `B=16` `0.049 ms / 123.25×`）+ Mechanisms `B1/B2/C1`（`Triton FA2 N=8192 1.83 ms`），结果已回填三处文档。
+  - [x] **[`llama-cpp`](llama-cpp/)（`b8578 / f5d1c4179`）**：
+    - 以 CUDA 13.3 + `sm_120a` + AVX-512（`-j 4`）完成 5 个核心可执行文件构建；用本地 `Qwen3-4B-Q4_K_M.gguf` 复测通过 `fit-params`、Lab 1（`pp512 9,846 t/s`, `tg128 173.0 t/s`, FA `2.28×`）、Lab 3 消融（`tg128 174.2 vs 61.1 t/s`, CUDA Graphs **`2.85×`**）、Lab 5 离线 `nsys`（`cudaLaunchKernel 51,969 → 3,900`, `-92.5%`）、`llama-cli`（`157.7 t/s`）与 `test-backend-ops MUL_MAT`（`826 GFLOPS`, ~92% GDDR7 带宽）。
+- **下次继续展开（按优先级排序）**：
+  1. **宿主机 3 项小优化**（一次生效、惠及后续所有 GPU lab）：
+     - 调整 `~/.bashrc` 让 `~/.config/cuda-env.sh` 排在 `~/.local/bin` 之后（解决默认 `nvcc` 命中 12.8 而非 13.3）；
+     - Windows 侧 `%USERPROFILE%\.wslconfig` 将 `memory=10GB` 调大至 `20GB–24GB`（匹配 16 GiB 显存、解锁 27B offload 与高并发编译）；
+     - Windows NVIDIA 控制面板开启 GPU Performance Counters 权限（解锁 `ncu` Roofline / Warp Stall）。
+  2. **[`gpu-kernel`](gpu-kernel/)**：补跑新增的 `scheduling/bench_stream_contention.py`（M4.1 单卡流优先级与多进程 Noisy Neighbor）、Triton `@triton.autotune` / 向量化 Softmax 与 `ncu` 剖析。
+  3. **[`llama-cpp`](llama-cpp/) 进阶与联动**：起 `llama-server`（`Qwen3-4B-Q4_K_M`, `:8080`）测并发分位数并对接 [`llm/bench`](llm/bench/) 或 [`datus-lab`](datus-lab/)；解锁 `ncu` 后补跑 `make profile-ncu`；如需跑 `Qwen3.8-27B` 则升级 `llama.cpp` 主干。
+  4. **[`llm/train`](llm/train/) & [`llm-system`](llm-system/) 深化**：给 `labs/llm/train` 挂 `ml-thin-venv`；在 `llm-system` 上做更长步数（如 300–500s）GRPO 收敛验证，或接入 `bench-report-v1.1` 进总看板。
+  5. **扩展 GPU 赛道（按兴趣）**：[`vla-lab`](vla-lab/)（需装 `ffmpeg` + `make clone` 拉取 LeRobot/OpenVLA，走 `MUJOCO_GL=egl`）、[`nanojev`](nanojev/)（拉仓 + `ml-thin-venv` + CUDA BF16）、`Qwen2.5-VL-3B-Instruct`（通过 `~/.venvs/ml-cu13` 中 `vLLM 0.25.0` 起多模态服务）。
+
 ---
 
 ## 四、30 个 Lab 跟踪总表
@@ -138,8 +158,8 @@
 | [`lowlevel`](lowlevel/) | T3 | `[x]` v1.1 SIMD | `[x]` | Handoff A (`nasm`/`llvm`) |
 | [`k8s-lab`](k8s-lab/) | T1 | `[x]` v1.1 Go 原生 | `[x]` | — |
 | [`gpu-kernel`](gpu-kernel/) | T3 | `[ ]` | `[H]` | Handoff B |
-| [`llama-cpp`](llama-cpp/) | T3 | `[ ]` | `[ ]` | Handoff B (CUDA/ncu) |
-| [`llm-system`](llm-system/) | T3 | `[ ]` | `[~]` P0 已修 | Handoff B + C |
+| [`llama-cpp`](llama-cpp/) | T3 | `[ ]` | `[~]` `sm_120` Lab 1/3/5 已验 | Handoff B (`ncu`/server/Lab 4) |
+| [`llm-system`](llm-system/) | T3 | `[ ]` | `[x]` RTX 5070 Ti 全栈+CG | Handoff B/C (`bench-report` 接入) |
 | [`llm-observability`](llm-observability/) | T2 | `[x]` v1.1 `bench_export` | `[x]` 离线导出已验 | Handoff B + C (实栈) |
 | [`llm`](llm/)（非 bench） | T2 | `[ ]` | `[~]` P0 已修 | Handoff B/C (`train`/`tutorials`) |
 | [`nanojev`](nanojev/) | T3 | `[ ]` | `[H]` | Handoff B + C |

@@ -8,6 +8,24 @@
 
 ## [Unreleased] — 2026-12-20
 
+> 执行宿主机画像（GPU / Handoff B）：Ubuntu 24.04 on WSL2 (`6.6.87`) · AMD Ryzen AI 9 HX 370 (12C Zen 5, AVX-512) · 9.7 GiB WSL RAM · NVIDIA GeForce RTX 5070 Ti (`sm_120`, 15.92 GiB GDDR7, Driver 610.88) · CUDA 13.3 · PyTorch `2.11.0+cu130` · Triton `3.6.0`。
+
+### Handoff B 阶段闭环（RTX 5070 Ti `sm_120`：`llm-system` 全栈 + 分桶 CUDA Graph、`llama-cpp` 实机复测）
+
+- **[`llm-system`](llm-system/)（提交 `f7dc7200`：分桶 CUDA Graph Rollout、Triton 精度修复与 RTX 5070 Ti 四层实测）**：
+  - **核心实现**：在 `PagedKVCache` 增加隔离 `extra_scratch_block`，在 `Qwen3PagedAdapter` / `PagedRolloutEngine` 落地共享 `graph_pool_handle` 的分桶 CUDA Graph 纯解码路径（支持 LoRA 原位更新零重捕获，新增 padding + 热更新对拍单测）；修复 `mechanisms` Triton FlashAttention-2 在 Blackwell 上 FP32 默认降 TF32 的问题（FP32 显式 `input_precision="ieee"`、16-bit 保持 `"tf32"`）并校准 BF16 ULP 断言。
+  - **实测亮点**（详见 [llm-system/README.md](llm-system/README.md)、[engine/RESULTS.md](llm-system/engine/RESULTS.md)、[mechanisms/README.md](llm-system/mechanisms/README.md)）：
+    - 真实 `Qwen3-0.6B` 64 路 GRPO Rollout（BF16）：`naive` `66.2 tok/s` → `paged eager` `284.3 tok/s`（`4.29×`）→ **`paged + CUDA Graph` `1,065.9 tok/s`（`16.10×` Naive / `3.75×` Eager / `1.77×` Apple M4 Pro）**；
+    - 真实 `Qwen3-0.6B` 200 步 LoRA SFT（`dev-40 Pass@1 = 58.1%`）→ 90s 三臂 GRPO：`paged_g12_b4` Rollout 吞吐 **`486.8 tok/s`（`11.51×` `naive_g4`）**、90s 完成 **21 步**（vs `naive` 8 步）、零方差死组率降 **`16.7pp`**、BF16 `logprob_gap_mean = 0.00909`；
+    - 引擎 `M3.3` CUDA Graph 单步 `30.268 → 2.888 ms`（**`10.48×`**, `293.4 tok/s`）；`M3.5a` Triton PagedAttention `B=16` 单层 **`0.049 ms`（`123.25×` Gather+SDPA）**；机制 `B1` 60 行 Triton FA2 `N=8192` 仅 **`1.83 ms`**（原生 CUDA SDPA `0.99 ms`）。
+  - **验证**：`passed`（`engine CUDA 19/19`、`engine CPU 18/19 + 1 skipped`、`training pytest 52/52`、`bridge CUDA 5/5`、`bridge CPU 4/5 + 1 skipped`、`mechanisms CUDA 3/3`、`ruff check/format`、`tools/lab.py test llm-system`、`tools` 80/80、`check_formatting.py`、`check_repo_hygiene.py`）。
+- **[`llama-cpp`](llama-cpp/)（`b8578 / f5d1c4179`，`sm_120a + AVX-512` 实机重建与复测）**：
+  - 以 CUDA 13.3 + `sm_120a` + `-DGGML_NATIVE=ON`（`-j 4`）编齐 `llama-bench` / `llama-cli` / `llama-fit-params` / `llama-server` / `test-backend-ops`。
+  - **实测**（`Qwen3-4B-Q4_K_M.gguf`，详见 [llama-cpp/RESULTS.md](llama-cpp/RESULTS.md)）：`fit-params` 40K ctx 占 `8,437 MiB`；Lab 1 `pp512 9,846 t/s`、`pp2048 @ d4096` FA `2.28×`、`tg128 173.0 t/s`；Lab 3 消融 `tg128 174.19 vs 61.12 t/s`（CUDA Graphs **`2.85×`**）；Lab 5 离线 `nsys`（`DEBUGINFOD_URLS="" --trace=cuda`，`pp512 + tg64`）实证 `cudaLaunchKernel` `51,969 → 3,900`（**`-92.5%`**）、探针下 `tg64 58.22 → 150.14 t/s`（`2.58×`）；`llama-cli` 端到端 `157.7 t/s`；`test-backend-ops MUL_MAT` `f16/bf16` GEMV 达 **`826 GFLOPS`**（~92% GDDR7 带宽）。
+  - **验证**：`passed`（`tools/lab.py doctor llama-cpp`、`fit-params`、`bench`、`ablation`、`nsys`、`llama-cli`）；`blocked`（`ncu` 仍受 Windows 宿主机 `ERR_NVGPUCTRPERM` 权限限制）。
+
+---
+
 > 执行宿主机画像：Linux 4.19 x86_64 · Intel Xeon Platinum 8163 (48C/96T, AVX2 + AVX-512) · 503 GiB RAM · glibc 2.17 · 无 GPU · GCC 9.2.1 · Rust 1.94.0 · Go 1.26.2 · Node 22.18.0 · Python 3.11.7。
 
 ### Wave 3（P2 旗舰机制深化：`cache` S3-FIFO / SIEVE + `tinykv` LSM Phase 2）

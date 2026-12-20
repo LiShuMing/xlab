@@ -118,6 +118,13 @@
 - 实测执行 `ncu --set roofline` 报错：`ERR_NVGPUCTRPERM`（当前 Windows 宿主机未放开非管理员 GPU Performance Counters 权限）。
 - 解锁步骤：在 Windows 侧 **NVIDIA 控制面板 → Developer → Manage GPU Performance Counters** 勾选 *"Allow access to the GPU performance counters to all users"*，随后执行 `make profile-ncu MODEL=...` 即可采集 `mul_mat_vec_q` 的 Roofline 与 Warp Stall 数据。
 
+### 6.4 2026-12-20 复测补记（`b8578 / f5d1c4179`，CUDA 13.3 + `sm_120a`，WSL RAM 9.7 GiB）
+
+- **编译与端到端**：`-j 4` 稳定编齐 `llama-bench` / `llama-cli` / `llama-fit-params` / `llama-server` / `test-backend-ops`（10 GB WSL 内存下零 OOM）；`llama-cli -c 4096 -ngl 99 -fa on` 实测生成 `157.7 t/s`，显存拆解 `3,253 MiB`（`model 2,375 + ctx 576 + compute 301`）。
+- **Lab 1 / Lab 3 复测**：`pp512 (fa=1)` **`9,846.0 t/s`**、`pp2048 @ d4096` FA 提速 **`2.28×`**（`3,390 → 7,722 t/s`）、`tg128 @ d4096 = 146.64 t/s`；Lab 3 消融（`-r 5`）Baseline **`174.19 ± 2.22 t/s`**（有效权重带宽 ≈ **`435 GB/s`**）vs `GGML_CUDA_DISABLE_GRAPHS=1` `61.12 ± 1.67 t/s`（CUDA Graphs **`2.85×`**）。
+- **Lab 5 离线 `nsys`（`pp512 + tg64`）与避坑**：本机带 `--trace=osrt` 时 `nsys` 导出阶段会卡在线符号下载；改为 `DEBUGINFOD_URLS="" nsys profile --trace=cuda --force-overwrite=true ...` 可快速离线导出 `.local/nsys/llama_{no,with}_graph.nsys-rep`，实证 `cudaLaunchKernel` 由 **`51,969 → 3,900`（`-92.5%`）**、CPU 发核总耗时 `755.3 → 209.2 ms`，探针下 `tg64` 由 `58.22 → 150.14 t/s`（**`2.58×`**）。
+- **Lab 4 单算子微基准**：`test-backend-ops perf -o MUL_MAT -b CUDA0` 实测 `f16/bf16` GEMV `4096×1×14336` 耗时 `142 µs`（**`826 GFLOPS`**，对应 GDDR7 有效带宽约 `92%`）。
+
 ---
 
 ## 7. 证据边界
