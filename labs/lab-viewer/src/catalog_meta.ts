@@ -9,6 +9,7 @@ export interface DomainDef {
   readonly id: string;
   readonly title: string;
   readonly badge: string;
+  readonly accentKey: "indigo" | "emerald" | "amber" | "sky" | "slate";
   readonly description: string;
   readonly labs: readonly string[];
 }
@@ -17,6 +18,10 @@ export interface LabNarrative {
   readonly shortTitle: string;
   readonly brief: string;
   readonly note: string;
+  readonly highlight?: {
+    readonly stat: string;
+    readonly caption: string;
+  };
   readonly focusMetric?: string;
   readonly focusSection?: string;
   readonly resultsDoc?: string;
@@ -27,6 +32,7 @@ export const DOMAINS: readonly DomainDef[] = [
     id: "storage-ds",
     title: "数据结构与存储",
     badge: "存储",
+    accentKey: "indigo",
     description:
       "哈希表探查、缓存淘汰、SkipList 内存表和 SIMD 向量化——这一组都贴着单机 CPU 缓存与内存带宽跑。",
     labs: ["hashmap", "cache", "tinykv", "lowlevel", "slatedb-oss", "duckdb-oss-compare"],
@@ -35,6 +41,7 @@ export const DOMAINS: readonly DomainDef[] = [
     id: "concurrency-kernel",
     title: "并发与内核",
     badge: "并发",
+    accentKey: "emerald",
     description:
       "从 96 核计数器、无锁窃取线程池，到 Linux 调度往返延迟和 Go 控制面收敛，主要看多核争用下的扩展性。",
     labs: ["counting", "runtime", "linux", "k8s-lab", "ebpf", "async-io"],
@@ -43,6 +50,7 @@ export const DOMAINS: readonly DomainDef[] = [
     id: "query-compiler",
     title: "查询优化与编译",
     badge: "优化/编译",
+    accentKey: "amber",
     description: "代价优化器的搜索剪枝、Rust 增量视图维护，以及一个三层套娃自举的 C 解释器。",
     labs: ["query-optimizer", "ivm", "interpreter"],
   },
@@ -50,6 +58,7 @@ export const DOMAINS: readonly DomainDef[] = [
     id: "distributed-ml",
     title: "数据引擎与分布式",
     badge: "数据/分布",
+    accentKey: "sky",
     description: "Daft 列式执行里的 UDF 批大小开销，以及 Ray 对象存储打满后的落盘与回读实测。",
     labs: ["daft", "raylab", "sklearn", "llm-observability", "datus-lab"],
   },
@@ -59,6 +68,7 @@ export const FALLBACK_DOMAIN: DomainDef = {
   id: "other",
   title: "其他实验",
   badge: "其他",
+  accentKey: "slate",
   description: "暂未归类到以上分组的实验记录。",
   labs: [],
 };
@@ -68,6 +78,7 @@ export const LAB_NARRATIVES: Readonly<Record<string, LabNarrative>> = {
     shortTitle: "SwissTable 哈希表",
     brief: "构表 8.37x，0% 命中平均探查 1.004 次",
     note: "按 uint64 / short64 / short256 / long256 四类键对比 std::unordered_map、线性探查和 16-way SSE2 SwissTable。7-bit H2 控制字节加空槽消除把 build-reserved/uint64 压到 12.62 ns/op（8.37x），churn 快 5.00x，未命中查找几乎一次命中空槽结束。",
+    highlight: { stat: "8.37×", caption: "SwissTable 构表 vs unordered_map (12.62 ns/op)" },
     focusMetric: "median_ns_per_op",
     focusSection: "build-reserved / uint64",
     resultsDoc: "hashmap/RESULTS.md",
@@ -94,6 +105,7 @@ export const LAB_NARRATIVES: Readonly<Record<string, LabNarrative>> = {
     shortTitle: "96 核并行计数器",
     brief: "96T Per-Thread 29,445 Mops/s（1,005x），membarrier 5.33x",
     note: "照 perfbook 第 5 章在 96 线程 Xeon 上把 8 种计数器拉通测了一遍。全局原子加在 96 核下掉到 29 Mops/s，Per-Thread 跑到 29,445 Mops/s；新补的 membarrier 限流（补齐 glibc 2.17 缺失的 SYS_membarrier=324）单线程 230 Mops/s 且不用发信号，限流窃取公平性 0.937；64B 对齐消除伪共享快了 20.95x。",
+    highlight: { stat: "1,005×", caption: "96T Per-Thread 29.4 Gops/s vs 全局原子加" },
     focusMetric: "mops_s",
     focusSection: "96",
     resultsDoc: "counting/RESULTS_X86_64.md",
@@ -102,6 +114,7 @@ export const LAB_NARRATIVES: Readonly<Record<string, LabNarrative>> = {
     shortTitle: "Chase-Lev 窃取线程池",
     brief: "16T 4,362.6 kops/s（领先全局队列 5.98x），TSan 零告警",
     note: "在 1–16 线程非均衡 fork-join（32,000 任务）上对比全局锁队列、互斥窃取队列和无锁 Chase-Lev 双端队列。低线程数下无锁内存序开销略高于互斥队列，到 16 核争用上来后 chase_lev_lf 反超到 7.34 ms（4,362.6 kops/s，比 mutex_ws 快 1.52x、比全局队列快 5.98x），TSan 跑完无竞态。",
+    highlight: { stat: "5.98×", caption: "16T 无锁 Chase-Lev (4.36M ops/s) vs 全局队列" },
     focusMetric: "kops_s",
     focusSection: "threads=16",
     resultsDoc: "runtime/pool/RESULTS.md",
@@ -131,6 +144,7 @@ export const LAB_NARRATIVES: Readonly<Record<string, LabNarrative>> = {
     shortTitle: "Rust DBSP 增量视图与 Join",
     brief: "N=50k 增量查询 177x，N=3000 Spine Join 139.6x",
     note: "对比每次写入 16 条变更时增量维护和全量重算的差距。把 TimeSeries::apply_batch 里的 O(N) 克隆改成按 delta 暂存提交后，N=50k 增量查询只要 1.73 µs（全量 305.4 µs，177x）；新写的二项堆 Spine + 双线性增量 Join 在 N=3000 上是 175.9 µs 对 24.55 ms（139.6x）。",
+    highlight: { stat: "177×", caption: "DBSP TimeSeries N=50k 增量查询 (1.73 µs)" },
     focusMetric: "inc_query_us",
     resultsDoc: "ivm/rust/RESULTS.md",
   },
