@@ -1,6 +1,7 @@
 #include "creator.h"
-#include <memory>
+
 #include <cstring>
+#include <memory>
 #include <string>
 
 static std::string mbuffer;

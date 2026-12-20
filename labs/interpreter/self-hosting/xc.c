@@ -14,7 +14,7 @@ int token; // current token
 // instructions
 enum {
     LEA,
-    IMM,    // load immediate value to ax
+    IMM, // load immediate value to ax
     JMP,
     CALL,
     JZ,
@@ -22,10 +22,10 @@ enum {
     ENT,
     ADJ,
     LEV,
-    LI, 
-    LC,     // load character to ax, address in ax
-    SI,     // save integer to address, value in ax, address on stack
-    SC,     // save character to address, value in ax, address on stack
+    LI,
+    LC, // load character to ax, address in ax
+    SI, // save integer to address, value in ax, address on stack
+    SC, // save character to address, value in ax, address on stack
     PUSH,
     OR,
     XOR,
@@ -106,7 +106,7 @@ enum { Global, Local };
 
 /**
  * Memory Layout:
- * 
+ *
  * +------------------+
  * |    stack   |     |      high address
  * |    ...     v     |
@@ -123,29 +123,28 @@ enum { Global, Local };
  * +------------------+
  * | text segment     |      low address
  * +------------------+
- * 
+ *
  */
 int *text,      // text segment
-    *stack;     // stack
+        *stack; // stack
 int* old_text;  // for dump text segment
 char* data;     // data segment
 int* idmain;
 
 char *src, *old_src; // pointer to source code string;
 
-
-int poolsize;                 // default size of text/data/stack
+int poolsize; // default size of text/data/stack
 
 /**
- * 1. `PC`: program counter, it stores an memory address in which stores the 
+ * 1. `PC`: program counter, it stores an memory address in which stores the
  * **next** instruction to be run.
- * 2. `SP`: stack pointer, which always points to the *top* of the stack. Notice 
- * the stack grows from high address to low address so that when we push a new 
+ * 2. `SP`: stack pointer, which always points to the *top* of the stack. Notice
+ * the stack grows from high address to low address so that when we push a new
  * element to the stack, `SP` decreases.
  * 3. `BP`: base pointer, points to some elements on the stack. It is used in
  * function calls.
  * 4. `AX`: a general register that we used to store the result of an instruction.
- * 
+ *
  */
 int *pc, *bp, *sp, ax, cycle; // virtual machine registers
 

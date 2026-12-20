@@ -38,7 +38,9 @@ def exp1_inspect_oxe_mixtures(repo_root: Path) -> None:
 
     magic_plus = mixtures["oxe_magic_soup_plus"]
     total_w = sum(w for _, w in magic_plus)
-    print(f"\n旗舰模型 `oxe_magic_soup_plus`（共 {len(magic_plus)} 个数据集，权重和={total_w:.2f}）：")
+    print(
+        f"\n旗舰模型 `oxe_magic_soup_plus`（共 {len(magic_plus)} 个数据集，权重和={total_w:.2f}）："
+    )
     print(f"  {'数据集名称':<58} {'原始权重':>8} {'归一化占比':>10}")
     for ds_name, w in sorted(magic_plus, key=lambda x: -x[1])[:12]:
         print(f"  {ds_name:<58} {w:>8.3f} {w / total_w * 100:>9.2f}%")

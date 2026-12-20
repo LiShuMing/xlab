@@ -31,7 +31,7 @@ jobs:
             if [ -n "$script" ]; then
               SH_FILES+=("$script")
             fi
-          done < <(git ls-files 'tools/*.sh' 'labs/**/*.sh' 'labs/*.sh' 'shell/mysql/bench_concurrency*.sh' | grep -v -E 'thirdparty|vendor/')
+          done < <(git ls-files 'tools/*.sh' 'labs/**/*.sh' 'labs/*.sh' 'shell/**/*.sh' | grep -v -E 'thirdparty|vendor/')
           if [ "${#SH_FILES[@]}" -eq 0 ]; then
             echo 'No shell scripts matched for syntax/ShellCheck verification.' >&2
             exit 1

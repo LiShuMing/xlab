@@ -15,7 +15,6 @@
  *   - stride=2MB (with huge pages): Very low TLB miss
  */
 
-
 // ================================================================================
 // TLB Microbenchmark
 // ================================================================================
@@ -56,7 +55,6 @@
 
 // Random access (1677721 iterations):
 // Running random               (random):        219.05 ms, throughput:       7.30 MB/s
-
 
 //   TLB Analysis for stride=64:
 //     Working set: 1.00 GB
@@ -113,28 +111,29 @@
 
 //  Performance counter stats for './l_tlb1':
 
-//         35,262,627      dTLB-load-misses                                            
-//          2,348,897      dTLB-store-misses                                           
-//      6,655,647,805      cycles                                                      
-//      3,329,132,075      instructions              #    0.50  insn per cycle         
-//         38,388,090      cache-misses                                                
+//         35,262,627      dTLB-load-misses
+//          2,348,897      dTLB-store-misses
+//      6,655,647,805      cycles
+//      3,329,132,075      instructions              #    0.50  insn per cycle
+//         38,388,090      cache-misses
 
 //        2.080657331 seconds time elapsed
 
 //        1.644362000 seconds user
 //        0.436096000 seconds sys
 
+#include <sys/mman.h>
+#include <unistd.h>
+
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <chrono>
 #include <new>
 #include <random>
 #include <vector>
-#include <sys/mman.h>
-#include <unistd.h>
 
 // Configuration
 constexpr size_t GB = 1024 * 1024 * 1024;
@@ -195,8 +194,7 @@ void sequential_access(volatile uint8_t* data, size_t size, size_t num_accesses)
  * Random pointer-chasing access: pre-built cyclic permutation removes PRNG overhead
  * from the timed loop and defeats hardware stream prefetchers to expose real TLB+cache latency.
  */
-void random_access(volatile uint8_t* data, size_t size, size_t num_accesses,
-                   std::mt19937& rng) {
+void random_access(volatile uint8_t* data, size_t size, size_t num_accesses, std::mt19937& rng) {
     constexpr size_t kStep = 64;
     const size_t num_lines = std::max<size_t>(1, size / kStep);
     std::vector<uint32_t> perm(num_lines);
@@ -229,8 +227,7 @@ uint8_t* allocate_memory(size_t size, bool use_huge_pages = false) {
         // Try Transparent Huge Pages first (kernel handles it)
         // Or use madvise to promote to huge pages
         ptr = static_cast<uint8_t*>(
-            mmap(nullptr, size, PROT_READ | PROT_WRITE,
-                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+                mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
 
         if (ptr != MAP_FAILED) {
             // Try to enable transparent huge pages
@@ -238,8 +235,7 @@ uint8_t* allocate_memory(size_t size, bool use_huge_pages = false) {
         }
     } else {
         ptr = static_cast<uint8_t*>(
-            mmap(nullptr, size, PROT_READ | PROT_WRITE,
-                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+                mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
     }
 
     if (ptr == MAP_FAILED) {
@@ -290,7 +286,8 @@ void print_header() {
     printf("================================================================================\n");
     printf("This benchmark measures memory access performance with different access patterns.\n");
     printf("Run with perf to see detailed TLB metrics:\n");
-    printf("  perf stat -e dTLB-load-misses,dTLB-store-misses,cycles,instructions,cache-misses ./bench_tlb\n\n");
+    printf("  perf stat -e dTLB-load-misses,dTLB-store-misses,cycles,instructions,cache-misses "
+           "./bench_tlb\n\n");
     printf("Expected behavior:\n");
     printf("  - stride=64B:   Low TLB miss, cache-friendly, sequential access pattern\n");
     printf("  - stride=4KB:   HIGH TLB miss (new page each access), cache-friendly\n");
@@ -315,16 +312,14 @@ void run_benchmark(const char* name, uint8_t* data, size_t data_size, size_t num
     double ms = duration.count() / 1000.0;
     double ns_per_access = ms > 0.0 ? (ms * 1e6) / static_cast<double>(num_accesses) : 0.0;
     // Actual cache lines fetched = num_accesses * 64B (do NOT multiply by skipped STRIDE).
-    double eff_bw_mb_s = ms > 0.0
-                             ? (static_cast<double>(num_accesses) * 64.0) /
-                                   (1024.0 * 1024.0 * (ms / 1000.0))
-                             : 0.0;
+    double eff_bw_mb_s = ms > 0.0 ? (static_cast<double>(num_accesses) * 64.0) /
+                                            (1024.0 * 1024.0 * (ms / 1000.0))
+                                  : 0.0;
 
     printf("%8.2f ms, %6.2f ns/access, eff_line_bw: %8.2f MB/s\n", ms, ns_per_access, eff_bw_mb_s);
 }
 
-void run_random_benchmark(uint8_t* data, size_t data_size, size_t num_accesses,
-                          std::mt19937& rng) {
+void run_random_benchmark(uint8_t* data, size_t data_size, size_t num_accesses, std::mt19937& rng) {
     printf("Running %-20s (random):      ", "random");
 
     auto start = std::chrono::high_resolution_clock::now();
@@ -334,10 +329,9 @@ void run_random_benchmark(uint8_t* data, size_t data_size, size_t num_accesses,
     auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     double ms = duration.count() / 1000.0;
     double ns_per_access = ms > 0.0 ? (ms * 1e6) / static_cast<double>(num_accesses) : 0.0;
-    double eff_bw_mb_s = ms > 0.0
-                             ? (static_cast<double>(num_accesses) * 64.0) /
-                                   (1024.0 * 1024.0 * (ms / 1000.0))
-                             : 0.0;
+    double eff_bw_mb_s = ms > 0.0 ? (static_cast<double>(num_accesses) * 64.0) /
+                                            (1024.0 * 1024.0 * (ms / 1000.0))
+                                  : 0.0;
 
     printf("%8.2f ms, %6.2f ns/access, eff_line_bw: %8.2f MB/s\n", ms, ns_per_access, eff_bw_mb_s);
 }
@@ -352,10 +346,9 @@ void run_sequential_benchmark(uint8_t* data, size_t data_size, size_t num_access
     auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     double ms = duration.count() / 1000.0;
     double ns_per_access = ms > 0.0 ? (ms * 1e6) / static_cast<double>(num_accesses) : 0.0;
-    double eff_bw_mb_s = ms > 0.0
-                             ? (static_cast<double>(num_accesses) * 64.0) /
-                                   (1024.0 * 1024.0 * (ms / 1000.0))
-                             : 0.0;
+    double eff_bw_mb_s = ms > 0.0 ? (static_cast<double>(num_accesses) * 64.0) /
+                                            (1024.0 * 1024.0 * (ms / 1000.0))
+                                  : 0.0;
 
     printf("%8.2f ms, %6.2f ns/access, eff_line_bw: %8.2f MB/s\n", ms, ns_per_access, eff_bw_mb_s);
 }
@@ -374,8 +367,7 @@ void print_tlb_analysis(size_t data_size, size_t stride) {
     printf("    Accesses per page: %zu\n", accesses_per_page);
     printf("    TLB coverage (64 entries @ 4KB): 256 KB\n");
     printf("    Pages fitting in TLB: ~64\n");
-    printf("    Fraction of WS in TLB: %.6f%%\n",
-           64.0 * page_size / (double)data_size * 100);
+    printf("    Fraction of WS in TLB: %.6f%%\n", 64.0 * page_size / (double)data_size * 100);
 }
 
 void print_summary() {
@@ -414,7 +406,7 @@ int main() {
 
     // Configuration
     size_t data_size = DEFAULT_SIZE;
-    size_t num_accesses = data_size / 64;  // Touch all data
+    size_t num_accesses = data_size / 64; // Touch all data
 
     printf("Configuration:\n");
     printf("  Working set size: %.2f GB\n", data_size / (double)GB);

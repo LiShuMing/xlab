@@ -7,9 +7,14 @@
  * Fully portable across macOS, Linux, and Windows (no POSIX signals needed).
  */
 
+/* Must be first: defines feature-test macros (_GNU_SOURCE). */
+/* clang-format off */
 #include "os_platform.h"
+/* clang-format on */
+
 #include <stdatomic.h>
 #include <stdbool.h>
+
 #include "counter.h"
 
 /* 局部打包字段单侧上限（留出最高位防 32 位算术溢出）。 */
@@ -35,7 +40,7 @@ static inline uint64_t pack_cm(uint32_t c, uint32_t cmax) {
 }
 
 /* 解包单字 cm 中的局部计数 c 与局部上限 cmax。 */
-static inline void unpack_cm(uint64_t v, uint32_t *c, uint32_t *cmax) {
+static inline void unpack_cm(uint64_t v, uint32_t* c, uint32_t* cmax) {
     *c = (uint32_t)(v & 0xFFFFFFFFULL);
     *cmax = (uint32_t)(v >> 32);
 }
@@ -85,19 +90,18 @@ static void balance_count_locked(int tid) {
         move = g_globalcount;
     }
     g_globalcount -= move;
-    atomic_store_explicit(&g_slots[tid].cm,
-                          pack_cm((uint32_t)move, (uint32_t)new_max),
+    atomic_store_explicit(&g_slots[tid].cm, pack_cm((uint32_t)move, (uint32_t)new_max),
                           memory_order_release);
 }
 
 counter_info_t counter_info(void) {
-    return (counter_info_t){
-        .name = "05_lim_atomic",
-        .perfbook_ref = "count_lim_atomic.c",
-        .category = "limit-exact-atomic",
-        .supports_limit = true,
-        .exact_limit = true,
-        .exact_read = false,
+    return (counter_info_t) {
+            .name = "05_lim_atomic",
+            .perfbook_ref = "count_lim_atomic.c",
+            .category = "limit-exact-atomic",
+            .supports_limit = true,
+            .exact_limit = true,
+            .exact_read = false,
     };
 }
 
@@ -152,9 +156,8 @@ bool counter_add(uint64_t delta) {
                 break;
             }
             uint64_t next = pack_cm(c + (uint32_t)delta, cmax);
-            if (atomic_compare_exchange_weak_explicit(
-                    &g_slots[tid].cm, &old, next,
-                    memory_order_relaxed, memory_order_relaxed)) {
+            if (atomic_compare_exchange_weak_explicit(&g_slots[tid].cm, &old, next,
+                                                      memory_order_relaxed, memory_order_relaxed)) {
                 return true;
             }
         }
@@ -187,9 +190,8 @@ bool counter_sub(uint64_t delta) {
                 break;
             }
             uint64_t next = pack_cm(c - (uint32_t)delta, cmax);
-            if (atomic_compare_exchange_weak_explicit(
-                    &g_slots[tid].cm, &old, next,
-                    memory_order_relaxed, memory_order_relaxed)) {
+            if (atomic_compare_exchange_weak_explicit(&g_slots[tid].cm, &old, next,
+                                                      memory_order_relaxed, memory_order_relaxed)) {
                 return true;
             }
         }

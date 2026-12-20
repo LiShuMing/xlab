@@ -32,7 +32,9 @@ def default_env_file() -> Path:
     return (Path.home() / ".env").resolve()
 
 
-def _parse_allowlisted_dotenv(env_file: Path, allowlist: tuple[str, ...] = LLM_ENV_ALLOWLIST) -> dict[str, str]:
+def _parse_allowlisted_dotenv(
+    env_file: Path, allowlist: tuple[str, ...] = LLM_ENV_ALLOWLIST
+) -> dict[str, str]:
     """Parse only allowlisted KEY=VALUE lines from a dotenv file."""
     if not env_file.is_file():
         return {}
@@ -95,7 +97,9 @@ def inspect_llm_env(
     url = loaded.get("LLM_BASE_URL", "").lower()
     if not url:
         endpoint_scope = "unset"
-    elif url.startswith(("http://127.0.0.1", "http://localhost", "https://127.0.0.1", "https://localhost")):
+    elif url.startswith(
+        ("http://127.0.0.1", "http://localhost", "https://127.0.0.1", "https://localhost")
+    ):
         endpoint_scope = "loopback"
     else:
         endpoint_scope = "remote"

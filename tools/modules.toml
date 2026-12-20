@@ -35,6 +35,7 @@ ruff_format = true
 [trees.contracts]
 path = "docs/contracts"
 tier = 1
+offline_test = "python3 -B -m unittest discover -s labs/libs/bench_report/tests -p 'test_*.py' -v"
 
 [trees.rust-rlab]
 path = "rust/rlab"
@@ -47,6 +48,7 @@ offline_test = "make -C rust/rlab test-idioms"
 path = "python/projects/py-toydb"
 tier = 1
 langs = ["python"]
+offline_test = "python3 -m pytest python/projects/py-toydb/tests -q"
 ruff_paths = ["python/projects/py-toydb"]
 ruff_format = true
 
@@ -56,6 +58,7 @@ tier = 2
 langs = ["python"]
 doctor = "make -C python doctor"
 offline_test = "make -C python test-idioms"
+ruff_paths = ["python/idioms"]
 ruff_format = true
 
 [trees.strata-review]
@@ -92,6 +95,7 @@ path = "cc/ccbench"
 tier = 2
 langs = ["cpp"]
 doctor = "make -C cc/ccbench doctor"
+offline_test = "make -C cc/ccbench build && make -C cc/ccbench clean"
 
 [trees.go-golab]
 path = "go/golab"
@@ -187,7 +191,7 @@ allowed_deps = ["libs", "lab-viewer"]
 tier = 3
 langs = ["python", "shell"]
 network_policy = "forbidden"
-doctor = "python3 -m unittest labs/daft/test_bootstrap.py -v"
+doctor = "cd labs/daft && python3 -m unittest test_bootstrap.py test_lab.py -v"
 offline_test = "cd labs/daft && python3 -m unittest test_bootstrap.py test_lab.py -v"
 ruff_paths = ["labs/daft"]
 ruff_format = true
@@ -200,6 +204,7 @@ network_policy = "opt-in"
 doctor = "make -C labs/datus-lab doctor"
 offline_test = "make -C labs/datus-lab test"
 ruff_paths = ["labs/datus-lab"]
+ruff_format = true
 
 [labs.ebpf]
 tier = 3
@@ -342,6 +347,7 @@ network_policy = "forbidden"
 doctor = "cargo test --manifest-path labs/mac-lens/Cargo.toml"
 offline_test = "cargo test --manifest-path labs/mac-lens/Cargo.toml"
 ruff_paths = ["labs/mac-lens"]
+ruff_format = true
 
 [labs.nanojev]
 tier = 3

@@ -8,7 +8,7 @@ int main(int argc, char** argv) {
     }
     const std::string mode(argv[1]);
     if (mode == "bounds") {
-        const std::vector<int> values{1, 2, 3};
+        const std::vector<int> values {1, 2, 3};
         int result = 0;
         for (std::size_t i = 0; i <= values.size(); ++i) {
             result += values[i];

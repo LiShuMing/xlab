@@ -1,6 +1,7 @@
 """Check experiment inputs and reporting contracts without external test packages."""
 
 import csv
+import importlib.util
 import json
 import re
 import shutil
@@ -12,12 +13,43 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(LAB / "tools"))
-sys.path.insert(0, str(LAB.parent / "libs"))
+if str(LAB.parent / "libs") not in sys.path:
+    sys.path.insert(0, str(LAB.parent / "libs"))
 from bench_report import validate_report
-from generate_cases import generate as generate_cases
-from report import generate, render, summarize
-from run import matrix
+
+
+def _load_tool_module(module_name: str, file_path: Path, aliases: dict | None = None):
+    spec = importlib.util.spec_from_file_location(module_name, file_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    saved = {k: sys.modules.get(k) for k in (aliases or {})}
+    try:
+        for k, v in (aliases or {}).items():
+            sys.modules[k] = v
+        spec.loader.exec_module(module)
+    finally:
+        for k, prev in saved.items():
+            if prev is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = prev
+    return module
+
+
+_hashmap_generate = _load_tool_module(
+    "_hashmap_tools_generate_cases", LAB / "tools" / "generate_cases.py"
+)
+_hashmap_report = _load_tool_module("_hashmap_tools_report", LAB / "tools" / "report.py")
+_hashmap_run = _load_tool_module(
+    "_hashmap_tools_run", LAB / "tools" / "run.py", aliases={"report": _hashmap_report}
+)
+generate_cases = _hashmap_generate.generate
+generate, render, summarize = (
+    _hashmap_report.generate,
+    _hashmap_report.render,
+    _hashmap_report.summarize,
+)
+matrix = _hashmap_run.matrix
 
 
 def _lab_viewer_command() -> list[str] | None:

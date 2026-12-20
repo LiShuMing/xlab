@@ -129,7 +129,9 @@ def build_summary(rows: list[dict[str, str]], source_mode: str) -> dict[str, Any
     by_kind = dict(sorted(Counter(r["kind"] or "unknown" for r in rows).items()))
     by_topic = dict(sorted(Counter(r["topic"] or "unknown" for r in rows).items()))
     by_status = dict(sorted(Counter(r["status"] or "unknown" for r in rows).items()))
-    by_verification = dict(sorted(Counter(r["technical_verification"] or "unknown" for r in rows).items()))
+    by_verification = dict(
+        sorted(Counter(r["technical_verification"] or "unknown" for r in rows).items())
+    )
     unverified = sum(1 for r in rows if r["technical_verification"] == "not-performed")
     return {
         "source_mode": source_mode,
@@ -178,7 +180,9 @@ def export_governance_csv(
             writer.writerows(rows)
 
     summary = build_summary(rows, source_mode)
-    summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    summary_path.write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     return ExportResult(
         source_mode=source_mode,
         csv_path=csv_path,

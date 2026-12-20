@@ -101,7 +101,7 @@ function renderInline(raw: string): string {
 }
 
 function isTableSeparator(line: string): boolean {
-  return /^\|(?:\s*:?-{2,}:?\s*\|)+\s*$/.test(line.trim());
+  return /^\|(?:\s*:?-{1,}:?\s*\|)+\s*$/.test(line.trim());
 }
 
 function splitTableRow(line: string): string[] {
@@ -282,6 +282,9 @@ export function renderMarkdownDocumentHtml(
     }
     if (paraLines.length > 0) {
       parts.push(`<p>${renderInline(paraLines.join(" "))}</p>`);
+    } else {
+      parts.push(`<p>${renderInline(trimmed)}</p>`);
+      i += 1;
     }
   }
 

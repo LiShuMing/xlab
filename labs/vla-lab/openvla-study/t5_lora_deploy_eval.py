@@ -47,9 +47,7 @@ def exp1_lora_finetune_and_merge() -> None:
                     break
     print(f"LoRA 注入线性层分布（覆盖视觉/投影/LLM）: {injected}")
 
-    optimizer = torch.optim.AdamW(
-        [p for p in peft_model.parameters() if p.requires_grad], lr=5e-4
-    )
+    optimizer = torch.optim.AdamW([p for p in peft_model.parameters() if p.requires_grad], lr=5e-4)
     pixel_values = torch.randn(1, 6, 224, 224, device=device)
     input_ids = torch.tensor(
         [[1, 3, 4, 5, 25, 31818, 31971, 31866, 31857, 31914, 31756, 31744, 2]],

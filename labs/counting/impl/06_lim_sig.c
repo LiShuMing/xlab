@@ -13,10 +13,15 @@
  *   signals.
  */
 
+/* Must be first: defines feature-test macros (_GNU_SOURCE). */
+/* clang-format off */
 #include "os_platform.h"
+/* clang-format on */
+
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
+
 #include "counter.h"
 
 #if OS_HAS_POSIX_SIGNALS
@@ -38,7 +43,7 @@ enum {
 
 typedef struct {
     ALIGN_CACHE _Atomic int theft; /* 跨核同步状态字：协调 flusher、信号处理函数与快路径 */
-    _Atomic int counting;          /* 同线程标记：1 表示当前处于快路径读写窗口内 */
+    _Atomic int counting; /* 同线程标记：1 表示当前处于快路径读写窗口内 */
     _Atomic uint64_t counter;
     _Atomic uint64_t countermax;
     pthread_t pthread_id;
@@ -64,7 +69,7 @@ static void flush_local_count_sig(int unused) {
     if (tid < 0 || tid >= MAX_THREADS) {
         return;
     }
-    lim_sig_slot_t *s = &g_slots[tid];
+    lim_sig_slot_t* s = &g_slots[tid];
     if (atomic_load_explicit(&s->theft, memory_order_acquire) != THEFT_REQ) {
         return;
     }
@@ -157,13 +162,13 @@ static void balance_count_locked(int tid) {
 }
 
 counter_info_t counter_info(void) {
-    return (counter_info_t){
-        .name = "06_lim_sig",
-        .perfbook_ref = "count_lim_sig.c",
-        .category = "limit-exact-signal",
-        .supports_limit = true,
-        .exact_limit = true,
-        .exact_read = false,
+    return (counter_info_t) {
+            .name = "06_lim_sig",
+            .perfbook_ref = "count_lim_sig.c",
+            .category = "limit-exact-signal",
+            .supports_limit = true,
+            .exact_limit = true,
+            .exact_read = false,
     };
 }
 
@@ -221,7 +226,7 @@ void counter_thread_unregister(int tid) {
  * 快路径统一出口：先以编译器屏障固定 counter 更新在 counting=0 之前，
  * 再以第二次屏障保证先清 counting 再检查 THEFT_ACK，防止与本线程 SIGUSR1 处理函数错位导致 flusher 死等。
  */
-static inline void fastpath_exit(lim_sig_slot_t *s) {
+static inline void fastpath_exit(lim_sig_slot_t* s) {
     atomic_signal_fence(memory_order_seq_cst);
     atomic_store_explicit(&s->counting, 0, memory_order_relaxed);
     atomic_signal_fence(memory_order_seq_cst);
@@ -238,7 +243,7 @@ static inline void fastpath_exit(lim_sig_slot_t *s) {
  */
 bool counter_add(uint64_t delta) {
     int tid = tl_tid;
-    lim_sig_slot_t *s = &g_slots[tid];
+    lim_sig_slot_t* s = &g_slots[tid];
 
     atomic_store_explicit(&s->counting, 1, memory_order_relaxed);
     atomic_signal_fence(memory_order_seq_cst);
@@ -274,7 +279,7 @@ bool counter_add(uint64_t delta) {
 /* 与 counter_add 相同的非对称快/慢路径协议，保障下界 0 精确。 */
 bool counter_sub(uint64_t delta) {
     int tid = tl_tid;
-    lim_sig_slot_t *s = &g_slots[tid];
+    lim_sig_slot_t* s = &g_slots[tid];
 
     atomic_store_explicit(&s->counting, 1, memory_order_relaxed);
     atomic_signal_fence(memory_order_seq_cst);

@@ -22,7 +22,9 @@ def exp1_boundary_and_mapping(action_tokenizer, tokenizer) -> None:
         f"bin_centers 数量: {len(action_tokenizer.bin_centers)}"
     )
     print(f"action_token_begin_idx = {action_tokenizer.action_token_begin_idx} (32000 - 257)")
-    print(f"\n{'输入值':>8} {'Clip后':>8} {'digitize':>10} {'TokenID':>10} {'解码中心值':>12} {'量化误差':>10}")
+    print(
+        f"\n{'输入值':>8} {'Clip后':>8} {'digitize':>10} {'TokenID':>10} {'解码中心值':>12} {'量化误差':>10}"
+    )
     for v, c, d, tid, dec in zip(test_vals, clipped, digitized, token_ids, decoded, strict=True):
         print(f"{v:>8.3f} {c:>8.3f} {d:>10d} {tid:>10d} {dec:>12.5f} {abs(c - dec):>10.5f}")
 
@@ -44,8 +46,12 @@ def exp2_q01_q99_vs_minmax() -> None:
     bins_used_q99 = len(np.unique(np.digitize(norm_q99, np.linspace(-1, 1, 256))))
 
     print("真实正常动作范围: [-0.030, +0.030] m，混入 1% 离群点 ±0.500 m")
-    print(f"  [min, max] 边界 = [{lo_mm:+.4f}, {hi_mm:+.4f}] -> 正常动作仅占 {bins_used_mm:3d} / 256 桶")
-    print(f"  [q01, q99] 边界 = [{q01:+.4f}, {q99:+.4f}] -> 正常动作吃满 {bins_used_q99:3d} / 256 桶")
+    print(
+        f"  [min, max] 边界 = [{lo_mm:+.4f}, {hi_mm:+.4f}] -> 正常动作仅占 {bins_used_mm:3d} / 256 桶"
+    )
+    print(
+        f"  [q01, q99] 边界 = [{q01:+.4f}, {q99:+.4f}] -> 正常动作吃满 {bins_used_q99:3d} / 256 桶"
+    )
 
     sample_norm = np.array([0.5, -0.5, 0.0, 0.1, -0.1, 0.2, 1.0], dtype=np.float32)
     q01_vec = np.array([-0.03, -0.04, -0.03, -0.08, -0.08, -0.15, 0.0])
@@ -64,7 +70,9 @@ def exp3_llama_empty_token_29871(tokenizer) -> None:
         dtype=torch.long,
     )
     last_raw = ids[0, -1].item()
-    print(f"原始推理 input_ids 末尾 token: id={last_raw} ({tokenizer.convert_ids_to_tokens(last_raw)!r})")
+    print(
+        f"原始推理 input_ids 末尾 token: id={last_raw} ({tokenizer.convert_ids_to_tokens(last_raw)!r})"
+    )
 
     if not torch.all(ids[:, -1] == 29871):
         ids_patched = torch.cat((ids, torch.tensor([[29871]], dtype=torch.long)), dim=1)
@@ -72,7 +80,9 @@ def exp3_llama_empty_token_29871(tokenizer) -> None:
         ids_patched = ids
 
     last_new = ids_patched[0, -1].item()
-    print(f"补齐后末尾 token             : id={last_new} ({tokenizer.convert_ids_to_tokens(last_new)!r})")
+    print(
+        f"补齐后末尾 token             : id={last_new} ({tokenizer.convert_ids_to_tokens(last_new)!r})"
+    )
 
 
 def main() -> None:

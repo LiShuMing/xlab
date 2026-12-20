@@ -200,8 +200,20 @@ def cmd_dashboard(
 
     # Render sibling roadmap & changelog HTML pages with the shared warm-paper theme.
     sibling_docs = (
-        ("labs/ROADMAP.md", "labs/ROADMAP.html", "xlab 实验室迭代路线图", "roadmap", "30 Labs · Handoff A–D"),
-        ("labs/CHANGELOG.md", "labs/CHANGELOG.html", "xlab 实验迭代变更记录", "changelog", "Wave 0–2"),
+        (
+            "labs/ROADMAP.md",
+            "labs/ROADMAP.html",
+            "xlab 实验室迭代路线图",
+            "roadmap",
+            "30 Labs · Handoff A–D",
+        ),
+        (
+            "labs/CHANGELOG.md",
+            "labs/CHANGELOG.html",
+            "xlab 实验迭代变更记录",
+            "changelog",
+            "Wave 0–2",
+        ),
     )
     for src_md, dst_html, title, tab, chip in sibling_docs:
         if not (ROOT / src_md).is_file():

@@ -41,13 +41,21 @@ def _duckdb_uri(path: Path) -> str:
 def render_agent_config(options: RenderOptions, output_path: Path | None = None) -> Path:
     """Validate options, prepare .local directories, and render agent.yml."""
     if options.kb_mode not in VALID_KB_MODES:
-        raise ValueError(f"Unsupported kb_mode {options.kb_mode!r}; expected one of {VALID_KB_MODES}")
+        raise ValueError(
+            f"Unsupported kb_mode {options.kb_mode!r}; expected one of {VALID_KB_MODES}"
+        )
     if options.sandbox_mode not in VALID_SANDBOX_MODES:
-        raise ValueError(f"Unsupported sandbox_mode {options.sandbox_mode!r}; expected one of {VALID_SANDBOX_MODES}")
+        raise ValueError(
+            f"Unsupported sandbox_mode {options.sandbox_mode!r}; expected one of {VALID_SANDBOX_MODES}"
+        )
     if options.target_model not in VALID_TARGET_MODELS:
-        raise ValueError(f"Unsupported target_model {options.target_model!r}; expected one of {VALID_TARGET_MODELS}")
+        raise ValueError(
+            f"Unsupported target_model {options.target_model!r}; expected one of {VALID_TARGET_MODELS}"
+        )
     if options.env_llm_type not in VALID_ENV_LLM_TYPES:
-        raise ValueError(f"Unsupported env_llm_type {options.env_llm_type!r}; expected one of {VALID_ENV_LLM_TYPES}")
+        raise ValueError(
+            f"Unsupported env_llm_type {options.env_llm_type!r}; expected one of {VALID_ENV_LLM_TYPES}"
+        )
 
     template_path = lab_root() / "configs" / "agent.otlp.yml.tmpl"
     template = template_path.read_text(encoding="utf-8")

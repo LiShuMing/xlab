@@ -520,7 +520,7 @@ test("preserves v1.1 provenance, notes, artifacts, computes regression diffs, an
         "  - [x] 子任务见 [counting/RESULTS.md](counting/RESULTS.md)",
         "",
         "| Lab | 状态 |",
-        "| --- | --- |",
+        "| --- | :-: |",
         "| [`hashmap`](hashmap/) | `[x]` 已完 / `[H]` 交接 |",
         "",
       ].join("\n"),

@@ -5,8 +5,13 @@
  * stripe. Tracks max active stripe so counter_read() only scans used stripes.
  */
 
+/* Must be first: defines feature-test macros (_GNU_SOURCE). */
+/* clang-format off */
 #include "os_platform.h"
+/* clang-format on */
+
 #include <stdatomic.h>
+
 #include "counter.h"
 
 /* 条带数必须为 2 的幂，便于用位与替代取模映射线程槽位。 */
@@ -22,13 +27,13 @@ static _Atomic int g_max_stripe = -1;
 static OS_TLS int tl_stripe = 0;
 
 counter_info_t counter_info(void) {
-    return (counter_info_t){
-        .name = "07_striped",
-        .perfbook_ref = "engineering-control (LongAdder/per-CPU)",
-        .category = "striped-atomic",
-        .supports_limit = false,
-        .exact_limit = false,
-        .exact_read = false,
+    return (counter_info_t) {
+            .name = "07_striped",
+            .perfbook_ref = "engineering-control (LongAdder/per-CPU)",
+            .category = "striped-atomic",
+            .supports_limit = false,
+            .exact_limit = false,
+            .exact_read = false,
     };
 }
 
@@ -49,9 +54,8 @@ void counter_thread_register(int tid) {
     tl_stripe = idx;
     int prev = atomic_load_explicit(&g_max_stripe, memory_order_relaxed);
     while (idx > prev &&
-           !atomic_compare_exchange_weak_explicit(
-               &g_max_stripe, &prev, idx,
-               memory_order_release, memory_order_relaxed)) {
+           !atomic_compare_exchange_weak_explicit(&g_max_stripe, &prev, idx, memory_order_release,
+                                                  memory_order_relaxed)) {
     }
 }
 

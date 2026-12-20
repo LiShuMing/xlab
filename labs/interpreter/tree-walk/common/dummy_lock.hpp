@@ -1,15 +1,10 @@
 #pragma once
 
-namespace cclab
-{
+namespace cclab {
 class DummyLock {
 public:
-    void lock() {
+    void lock() {}
 
-    }
-    
-    void unlock() {
-
-    }
+    void unlock() {}
 };
 } // namespace cclab

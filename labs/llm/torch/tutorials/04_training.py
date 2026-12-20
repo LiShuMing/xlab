@@ -75,23 +75,23 @@ def main():
     model = SimpleClassifier()
 
     # SGD
-    optimizer_sgd = optim.SGD(model.parameters(), lr=0.01)
+    _ = optim.SGD(model.parameters(), lr=0.01)
     print("   SGD: lr=0.01")
 
     # SGD with momentum
-    optimizer_momentum = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
+    _ = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
     print("   SGD with momentum: lr=0.01, momentum=0.9")
 
     # Adam
-    optimizer_adam = optim.Adam(model.parameters(), lr=0.001)
+    _ = optim.Adam(model.parameters(), lr=0.001)
     print("   Adam: lr=0.001")
 
     # AdamW
-    optimizer_adamw = optim.AdamW(model.parameters(), lr=0.001, weight_decay=0.01)
+    _ = optim.AdamW(model.parameters(), lr=0.001, weight_decay=0.01)
     print("   AdamW: lr=0.001, weight_decay=0.01")
 
     # RMSprop
-    optimizer_rms = optim.RMSprop(model.parameters(), lr=0.01)
+    _ = optim.RMSprop(model.parameters(), lr=0.01)
     print("   RMSprop: lr=0.01")
 
     section("TRAINING LOOP")
@@ -190,15 +190,15 @@ def main():
     optimizer = optim.SGD(model.parameters(), lr=0.1)
 
     # StepLR
-    scheduler_step = optim.lr_scheduler.StepLR(optimizer, step_size=10, gamma=0.1)
+    _ = optim.lr_scheduler.StepLR(optimizer, step_size=10, gamma=0.1)
     print("   StepLR: step_size=10, gamma=0.1")
 
     # ExponentialLR
-    scheduler_exp = optim.lr_scheduler.ExponentialLR(optimizer, gamma=0.95)
+    _ = optim.lr_scheduler.ExponentialLR(optimizer, gamma=0.95)
     print("   ExponentialLR: gamma=0.95")
 
     # CosineAnnealingLR
-    scheduler_cos = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=100)
+    _ = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=100)
     print("   CosineAnnealingLR: T_max=100")
 
     section("MODEL SAVING AND LOADING")
@@ -210,7 +210,7 @@ def main():
     print("   torch.save(model, 'model_complete.pth')")
 
     # Load
-    loaded_model = torch.load("/tmp/model_complete.pth", weights_only=False)
+    _ = torch.load("/tmp/model_complete.pth", weights_only=False)
     print("   model = torch.load('model_complete.pth')")
 
     print("\n8. Save and load only state dict (recommended):")

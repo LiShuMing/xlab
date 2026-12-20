@@ -18,22 +18,22 @@
  * ========================================================================= */
 #if defined(_WIN32) || defined(_WIN64)
 #define OS_WINDOWS 1
-#define OS_POSIX   0
-#define OS_MACOS   0
-#define OS_LINUX   0
-#define OS_NAME    "windows"
+#define OS_POSIX 0
+#define OS_MACOS 0
+#define OS_LINUX 0
+#define OS_NAME "windows"
 #elif defined(__APPLE__) && defined(__MACH__)
 #define OS_WINDOWS 0
-#define OS_POSIX   1
-#define OS_MACOS   1
-#define OS_LINUX   0
-#define OS_NAME    "macos"
+#define OS_POSIX 1
+#define OS_MACOS 1
+#define OS_LINUX 0
+#define OS_NAME "macos"
 #elif defined(__linux__)
 #define OS_WINDOWS 0
-#define OS_POSIX   1
-#define OS_MACOS   0
-#define OS_LINUX   1
-#define OS_NAME    "linux"
+#define OS_POSIX 1
+#define OS_MACOS 0
+#define OS_LINUX 1
+#define OS_NAME "linux"
 #else
 #error "Unsupported operating system: add an OS_* branch in common/os_platform.h"
 #endif
@@ -42,25 +42,25 @@
  * 2. Architecture Detection Macros
  * ========================================================================= */
 #if defined(__aarch64__) || defined(_M_ARM64)
-#define ARCH_ARM64  1
+#define ARCH_ARM64 1
 #define ARCH_X86_64 0
-#define ARCH_NAME   "arm64"
+#define ARCH_NAME "arm64"
 #elif defined(__x86_64__) || defined(_M_X64)
-#define ARCH_ARM64  0
+#define ARCH_ARM64 0
 #define ARCH_X86_64 1
-#define ARCH_NAME   "x86_64"
+#define ARCH_NAME "x86_64"
 #else
-#define ARCH_ARM64  0
+#define ARCH_ARM64 0
 #define ARCH_X86_64 0
-#define ARCH_NAME   "unknown"
+#define ARCH_NAME "unknown"
 #endif
 
 /* =========================================================================
  * 3. Feature Capability Macros
  * ========================================================================= */
-#define OS_HAS_POSIX_SIGNALS   OS_POSIX
+#define OS_HAS_POSIX_SIGNALS OS_POSIX
 #define OS_HAS_THREAD_AFFINITY (OS_LINUX || OS_WINDOWS)
-#define OS_HAS_MACOS_QOS       OS_MACOS
+#define OS_HAS_MACOS_QOS OS_MACOS
 
 /* =========================================================================
  * 4. Feature-Test Macros & Platform Headers
@@ -105,13 +105,13 @@
  * 5. Compiler, TLS, and Cache-Line Alignment Macros
  * ========================================================================= */
 #if defined(_MSC_VER) && !defined(__clang__)
-#define OS_TLS        __declspec(thread)
+#define OS_TLS __declspec(thread)
 #define OS_ALIGNAS(n) __declspec(align(n))
-#define OS_NOINLINE   __declspec(noinline)
+#define OS_NOINLINE __declspec(noinline)
 #else
-#define OS_TLS        _Thread_local
+#define OS_TLS _Thread_local
 #define OS_ALIGNAS(n) _Alignas(n)
-#define OS_NOINLINE   __attribute__((noinline))
+#define OS_NOINLINE __attribute__((noinline))
 #endif
 
 /*
@@ -263,12 +263,12 @@ typedef SRWLOCK os_mutex_t;
 #define OS_MUTEX_INITIALIZER SRWLOCK_INIT
 
 /* 获取互斥锁（Windows SRWLOCK 独占模式，支持静态初始化）。 */
-static inline void os_mutex_lock(os_mutex_t *m) {
+static inline void os_mutex_lock(os_mutex_t* m) {
     AcquireSRWLockExclusive(m);
 }
 
 /* 释放互斥锁。 */
-static inline void os_mutex_unlock(os_mutex_t *m) {
+static inline void os_mutex_unlock(os_mutex_t* m) {
     ReleaseSRWLockExclusive(m);
 }
 #else
@@ -276,12 +276,12 @@ typedef pthread_mutex_t os_mutex_t;
 #define OS_MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
 
 /* 获取互斥锁。 */
-static inline void os_mutex_lock(os_mutex_t *m) {
+static inline void os_mutex_lock(os_mutex_t* m) {
     pthread_mutex_lock(m);
 }
 
 /* 释放互斥锁。 */
-static inline void os_mutex_unlock(os_mutex_t *m) {
+static inline void os_mutex_unlock(os_mutex_t* m) {
     pthread_mutex_unlock(m);
 }
 #endif
@@ -291,7 +291,7 @@ static inline void os_mutex_unlock(os_mutex_t *m) {
  * 约定：os_thread_create 返回 0 表示成功、非 0 表示失败；成功创建的线程须由
  * os_thread_join 回收句柄，避免资源泄漏。
  * ========================================================================= */
-typedef void *(*os_thread_fn_t)(void *);
+typedef void* (*os_thread_fn_t)(void*);
 
 #if OS_WINDOWS
 typedef struct {
@@ -300,20 +300,20 @@ typedef struct {
 
 typedef struct {
     os_thread_fn_t fn;
-    void *arg;
+    void* arg;
 } os_win_thread_start_t;
 
-static unsigned __stdcall os_win_thread_trampoline(void *raw) {
-    os_win_thread_start_t *s = (os_win_thread_start_t *)raw;
+static unsigned __stdcall os_win_thread_trampoline(void* raw) {
+    os_win_thread_start_t* s = (os_win_thread_start_t*)raw;
     os_thread_fn_t fn = s->fn;
-    void *arg = s->arg;
+    void* arg = s->arg;
     free(s);
     (void)fn(arg);
     return 0;
 }
 
-static inline int os_thread_create(os_thread_t *t, os_thread_fn_t fn, void *arg) {
-    os_win_thread_start_t *s = (os_win_thread_start_t *)malloc(sizeof(*s));
+static inline int os_thread_create(os_thread_t* t, os_thread_fn_t fn, void* arg) {
+    os_win_thread_start_t* s = (os_win_thread_start_t*)malloc(sizeof(*s));
     if (!s) {
         return -1;
     }
@@ -336,7 +336,7 @@ static inline int os_thread_join(os_thread_t t) {
 #else
 typedef pthread_t os_thread_t;
 
-static inline int os_thread_create(os_thread_t *t, os_thread_fn_t fn, void *arg) {
+static inline int os_thread_create(os_thread_t* t, os_thread_fn_t fn, void* arg) {
     return pthread_create(t, NULL, fn, arg);
 }
 

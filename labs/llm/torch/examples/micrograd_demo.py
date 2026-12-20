@@ -170,7 +170,7 @@ def demo_binary_classifier():
         total_loss = 0
         correct = 0
 
-        for xi, yi in zip(data, labels):
+        for xi, yi in zip(data, labels, strict=True):
             # Forward
             x = [Value(xi[0]), Value(xi[1])]
             output = model(x)
@@ -209,7 +209,6 @@ def demo_comparison_with_pytorch():
 
     try:
         import torch
-        import torch.nn as nn
     except ImportError:
         print("\nPyTorch not installed. Skipping comparison.")
         return

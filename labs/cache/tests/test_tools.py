@@ -1,5 +1,6 @@
 """Matrix, grouping, escaping, offline resources and report anchors."""
 
+import importlib.util
 import json
 import re
 import shutil
@@ -11,11 +12,35 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 LAB = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(LAB / "tools"))
-sys.path.insert(0, str(LAB.parent / "libs"))
+if str(LAB.parent / "libs") not in sys.path:
+    sys.path.insert(0, str(LAB.parent / "libs"))
 from bench_report import validate_report
-from report import generate, render, summarize
-from run import matrix
+
+
+def _load_tool_module(module_name: str, file_path: Path, aliases: dict | None = None):
+    spec = importlib.util.spec_from_file_location(module_name, file_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    saved = {k: sys.modules.get(k) for k in (aliases or {})}
+    try:
+        for k, v in (aliases or {}).items():
+            sys.modules[k] = v
+        spec.loader.exec_module(module)
+    finally:
+        for k, prev in saved.items():
+            if prev is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = prev
+    return module
+
+
+_cache_report = _load_tool_module("_cache_tools_report", LAB / "tools" / "report.py")
+_cache_run = _load_tool_module(
+    "_cache_tools_run", LAB / "tools" / "run.py", aliases={"report": _cache_report}
+)
+generate, render, summarize = _cache_report.generate, _cache_report.render, _cache_report.summarize
+matrix = _cache_run.matrix
 
 
 def _lab_viewer_command() -> list[str] | None:

@@ -40,6 +40,6 @@
 | `lean4/` | `make -C lean4 doctor test` | **PASS** | Lean 4.35.0 + Lake 5.0.0，内核证明 `Xlab.WalKv.compact_preserves_lookup` 与 `foldConstants_correct` 全通过 |
 | `shell/` & `tools/*.sh` | `make -C shell lint`、`shellcheck -S warning tools/*.sh` | **PASS** | `bash -n` 与 `shellcheck 0.12.0 -S warning` 全部零告警 |
 
-## 剩余可选演进（需显式 CI 授权）
+## CI 集成状态（2026-12-20）
 
-- **CI 接入（需单独授权修改 `.github/workflows/`）**：获授权后可将 `python/idioms/**`、`typescript/`、`go/golab`、`java/idioms/`、`cc/algo smoke` 纳入 `core-quality.yml`。
+- 已将 `python/idioms/**`、`typescript/**`、`go/golab`（`gofmt` + `go vet` + `go test -race`）、`java/idioms/**`、`cc/algo/**`（ASan）、`cc/ccbench/**`（pinned Google Benchmark）、`shell/**/*.sh`（`shellcheck`）以及 Wave 2 零依赖离线套件与 `labs/{ROADMAP,CHANGELOG}.html` 新鲜度检查纳入 `.github/workflows/core-quality.yml` 与 `.github/workflows/repository-checks.yml`。

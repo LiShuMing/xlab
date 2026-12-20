@@ -1,11 +1,10 @@
 // this file is used for tutorial to build the compiler step by step
 
-
+#include <memory.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <memory.h>
 #include <string.h>
-#include <stdint.h>
 #define int intptr_t
 
 int token;                    // current token
@@ -14,34 +13,105 @@ char *src, *old_src;          // pointer to source code string;
 int poolsize;                 // default size of text/data/stack
 int line;                     // line number
 int *text,                    // text segment
-    *old_text,                // for dump text segment
-    *stack;                   // stack
-char *data;                   // data segment
+        *old_text,            // for dump text segment
+        *stack;               // stack
+char* data;                   // data segment
 int *pc, *bp, *sp, ax, cycle; // virtual machine registers
 int *current_id,              // current parsed ID
-    *symbols;                 // symbol table
-int *idmain;                  // the `main` function
+        *symbols;             // symbol table
+int* idmain;                  // the `main` function
 
 // instructions
-enum { LEA ,IMM ,JMP ,CALL,JZ  ,JNZ ,ENT ,ADJ ,LEV ,LI  ,LC  ,SI  ,SC  ,PUSH,
-       OR  ,XOR ,AND ,EQ  ,NE  ,LT  ,GT  ,LE  ,GE  ,SHL ,SHR ,ADD ,SUB ,MUL ,DIV ,MOD ,
-       OPEN,READ,CLOS,PRTF,MALC,MSET,MCMP,EXIT };
+enum {
+    LEA,
+    IMM,
+    JMP,
+    CALL,
+    JZ,
+    JNZ,
+    ENT,
+    ADJ,
+    LEV,
+    LI,
+    LC,
+    SI,
+    SC,
+    PUSH,
+    OR,
+    XOR,
+    AND,
+    EQ,
+    NE,
+    LT,
+    GT,
+    LE,
+    GE,
+    SHL,
+    SHR,
+    ADD,
+    SUB,
+    MUL,
+    DIV,
+    MOD,
+    OPEN,
+    READ,
+    CLOS,
+    PRTF,
+    MALC,
+    MSET,
+    MCMP,
+    EXIT
+};
 
 // tokens and classes (operators last and in precedence order)
 enum {
-  Num = 128, Fun, Sys, Glo, Loc, Id,
-  Char, Else, Enum, If, Int, Return, Sizeof, While,
-  Assign, Cond, Lor, Lan, Or, Xor, And, Eq, Ne, Lt, Gt, Le, Ge, Shl, Shr, Add, Sub, Mul, Div, Mod, Inc, Dec, Brak
+    Num = 128,
+    Fun,
+    Sys,
+    Glo,
+    Loc,
+    Id,
+    Char,
+    Else,
+    Enum,
+    If,
+    Int,
+    Return,
+    Sizeof,
+    While,
+    Assign,
+    Cond,
+    Lor,
+    Lan,
+    Or,
+    Xor,
+    And,
+    Eq,
+    Ne,
+    Lt,
+    Gt,
+    Le,
+    Ge,
+    Shl,
+    Shr,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Inc,
+    Dec,
+    Brak
 };
 
 // fields of identifier
-enum {Token, Hash, Name, Type, Class, Value, BType, BClass, BValue, IdSize};
+enum { Token, Hash, Name, Type, Class, Value, BType, BClass, BValue, IdSize };
 
 // types of variable/function
 enum { CHAR, INT, PTR };
 
-int basetype;    // the type of a declaration, make it global for convenience
-int expr_type;   // the type of an expression
+int basetype;  // the type of a declaration, make it global for convenience
+int expr_type; // the type of an expression
 
 // function frame
 //
@@ -55,7 +125,7 @@ int expr_type;   // the type of an expression
 int index_of_bp; // index of bp pointer on stack
 
 void next() {
-    char *last_pos;
+    char* last_pos;
     int hash;
 
     while (token = *src) {
@@ -64,20 +134,19 @@ void next() {
         // parse token here
         if (token == '\n') {
             ++line;
-        }
-        else if (token == '#') {
+        } else if (token == '#') {
             // skip macro, because we will not support it
             while (*src != 0 && *src != '\n') {
                 src++;
             }
-        }
-        else if ((token >= 'a' && token <= 'z') || (token >= 'A' && token <= 'Z') || (token == '_')) {
-
+        } else if ((token >= 'a' && token <= 'z') || (token >= 'A' && token <= 'Z') ||
+                   (token == '_')) {
             // parse identifier
             last_pos = src - 1;
             hash = token;
 
-            while ((*src >= 'a' && *src <= 'z') || (*src >= 'A' && *src <= 'Z') || (*src >= '0' && *src <= '9') || (*src == '_')) {
+            while ((*src >= 'a' && *src <= 'z') || (*src >= 'A' && *src <= 'Z') ||
+                   (*src >= '0' && *src <= '9') || (*src == '_')) {
                 hash = hash * 147 + *src;
                 src++;
             }
@@ -85,7 +154,8 @@ void next() {
             // look for existing identifier, linear search
             current_id = symbols;
             while (current_id[Token]) {
-                if (current_id[Hash] == hash && !memcmp((char *)current_id[Name], last_pos, src - last_pos)) {
+                if (current_id[Hash] == hash &&
+                    !memcmp((char*)current_id[Name], last_pos, src - last_pos)) {
                     //found one, return
                     token = current_id[Token];
                     return;
@@ -93,42 +163,40 @@ void next() {
                 current_id = current_id + IdSize;
             }
 
-
             // store new ID
             current_id[Name] = (int)last_pos;
             current_id[Hash] = hash;
             token = current_id[Token] = Id;
             return;
-        }
-        else if (token >= '0' && token <= '9') {
+        } else if (token >= '0' && token <= '9') {
             // parse number, three kinds: dec(123) hex(0x123) oct(017)
             token_val = token - '0';
             if (token_val > 0) {
                 // dec, starts with [1-9]
                 while (*src >= '0' && *src <= '9') {
-                    token_val = token_val*10 + *src++ - '0';
+                    token_val = token_val * 10 + *src++ - '0';
                 }
             } else {
                 // starts with 0
                 if (*src == 'x' || *src == 'X') {
                     //hex
                     token = *++src;
-                    while ((token >= '0' && token <= '9') || (token >= 'a' && token <= 'f') || (token >= 'A' && token <= 'F')) {
+                    while ((token >= '0' && token <= '9') || (token >= 'a' && token <= 'f') ||
+                           (token >= 'A' && token <= 'F')) {
                         token_val = token_val * 16 + (token & 15) + (token >= 'A' ? 9 : 0);
                         token = *++src;
                     }
                 } else {
                     // oct
                     while (*src >= '0' && *src <= '7') {
-                        token_val = token_val*8 + *src++ - '0';
+                        token_val = token_val * 8 + *src++ - '0';
                     }
                 }
             }
 
             token = Num;
             return;
-        }
-        else if (token == '"' || token == '\'') {
+        } else if (token == '"' || token == '\'') {
             // parse string literal, currently, the only supported escape
             // character is '\n', store the string literal into data.
             last_pos = data;
@@ -156,8 +224,7 @@ void next() {
             }
 
             return;
-        }
-        else if (token == '/') {
+        } else if (token == '/') {
             if (*src == '/') {
                 // skip comments
                 while (*src != 0 && *src != '\n') {
@@ -168,112 +235,99 @@ void next() {
                 token = Div;
                 return;
             }
-        }
-        else if (token == '=') {
+        } else if (token == '=') {
             // parse '==' and '='
             if (*src == '=') {
-                src ++;
+                src++;
                 token = Eq;
             } else {
                 token = Assign;
             }
             return;
-        }
-        else if (token == '+') {
+        } else if (token == '+') {
             // parse '+' and '++'
             if (*src == '+') {
-                src ++;
+                src++;
                 token = Inc;
             } else {
                 token = Add;
             }
             return;
-        }
-        else if (token == '-') {
+        } else if (token == '-') {
             // parse '-' and '--'
             if (*src == '-') {
-                src ++;
+                src++;
                 token = Dec;
             } else {
                 token = Sub;
             }
             return;
-        }
-        else if (token == '!') {
+        } else if (token == '!') {
             // parse '!='
             if (*src == '=') {
                 src++;
                 token = Ne;
             }
             return;
-        }
-        else if (token == '<') {
+        } else if (token == '<') {
             // parse '<=', '<<' or '<'
             if (*src == '=') {
-                src ++;
+                src++;
                 token = Le;
             } else if (*src == '<') {
-                src ++;
+                src++;
                 token = Shl;
             } else {
                 token = Lt;
             }
             return;
-        }
-        else if (token == '>') {
+        } else if (token == '>') {
             // parse '>=', '>>' or '>'
             if (*src == '=') {
-                src ++;
+                src++;
                 token = Ge;
             } else if (*src == '>') {
-                src ++;
+                src++;
                 token = Shr;
             } else {
                 token = Gt;
             }
             return;
-        }
-        else if (token == '|') {
+        } else if (token == '|') {
             // parse '|' or '||'
             if (*src == '|') {
-                src ++;
+                src++;
                 token = Lor;
             } else {
                 token = Or;
             }
             return;
-        }
-        else if (token == '&') {
+        } else if (token == '&') {
             // parse '&' and '&&'
             if (*src == '&') {
-                src ++;
+                src++;
                 token = Lan;
             } else {
                 token = And;
             }
             return;
-        }
-        else if (token == '^') {
+        } else if (token == '^') {
             token = Xor;
             return;
-        }
-        else if (token == '%') {
+        } else if (token == '%') {
             token = Mod;
             return;
-        }
-        else if (token == '*') {
+        } else if (token == '*') {
             token = Mul;
             return;
-        }
-        else if (token == '[') {
+        } else if (token == '[') {
             token = Brak;
             return;
-        }
-        else if (token == '?') {
+        } else if (token == '?') {
             token = Cond;
             return;
-        }
-        else if (token == '~' || token == ';' || token == '{' || token == '}' || token == '(' || token == ')' || token == ']' || token == ',' || token == ':') {
+        } else if (token == '~' || token == ';' || token == '{' || token == '}' || token == '(' ||
+                   token == ')' || token == ']' || token == ',' || token == ':') {
             // directly return the character as token;
             return;
         }
@@ -305,9 +359,9 @@ void expression(int level) {
     // 2. expr ::= unit_unary (bin_op unit_unary ...)
 
     // unit_unary()
-    int *id;
+    int* id;
     int tmp;
-    int *addr;
+    int* addr;
     {
         if (!token) {
             printf("%d: unexpected token EOF of expression\n", line);
@@ -320,10 +374,8 @@ void expression(int level) {
             *++text = IMM;
             *++text = token_val;
             expr_type = INT;
-        }
-        else if (token == '"') {
+        } else if (token == '"') {
             // continous string "abc" "abc"
-
 
             // emit code
             *++text = IMM;
@@ -337,10 +389,9 @@ void expression(int level) {
 
             // append the end of string character '\0', all the data are default
             // to 0, so just move data one position forward.
-            data = (char *)(((int)data + sizeof(int)) & (-sizeof(int)));
+            data = (char*)(((int)data + sizeof(int)) & (-sizeof(int)));
             expr_type = PTR;
-        }
-        else if (token == Sizeof) {
+        } else if (token == Sizeof) {
             // sizeof is actually an unary operator
             // now only `sizeof(int)`, `sizeof(char)` and `sizeof(*...)` are
             // supported.
@@ -367,8 +418,7 @@ void expression(int level) {
             *++text = (expr_type == CHAR) ? sizeof(char) : sizeof(int);
 
             expr_type = INT;
-        }
-        else if (token == Id) {
+        } else if (token == Id) {
             // there are several type when occurs to Id
             // but this is unit, so it can only be
             // 1. function call
@@ -387,12 +437,11 @@ void expression(int level) {
                 while (token != ')') {
                     expression(Assign);
                     *++text = PUSH;
-                    tmp ++;
+                    tmp++;
 
                     if (token == ',') {
                         match(',');
                     }
-
                 }
                 match(')');
 
@@ -400,13 +449,11 @@ void expression(int level) {
                 if (id[Class] == Sys) {
                     // system functions
                     *++text = id[Value];
-                }
-                else if (id[Class] == Fun) {
+                } else if (id[Class] == Fun) {
                     // function call
                     *++text = CALL;
                     *++text = id[Value];
-                }
-                else {
+                } else {
                     printf("%d: bad function call\n", line);
                     exit(-1);
                 }
@@ -417,24 +464,20 @@ void expression(int level) {
                     *++text = tmp;
                 }
                 expr_type = id[Type];
-            }
-            else if (id[Class] == Num) {
+            } else if (id[Class] == Num) {
                 // enum variable
                 *++text = IMM;
                 *++text = id[Value];
                 expr_type = INT;
-            }
-            else {
+            } else {
                 // variable
                 if (id[Class] == Loc) {
                     *++text = LEA;
                     *++text = index_of_bp - id[Value];
-                }
-                else if (id[Class] == Glo) {
+                } else if (id[Class] == Glo) {
                     *++text = IMM;
                     *++text = id[Value];
-                }
-                else {
+                } else {
                     printf("%d: undefined variable\n", line);
                     exit(-1);
                 }
@@ -444,8 +487,7 @@ void expression(int level) {
                 expr_type = id[Type];
                 *++text = (expr_type == CHAR) ? LC : LI;
             }
-        }
-        else if (token == '(') {
+        } else if (token == '(') {
             // cast or parenthesis
             match('(');
             if (token == Int || token == Char) {
@@ -460,14 +502,13 @@ void expression(int level) {
 
                 expression(Inc); // cast has precedence as Inc(++)
 
-                expr_type  = tmp;
+                expr_type = tmp;
             } else {
                 // normal parenthesis
                 expression(Assign);
                 match(')');
             }
-        }
-        else if (token == Mul) {
+        } else if (token == Mul) {
             // dereference *<addr>
             match(Mul);
             expression(Inc); // dereference has the same precedence as Inc(++)
@@ -480,21 +521,19 @@ void expression(int level) {
             }
 
             *++text = (expr_type == CHAR) ? LC : LI;
-        }
-        else if (token == And) {
+        } else if (token == And) {
             // get the address of
             match(And);
             expression(Inc); // get the address of
             if (*text == LC || *text == LI) {
-                text --;
+                text--;
             } else {
                 printf("%d: bad address of\n", line);
                 exit(-1);
             }
 
             expr_type = expr_type + PTR;
-        }
-        else if (token == '!') {
+        } else if (token == '!') {
             // not
             match('!');
             expression(Inc);
@@ -506,8 +545,7 @@ void expression(int level) {
             *++text = EQ;
 
             expr_type = INT;
-        }
-        else if (token == '~') {
+        } else if (token == '~') {
             // bitwise not
             match('~');
             expression(Inc);
@@ -519,15 +557,13 @@ void expression(int level) {
             *++text = XOR;
 
             expr_type = INT;
-        }
-        else if (token == Add) {
+        } else if (token == Add) {
             // +var, do nothing
             match(Add);
             expression(Inc);
 
             expr_type = INT;
-        }
-        else if (token == Sub) {
+        } else if (token == Sub) {
             // -var
             match(Sub);
 
@@ -536,7 +572,6 @@ void expression(int level) {
                 *++text = -token_val;
                 match(Num);
             } else {
-
                 *++text = IMM;
                 *++text = -1;
                 *++text = PUSH;
@@ -545,13 +580,12 @@ void expression(int level) {
             }
 
             expr_type = INT;
-        }
-        else if (token == Inc || token == Dec) {
+        } else if (token == Inc || token == Dec) {
             tmp = token;
             match(token);
             expression(Inc);
             if (*text == LC) {
-                *text = PUSH;  // to duplicate the address
+                *text = PUSH; // to duplicate the address
                 *++text = LC;
             } else if (*text == LI) {
                 *text = PUSH;
@@ -565,8 +599,7 @@ void expression(int level) {
             *++text = (expr_type > PTR) ? sizeof(int) : sizeof(char);
             *++text = (tmp == Inc) ? ADD : SUB;
             *++text = (expr_type == CHAR) ? SC : SI;
-        }
-        else {
+        } else {
             printf("%d: bad expression\n", line);
             exit(-1);
         }
@@ -590,8 +623,7 @@ void expression(int level) {
 
                 expr_type = tmp;
                 *++text = (expr_type == CHAR) ? SC : SI;
-            }
-            else if (token == Cond) {
+            } else if (token == Cond) {
                 // expr ? a : b;
                 match(Cond);
                 *++text = JZ;
@@ -608,8 +640,7 @@ void expression(int level) {
                 addr = ++text;
                 expression(Cond);
                 *addr = (int)(text + 1);
-            }
-            else if (token == Lor) {
+            } else if (token == Lor) {
                 // logic or
                 match(Lor);
                 *++text = JNZ;
@@ -617,8 +648,7 @@ void expression(int level) {
                 expression(Lan);
                 *addr = (int)(text + 1);
                 expr_type = INT;
-            }
-            else if (token == Lan) {
+            } else if (token == Lan) {
                 // logic and
                 match(Lan);
                 *++text = JZ;
@@ -626,96 +656,84 @@ void expression(int level) {
                 expression(Or);
                 *addr = (int)(text + 1);
                 expr_type = INT;
-            }
-            else if (token == Or) {
+            } else if (token == Or) {
                 // bitwise or
                 match(Or);
                 *++text = PUSH;
                 expression(Xor);
                 *++text = OR;
                 expr_type = INT;
-            }
-            else if (token == Xor) {
+            } else if (token == Xor) {
                 // bitwise xor
                 match(Xor);
                 *++text = PUSH;
                 expression(And);
                 *++text = XOR;
                 expr_type = INT;
-            }
-            else if (token == And) {
+            } else if (token == And) {
                 // bitwise and
                 match(And);
                 *++text = PUSH;
                 expression(Eq);
                 *++text = AND;
                 expr_type = INT;
-            }
-            else if (token == Eq) {
+            } else if (token == Eq) {
                 // equal ==
                 match(Eq);
                 *++text = PUSH;
                 expression(Ne);
                 *++text = EQ;
                 expr_type = INT;
-            }
-            else if (token == Ne) {
+            } else if (token == Ne) {
                 // not equal !=
                 match(Ne);
                 *++text = PUSH;
                 expression(Lt);
                 *++text = NE;
                 expr_type = INT;
-            }
-            else if (token == Lt) {
+            } else if (token == Lt) {
                 // less than
                 match(Lt);
                 *++text = PUSH;
                 expression(Shl);
                 *++text = LT;
                 expr_type = INT;
-            }
-            else if (token == Gt) {
+            } else if (token == Gt) {
                 // greater than
                 match(Gt);
                 *++text = PUSH;
                 expression(Shl);
                 *++text = GT;
                 expr_type = INT;
-            }
-            else if (token == Le) {
+            } else if (token == Le) {
                 // less than or equal to
                 match(Le);
                 *++text = PUSH;
                 expression(Shl);
                 *++text = LE;
                 expr_type = INT;
-            }
-            else if (token == Ge) {
+            } else if (token == Ge) {
                 // greater than or equal to
                 match(Ge);
                 *++text = PUSH;
                 expression(Shl);
                 *++text = GE;
                 expr_type = INT;
-            }
-            else if (token == Shl) {
+            } else if (token == Shl) {
                 // shift left
                 match(Shl);
                 *++text = PUSH;
                 expression(Add);
                 *++text = SHL;
                 expr_type = INT;
-            }
-            else if (token == Shr) {
+            } else if (token == Shr) {
                 // shift right
                 match(Shr);
                 *++text = PUSH;
                 expression(Add);
                 *++text = SHR;
                 expr_type = INT;
-            }
-            else if (token == Add) {
+            } else if (token == Add) {
                 // add
                 match(Add);
                 *++text = PUSH;
@@ -730,8 +748,7 @@ void expression(int level) {
                     *++text = MUL;
                 }
                 *++text = ADD;
-            }
-            else if (token == Sub) {
+            } else if (token == Sub) {
                 // sub
                 match(Sub);
                 *++text = PUSH;
@@ -757,44 +774,38 @@ void expression(int level) {
                     *++text = SUB;
                     expr_type = tmp;
                 }
-            }
-            else if (token == Mul) {
+            } else if (token == Mul) {
                 // multiply
                 match(Mul);
                 *++text = PUSH;
                 expression(Inc);
                 *++text = MUL;
                 expr_type = tmp;
-            }
-            else if (token == Div) {
+            } else if (token == Div) {
                 // divide
                 match(Div);
                 *++text = PUSH;
                 expression(Inc);
                 *++text = DIV;
                 expr_type = tmp;
-            }
-            else if (token == Mod) {
+            } else if (token == Mod) {
                 // Modulo
                 match(Mod);
                 *++text = PUSH;
                 expression(Inc);
                 *++text = MOD;
                 expr_type = tmp;
-            }
-            else if (token == Inc || token == Dec) {
+            } else if (token == Inc || token == Dec) {
                 // postfix inc(++) and dec(--)
                 // we will increase the value to the variable and decrease it
                 // on `ax` to get its original value.
                 if (*text == LI) {
                     *text = PUSH;
                     *++text = LI;
-                }
-                else if (*text == LC) {
+                } else if (*text == LC) {
                     *text = PUSH;
                     *++text = LC;
-                }
-                else {
+                } else {
                     printf("%d: bad value in increment\n", line);
                     exit(-1);
                 }
@@ -809,8 +820,7 @@ void expression(int level) {
                 *++text = (expr_type > PTR) ? sizeof(int) : sizeof(char);
                 *++text = (token == Inc) ? SUB : ADD;
                 match(token);
-            }
-            else if (token == Brak) {
+            } else if (token == Brak) {
                 // array access var[xx]
                 match(Brak);
                 *++text = PUSH;
@@ -823,16 +833,14 @@ void expression(int level) {
                     *++text = IMM;
                     *++text = sizeof(int);
                     *++text = MUL;
-                }
-                else if (tmp < PTR) {
+                } else if (tmp < PTR) {
                     printf("%d: pointer type expected\n", line);
                     exit(-1);
                 }
                 expr_type = tmp - PTR;
                 *++text = ADD;
                 *++text = (expr_type == CHAR) ? LC : LI;
-            }
-            else {
+            } else {
                 printf("%d: compiler error, token = %d\n", line, token);
                 exit(-1);
             }
@@ -865,7 +873,7 @@ void statement() {
         //
         match(If);
         match('(');
-        expression(Assign);  // parse condition
+        expression(Assign); // parse condition
         match(')');
 
         // emit code for if
@@ -885,8 +893,7 @@ void statement() {
         }
 
         *b = (int)(text + 1);
-    }
-    else if (token == While) {
+    } else if (token == While) {
         //
         // a:                     a:
         //    while (<cond>)        <cond>
@@ -910,8 +917,7 @@ void statement() {
         *++text = JMP;
         *++text = (int)a;
         *b = (int)(text + 1);
-    }
-    else if (token == '{') {
+    } else if (token == '{') {
         // { <statement> ... }
         match('{');
 
@@ -920,8 +926,7 @@ void statement() {
         }
 
         match('}');
-    }
-    else if (token == Return) {
+    } else if (token == Return) {
         // return [expression];
         match(Return);
 
@@ -933,12 +938,10 @@ void statement() {
 
         // emit code for return
         *++text = LEV;
-    }
-    else if (token == ';') {
+    } else if (token == ';') {
         // empty statement
         match(';');
-    }
-    else {
+    } else {
         // a = b; or function_call();
         expression(Assign);
         match(';');
@@ -977,15 +980,18 @@ void function_parameter() {
 
         match(Id);
         // store the local variable
-        current_id[BClass] = current_id[Class]; current_id[Class]  = Loc;
-        current_id[BType]  = current_id[Type];  current_id[Type]   = type;
-        current_id[BValue] = current_id[Value]; current_id[Value]  = params++;   // index of current parameter
+        current_id[BClass] = current_id[Class];
+        current_id[Class] = Loc;
+        current_id[BType] = current_id[Type];
+        current_id[Type] = type;
+        current_id[BValue] = current_id[Value];
+        current_id[Value] = params++; // index of current parameter
 
         if (token == ',') {
             match(',');
         }
     }
-    index_of_bp = params+1;
+    index_of_bp = params + 1;
 }
 
 void function_body() {
@@ -1026,9 +1032,12 @@ void function_body() {
             match(Id);
 
             // store the local variable
-            current_id[BClass] = current_id[Class]; current_id[Class]  = Loc;
-            current_id[BType]  = current_id[Type];  current_id[Type]   = type;
-            current_id[BValue] = current_id[Value]; current_id[Value]  = ++pos_local;   // index of current parameter
+            current_id[BClass] = current_id[Class];
+            current_id[Class] = Loc;
+            current_id[BType] = current_id[Type];
+            current_id[Type] = type;
+            current_id[BValue] = current_id[Value];
+            current_id[Value] = ++pos_local; // index of current parameter
 
             if (token == ',') {
                 match(',');
@@ -1066,7 +1075,7 @@ void function_declaration() {
     while (current_id[Token]) {
         if (current_id[Class] == Loc) {
             current_id[Class] = current_id[BClass];
-            current_id[Type]  = current_id[BType];
+            current_id[Type] = current_id[BType];
             current_id[Value] = current_id[BValue];
         }
         current_id = current_id + IdSize;
@@ -1113,9 +1122,8 @@ void global_declaration() {
     //
     // function_decl ::= type {'*'} id '(' parameter_decl ')' '{' body_decl '}'
 
-
     int type; // tmp, actual type for variable
-    int i; // tmp
+    int i;    // tmp
 
     basetype = INT;
 
@@ -1140,8 +1148,7 @@ void global_declaration() {
     // parse type information
     if (token == Int) {
         match(Int);
-    }
-    else if (token == Char) {
+    } else if (token == Char) {
         match(Char);
         basetype = CHAR;
     }
@@ -1174,7 +1181,7 @@ void global_declaration() {
             function_declaration();
         } else {
             // variable declaration
-            current_id[Class] = Glo; // global variable
+            current_id[Class] = Glo;       // global variable
             current_id[Value] = (int)data; // assign memory address
             data = data + sizeof(int);
         }
@@ -1194,55 +1201,112 @@ void program() {
     }
 }
 
-
 int eval() {
     int op, *tmp;
     while (1) {
         op = *pc++; // get next operation code
 
-        if (op == IMM)       {ax = *pc++;}                                     // load immediate value to ax
-        else if (op == LC)   {ax = *(char *)ax;}                               // load character to ax, address in ax
-        else if (op == LI)   {ax = *(int *)ax;}                                // load integer to ax, address in ax
-        else if (op == SC)   {ax = *(char *)*sp++ = ax;}                       // save character to address, value in ax, address on stack
-        else if (op == SI)   {*(int *)*sp++ = ax;}                             // save integer to address, value in ax, address on stack
-        else if (op == PUSH) {*--sp = ax;}                                     // push the value of ax onto the stack
-        else if (op == JMP)  {pc = (int *)*pc;}                                // jump to the address
-        else if (op == JZ)   {pc = ax ? pc + 1 : (int *)*pc;}                   // jump if ax is zero
-        else if (op == JNZ)  {pc = ax ? (int *)*pc : pc + 1;}                   // jump if ax is not zero
-        else if (op == CALL) {*--sp = (int)(pc+1); pc = (int *)*pc;}           // call subroutine
+        if (op == IMM) {
+            ax = *pc++;
+        } // load immediate value to ax
+        else if (op == LC) {
+            ax = *(char*)ax;
+        } // load character to ax, address in ax
+        else if (op == LI) {
+            ax = *(int*)ax;
+        } // load integer to ax, address in ax
+        else if (op == SC) {
+            ax = *(char*)* sp++ = ax;
+        } // save character to address, value in ax, address on stack
+        else if (op == SI) {
+            *(int*)*sp++ = ax;
+        } // save integer to address, value in ax, address on stack
+        else if (op == PUSH) {
+            *--sp = ax;
+        } // push the value of ax onto the stack
+        else if (op == JMP) {
+            pc = (int*)*pc;
+        } // jump to the address
+        else if (op == JZ) {
+            pc = ax ? pc + 1 : (int*)*pc;
+        } // jump if ax is zero
+        else if (op == JNZ) {
+            pc = ax ? (int*)*pc : pc + 1;
+        } // jump if ax is not zero
+        else if (op == CALL) {
+            *--sp = (int)(pc + 1);
+            pc = (int*)*pc;
+        } // call subroutine
         //else if (op == RET)  {pc = (int *)*sp++;}                              // return from subroutine;
-        else if (op == ENT)  {*--sp = (int)bp; bp = sp; sp = sp - *pc++;}      // make new stack frame
-        else if (op == ADJ)  {sp = sp + *pc++;}                                // add esp, <size>
-        else if (op == LEV)  {sp = bp; bp = (int *)*sp++; pc = (int *)*sp++;}  // restore call frame and PC
-        else if (op == LEA)  {ax = (int)(bp + *pc++);}                         // load address for arguments.
+        else if (op == ENT) {
+            *--sp = (int)bp;
+            bp = sp;
+            sp = sp - *pc++;
+        } // make new stack frame
+        else if (op == ADJ) {
+            sp = sp + *pc++;
+        } // add esp, <size>
+        else if (op == LEV) {
+            sp = bp;
+            bp = (int*)*sp++;
+            pc = (int*)*sp++;
+        } // restore call frame and PC
+        else if (op == LEA) {
+            ax = (int)(bp + *pc++);
+        } // load address for arguments.
 
-        else if (op == OR)  ax = *sp++ | ax;
-        else if (op == XOR) ax = *sp++ ^ ax;
-        else if (op == AND) ax = *sp++ & ax;
-        else if (op == EQ)  ax = *sp++ == ax;
-        else if (op == NE)  ax = *sp++ != ax;
-        else if (op == LT)  ax = *sp++ < ax;
-        else if (op == LE)  ax = *sp++ <= ax;
-        else if (op == GT)  ax = *sp++ >  ax;
-        else if (op == GE)  ax = *sp++ >= ax;
-        else if (op == SHL) ax = *sp++ << ax;
-        else if (op == SHR) ax = *sp++ >> ax;
-        else if (op == ADD) ax = *sp++ + ax;
-        else if (op == SUB) ax = *sp++ - ax;
-        else if (op == MUL) ax = *sp++ * ax;
-        else if (op == DIV) ax = *sp++ / ax;
-        else if (op == MOD) ax = *sp++ % ax;
+        else if (op == OR)
+            ax = *sp++ | ax;
+        else if (op == XOR)
+            ax = *sp++ ^ ax;
+        else if (op == AND)
+            ax = *sp++ & ax;
+        else if (op == EQ)
+            ax = *sp++ == ax;
+        else if (op == NE)
+            ax = *sp++ != ax;
+        else if (op == LT)
+            ax = *sp++ < ax;
+        else if (op == LE)
+            ax = *sp++ <= ax;
+        else if (op == GT)
+            ax = *sp++ > ax;
+        else if (op == GE)
+            ax = *sp++ >= ax;
+        else if (op == SHL)
+            ax = *sp++ << ax;
+        else if (op == SHR)
+            ax = *sp++ >> ax;
+        else if (op == ADD)
+            ax = *sp++ + ax;
+        else if (op == SUB)
+            ax = *sp++ - ax;
+        else if (op == MUL)
+            ax = *sp++ * ax;
+        else if (op == DIV)
+            ax = *sp++ / ax;
+        else if (op == MOD)
+            ax = *sp++ % ax;
 
-
-        else if (op == EXIT) { printf("exit(%d)\n", *sp); return *sp;}
-        else if (op == OPEN) { ax = open((char *)sp[1], sp[0]); }
-        else if (op == CLOS) { ax = close(*sp);}
-        else if (op == READ) { ax = read(sp[2], (char *)sp[1], *sp); }
-        else if (op == PRTF) { tmp = sp + pc[1]; ax = printf((char *)tmp[-1], tmp[-2], tmp[-3], tmp[-4], tmp[-5], tmp[-6]); }
-        else if (op == MALC) { ax = (int)malloc(*sp);}
-        else if (op == MSET) { ax = (int)memset((char *)sp[2], sp[1], *sp);}
-        else if (op == MCMP) { ax = memcmp((char *)sp[2], (char *)sp[1], *sp);}
-        else {
+        else if (op == EXIT) {
+            printf("exit(%d)\n", *sp);
+            return *sp;
+        } else if (op == OPEN) {
+            ax = open((char*)sp[1], sp[0]);
+        } else if (op == CLOS) {
+            ax = close(*sp);
+        } else if (op == READ) {
+            ax = read(sp[2], (char*)sp[1], *sp);
+        } else if (op == PRTF) {
+            tmp = sp + pc[1];
+            ax = printf((char*)tmp[-1], tmp[-2], tmp[-3], tmp[-4], tmp[-5], tmp[-6]);
+        } else if (op == MALC) {
+            ax = (int)malloc(*sp);
+        } else if (op == MSET) {
+            ax = (int)memset((char*)sp[2], sp[1], *sp);
+        } else if (op == MCMP) {
+            ax = memcmp((char*)sp[2], (char*)sp[1], *sp);
+        } else {
             printf("unknown instruction:%d\n", op);
             return -1;
         }
@@ -1252,12 +1316,11 @@ int eval() {
 
 #undef int // Mac/clang needs this to compile
 
-int main(int argc, char **argv)
-{
-    #define int intptr_t
+int main(int argc, char** argv) {
+#define int intptr_t
 
     int i, fd;
-    int *tmp;
+    int* tmp;
 
     argc--;
     argv++;
@@ -1287,13 +1350,13 @@ int main(int argc, char **argv)
     memset(data, 0, poolsize);
     memset(stack, 0, poolsize);
     memset(symbols, 0, poolsize);
-    bp = sp = (int *)((int)stack + poolsize);
+    bp = sp = (int*)((int)stack + poolsize);
     ax = 0;
 
     src = "char else enum if int return sizeof while "
           "open read close printf malloc memset memcmp exit void main";
 
-     // add keywords to symbol table
+    // add keywords to symbol table
     i = Char;
     while (i <= While) {
         next();
@@ -1309,9 +1372,10 @@ int main(int argc, char **argv)
         current_id[Value] = i++;
     }
 
-    next(); current_id[Token] = Char; // handle void type
-    next(); idmain = current_id; // keep track of main
-
+    next();
+    current_id[Token] = Char; // handle void type
+    next();
+    idmain = current_id; // keep track of main
 
     // read the source file
     if ((fd = open(*argv, 0)) < 0) {
@@ -1324,7 +1388,7 @@ int main(int argc, char **argv)
         return -1;
     }
     // read the source file
-    if ((i = read(fd, src, poolsize-1)) <= 0) {
+    if ((i = read(fd, src, poolsize - 1)) <= 0) {
         printf("read() returned %d\n", i);
         return -1;
     }
@@ -1333,15 +1397,16 @@ int main(int argc, char **argv)
 
     program();
 
-    if (!(pc = (int *)idmain[Value])) {
+    if (!(pc = (int*)idmain[Value])) {
         printf("main() not defined\n");
         return -1;
     }
 
     // setup stack
-    sp = (int *)((int)stack + poolsize);
+    sp = (int*)((int)stack + poolsize);
     *--sp = EXIT; // call exit if main returns
-    *--sp = PUSH; tmp = sp;
+    *--sp = PUSH;
+    tmp = sp;
     *--sp = argc;
     *--sp = (int)argv;
     *--sp = (int)tmp;

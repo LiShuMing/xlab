@@ -7,13 +7,18 @@
  *   4. 限额类实现多轮冲顶/抽干的上下界不变量（重点压测 ARM64 弱内存序窃取路径）。
  */
 
+/* Must be first: defines feature-test macros (_GNU_SOURCE). */
+/* clang-format off */
 #include "os_platform.h"
+/* clang-format on */
+
 #include <assert.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+
 #include "counter.h"
 
 /* 压测工作线程上下文：start_flag 充当起跑发令栅栏，放大并发撞车概率。 */
@@ -22,12 +27,12 @@ typedef struct {
     uint64_t iters;
     uint64_t ok_adds;
     uint64_t ok_subs;
-    _Atomic int *start_flag;
+    _Atomic int* start_flag;
 } worker_arg_t;
 
 /* 纯加压测工作线程：累计返回 true 的成功次数，用于校验总守恒与上限不越界。 */
-static void *worker_pure_add(void *arg) {
-    worker_arg_t *w = (worker_arg_t *)arg;
+static void* worker_pure_add(void* arg) {
+    worker_arg_t* w = (worker_arg_t*)arg;
     counter_thread_register(w->tid);
     while (!atomic_load_explicit(w->start_flag, memory_order_acquire)) {
         os_cpu_relax();
@@ -44,8 +49,8 @@ static void *worker_pure_add(void *arg) {
 }
 
 /* 混合加减并周期性穿插 counter_read()，验证并发读不破坏写路径守恒性。 */
-static void *worker_add_and_sub(void *arg) {
-    worker_arg_t *w = (worker_arg_t *)arg;
+static void* worker_add_and_sub(void* arg) {
+    worker_arg_t* w = (worker_arg_t*)arg;
     counter_thread_register(w->tid);
     while (!atomic_load_explicit(w->start_flag, memory_order_acquire)) {
         os_cpu_relax();
@@ -69,8 +74,8 @@ static void *worker_add_and_sub(void *arg) {
 }
 
 /* 抽干压测工作线程：持续尝试减 1，用于验证精确下界 0 与防下溢。 */
-static void *worker_drain_sub(void *arg) {
-    worker_arg_t *w = (worker_arg_t *)arg;
+static void* worker_drain_sub(void* arg) {
+    worker_arg_t* w = (worker_arg_t*)arg;
     counter_thread_register(w->tid);
     while (!atomic_load_explicit(w->start_flag, memory_order_acquire)) {
         os_cpu_relax();
@@ -94,7 +99,7 @@ static void test_pure_add_conservation(int nthreads, uint64_t iters) {
     _Atomic int start = 0;
 
     for (int i = 0; i < nthreads; i++) {
-        args[i] = (worker_arg_t){.tid = i, .iters = iters, .start_flag = &start};
+        args[i] = (worker_arg_t) {.tid = i, .iters = iters, .start_flag = &start};
         assert(os_thread_create(&th[i], worker_pure_add, &args[i]) == 0);
     }
     atomic_store_explicit(&start, 1, memory_order_release);
@@ -109,8 +114,7 @@ static void test_pure_add_conservation(int nthreads, uint64_t iters) {
     uint64_t observed = counter_read();
     if (total_ok != expected || observed != expected) {
         fprintf(stderr, "FAIL pure_add: total_ok=%llu observed=%llu expected=%llu\n",
-                (unsigned long long)total_ok,
-                (unsigned long long)observed,
+                (unsigned long long)total_ok, (unsigned long long)observed,
                 (unsigned long long)expected);
         exit(1);
     }
@@ -128,7 +132,7 @@ static void test_thread_lifecycle_churn(void) {
         worker_arg_t args[6];
         _Atomic int start = 0;
         for (int i = 0; i < nthreads; i++) {
-            args[i] = (worker_arg_t){.tid = i, .iters = iters, .start_flag = &start};
+            args[i] = (worker_arg_t) {.tid = i, .iters = iters, .start_flag = &start};
             assert(os_thread_create(&th[i], worker_pure_add, &args[i]) == 0);
         }
         atomic_store_explicit(&start, 1, memory_order_release);
@@ -140,8 +144,7 @@ static void test_thread_lifecycle_churn(void) {
     uint64_t observed = counter_read();
     if (observed != expected_total) {
         fprintf(stderr, "FAIL lifecycle_churn: observed=%llu expected=%llu\n",
-                (unsigned long long)observed,
-                (unsigned long long)expected_total);
+                (unsigned long long)observed, (unsigned long long)expected_total);
         exit(1);
     }
     counter_global_destroy();
@@ -155,7 +158,7 @@ static void test_mixed_add_sub_read(int nthreads, uint64_t iters) {
     _Atomic int start = 0;
 
     for (int i = 0; i < nthreads; i++) {
-        args[i] = (worker_arg_t){.tid = i, .iters = iters, .start_flag = &start};
+        args[i] = (worker_arg_t) {.tid = i, .iters = iters, .start_flag = &start};
         assert(os_thread_create(&th[i], worker_add_and_sub, &args[i]) == 0);
     }
     atomic_store_explicit(&start, 1, memory_order_release);
@@ -169,8 +172,7 @@ static void test_mixed_add_sub_read(int nthreads, uint64_t iters) {
     uint64_t observed = counter_read();
     if (total_add < total_sub || observed != total_add - total_sub) {
         fprintf(stderr, "FAIL mixed_add_sub: add=%llu sub=%llu observed=%llu\n",
-                (unsigned long long)total_add,
-                (unsigned long long)total_sub,
+                (unsigned long long)total_add, (unsigned long long)total_sub,
                 (unsigned long long)observed);
         exit(1);
     }
@@ -200,10 +202,10 @@ static void test_limit_enforcement(counter_info_t info) {
         _Atomic int start = 0;
 
         for (int i = 0; i < nthreads; i++) {
-            args[i] = (worker_arg_t){
-                .tid = i,
-                .iters = attempts_per_thread,
-                .start_flag = &start,
+            args[i] = (worker_arg_t) {
+                    .tid = i,
+                    .iters = attempts_per_thread,
+                    .start_flag = &start,
             };
             assert(os_thread_create(&th[i], worker_pure_add, &args[i]) == 0);
         }
@@ -217,26 +219,22 @@ static void test_limit_enforcement(counter_info_t info) {
         uint64_t observed = counter_read();
         if (total_ok > limit || observed != total_ok) {
             fprintf(stderr, "FAIL limit_fill(round %d): total_ok=%llu observed=%llu limit=%llu\n",
-                    round,
-                    (unsigned long long)total_ok,
-                    (unsigned long long)observed,
+                    round, (unsigned long long)total_ok, (unsigned long long)observed,
                     (unsigned long long)limit);
             exit(1);
         }
         if (info.exact_limit && total_ok != limit) {
-            fprintf(stderr, "FAIL exact_limit_fill(round %d): total_ok=%llu expected=%llu\n",
-                    round,
-                    (unsigned long long)total_ok,
-                    (unsigned long long)limit);
+            fprintf(stderr, "FAIL exact_limit_fill(round %d): total_ok=%llu expected=%llu\n", round,
+                    (unsigned long long)total_ok, (unsigned long long)limit);
             exit(1);
         }
 
         atomic_store_explicit(&start, 0, memory_order_relaxed);
         for (int i = 0; i < nthreads; i++) {
-            args[i] = (worker_arg_t){
-                .tid = i,
-                .iters = attempts_per_thread,
-                .start_flag = &start,
+            args[i] = (worker_arg_t) {
+                    .tid = i,
+                    .iters = attempts_per_thread,
+                    .start_flag = &start,
             };
             assert(os_thread_create(&th[i], worker_drain_sub, &args[i]) == 0);
         }
@@ -249,16 +247,13 @@ static void test_limit_enforcement(counter_info_t info) {
         }
         uint64_t after_drain = counter_read();
         if (total_sub > total_ok || after_drain != total_ok - total_sub) {
-            fprintf(stderr, "FAIL limit_drain(round %d): total_sub=%llu after=%llu\n",
-                    round,
-                    (unsigned long long)total_sub,
-                    (unsigned long long)after_drain);
+            fprintf(stderr, "FAIL limit_drain(round %d): total_sub=%llu after=%llu\n", round,
+                    (unsigned long long)total_sub, (unsigned long long)after_drain);
             exit(1);
         }
         if (info.exact_limit && after_drain != 0) {
             fprintf(stderr, "FAIL exact_limit_drain(round %d): after_drain=%llu expected=0\n",
-                    round,
-                    (unsigned long long)after_drain);
+                    round, (unsigned long long)after_drain);
             exit(1);
         }
     }
@@ -271,13 +266,8 @@ int main(void) {
     test_thread_lifecycle_churn();
     test_mixed_add_sub_read(8, 30000);
     test_limit_enforcement(info);
-    printf("PASS %-18s (os=%s arch=%s ref=%-18s limit=%d exact=%d cl=%d)\n",
-           info.name,
-           OS_NAME,
-           ARCH_NAME,
-           info.perfbook_ref,
-           info.supports_limit ? 1 : 0,
-           info.exact_limit ? 1 : 0,
+    printf("PASS %-18s (os=%s arch=%s ref=%-18s limit=%d exact=%d cl=%d)\n", info.name, OS_NAME,
+           ARCH_NAME, info.perfbook_ref, info.supports_limit ? 1 : 0, info.exact_limit ? 1 : 0,
            CACHE_LINE_SIZE);
     return 0;
 }

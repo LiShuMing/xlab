@@ -17,8 +17,10 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-target_root = Path(os.environ["CARGO_TARGET_DIR"]) if os.environ.get("CARGO_TARGET_DIR") else (
-    Path(__file__).resolve().parents[1] / "target"
+target_root = (
+    Path(os.environ["CARGO_TARGET_DIR"])
+    if os.environ.get("CARGO_TARGET_DIR")
+    else (Path(__file__).resolve().parents[1] / "target")
 )
 binary = target_root / "debug/mac-lens"
 master, slave = pty.openpty()

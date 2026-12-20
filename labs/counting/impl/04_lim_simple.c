@@ -6,9 +6,14 @@
  * Slow path acquires g_gblcnt_mutex to globalize and rebalance local budget.
  */
 
+/* Must be first: defines feature-test macros (_GNU_SOURCE). */
+/* clang-format off */
 #include "os_platform.h"
+/* clang-format on */
+
 #include <stdatomic.h>
 #include <stdbool.h>
+
 #include "counter.h"
 
 /*
@@ -63,13 +68,13 @@ static void balance_count_locked(int tid) {
 }
 
 counter_info_t counter_info(void) {
-    return (counter_info_t){
-        .name = "04_lim_simple",
-        .perfbook_ref = "count_lim.c",
-        .category = "limit-approx",
-        .supports_limit = true,
-        .exact_limit = false,
-        .exact_read = false,
+    return (counter_info_t) {
+            .name = "04_lim_simple",
+            .perfbook_ref = "count_lim.c",
+            .category = "limit-approx",
+            .supports_limit = true,
+            .exact_limit = false,
+            .exact_read = false,
     };
 }
 

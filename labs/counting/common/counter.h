@@ -18,12 +18,12 @@
 
 /* 描述当前链接实现的元信息与语义保证，供测试不变量校验和压测报告使用。 */
 typedef struct {
-    const char *name;         /* 实现标识名（如 "06_lim_sig"） */
-    const char *perfbook_ref; /* 对应的 perfbook 上游参考文件名 */
-    const char *category;     /* 实现类别（global-atomic / statistical / limit-* 等） */
+    const char* name;         /* 实现标识名（如 "06_lim_sig"） */
+    const char* perfbook_ref; /* 对应的 perfbook 上游参考文件名 */
+    const char* category;     /* 实现类别（global-atomic / statistical / limit-* 等） */
     bool supports_limit;      /* 是否强制执行 [0, limit] 上下界约束 */
-    bool exact_limit;         /* true 表示上下界精确；false 表示允许因本地预留导致的近似提前拒绝 */
-    bool exact_read;          /* true 表示 counter_read() 返回单点原子值；false 表示仅最终一致快照 */
+    bool exact_limit; /* true 表示上下界精确；false 表示允许因本地预留导致的近似提前拒绝 */
+    bool exact_read; /* true 表示 counter_read() 返回单点原子值；false 表示仅最终一致快照 */
 } counter_info_t;
 
 /* 返回当前链接计数器实现的静态能力描述（无副作用，任意线程可调用）。 */

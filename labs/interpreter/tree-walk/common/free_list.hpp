@@ -1,10 +1,10 @@
 #pragma once
-#include <vector>
 #include <mutex>
+#include <vector>
+
 #include "dummy_lock.hpp"
 
-namespace cclab
-{
+namespace cclab {
 template <class Lock>
 class FreeList {
 public:
@@ -19,14 +19,14 @@ public:
     T* add(T* t) {
         // TODO: Consider using a lock-free structure.
         std::lock_guard<Lock> l(_lock);
-        _objects.emplace_back(Element{t, [](void* obj) { delete reinterpret_cast<T*>(obj); }});
+        _objects.emplace_back(Element {t, [](void* obj) { delete reinterpret_cast<T*>(obj); }});
         return t;
     }
 
     template <class T[]>
     T* add(T* t) {
         std::lock_guard<Lock> l(_lock);
-        _objects.emplace_back(Element{t, [](void* obj) { delete[] reinterpret_cast<T*>(obj); }});
+        _objects.emplace_back(Element {t, [](void* obj) { delete[] reinterpret_cast<T*>(obj); }});
         return t;
     }
 

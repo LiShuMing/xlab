@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>xlab 实验室迭代路线图</title>
+<style>
+  /* Anthropic-inspired warm editorial book-paper palette + generous Latin/CJK typography */
+  :root {
+    --font-serif: "Charter", "Iowan Old Style", "Newsreader", "Source Serif 4", Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", serif;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    /* Warm oat / uncoated book-paper light mode (default) */
+    --bg: #f4f1ea;
+    --bg-glow: #faf7f0;
+    --card: #fcfaf5;
+    --subtle: #efeae0;
+    --hover: #e9e3d5;
+    --border: #ddd5c5;
+    --border-soft: #eae3d4;
+    --ink: #1a1816;
+    --ink-2: #38332c;
+    --muted: #696054;
+    --nav-bg: rgba(244, 241, 234, 0.92);
+    --table-head: rgba(239, 234, 224, 0.96);
+
+    /* Signature warm terracotta + harmonious book-print pigments */
+    --accent: #c96442;
+    --accent-hover: #a84d2f;
+    --accent-soft: rgba(201, 100, 66, 0.12);
+    --accent-indigo: #c45d3b;
+    --accent-emerald: #3f6f54;
+    --accent-amber: #a86b1d;
+    --accent-sky: #3b6478;
+    --accent-slate: #696054;
+
+    --bar-track: #e8e2d5;
+    --bar-muted: #c2b9a8;
+    --chart-grid: #e3dccd;
+    --chart-grid-strong: #cdc4b2;
+    --cell-bar: rgba(201, 100, 66, 0.11);
+    --paper-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    --shadow-paper: 0 1px 3px rgba(52, 40, 24, 0.055), 0 4px 14px rgba(52, 40, 24, 0.03);
+  }
+  html[data-theme="dark"] {
+    /* Warm sepia-charcoal evening study mode (opt-in) */
+    --bg: #1e1c19;
+    --bg-glow: #25221e;
+    --card: #26231f;
+    --subtle: #2f2b25;
+    --hover: #38332c;
+    --border: #433c33;
+    --border-soft: #363029;
+    --ink: #f3efe6;
+    --ink-2: #d6cfc2;
+    --muted: #a89f90;
+    --nav-bg: rgba(30, 28, 25, 0.92);
+    --table-head: rgba(47, 43, 37, 0.96);
+
+    --accent: #e08260;
+    --accent-hover: #ec997b;
+    --accent-soft: rgba(224, 130, 96, 0.16);
+    --accent-indigo: #e08260;
+    --accent-emerald: #74b088;
+    --accent-amber: #dca24c;
+    --accent-sky: #74acc6;
+    --accent-slate: #a89f90;
+
+    --bar-track: #322d27;
+    --bar-muted: #5d5549;
+    --chart-grid: #37312b;
+    --chart-grid-strong: #51493f;
+    --cell-bar: rgba(224, 130, 96, 0.16);
+    --paper-sheen: inset 0 1px 0 rgba(255, 248, 236, 0.04);
+    --shadow-paper: 0 1px 3px rgba(0, 0, 0, 0.24);
+  }
+  [data-accent="indigo"] { --domain-accent: var(--accent-indigo); --cell-bar: color-mix(in srgb, var(--accent-indigo) 11%, transparent); }
+  [data-accent="emerald"] { --domain-accent: var(--accent-emerald); --cell-bar: color-mix(in srgb, var(--accent-emerald) 12%, transparent); }
+  [data-accent="amber"] { --domain-accent: var(--accent-amber); --cell-bar: color-mix(in srgb, var(--accent-amber) 12%, transparent); }
+  [data-accent="sky"] { --domain-accent: var(--accent-sky); --cell-bar: color-mix(in srgb, var(--accent-sky) 12%, transparent); }
+  [data-accent="slate"] { --domain-accent: var(--accent-slate); --cell-bar: color-mix(in srgb, var(--accent-slate) 11%, transparent); }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  [id] { scroll-margin-top: 86px; }
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E"),
+      radial-gradient(ellipse 110% 55% at 50% 0%, var(--bg-glow) 0%, var(--bg) 72%);
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 18px;
+    line-height: 1.85;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Sticky Warm Paper Top Bar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    height: 66px;
+    background: var(--nav-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1500px;
+    height: 100%;
+    margin: 0 auto;
+    padding: 0 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink);
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: 20px;
+    letter-spacing: -0.01em;
+  }
+  .brand:hover { color: var(--ink); text-decoration: none; }
+  .brand-sep { color: var(--border); font-weight: 400; }
+  .brand-sub { color: var(--muted); font-family: var(--font-sans); font-weight: 500; font-size: 16px; }
+  .topbar-right { display: flex; align-items: center; gap: 18px; font-size: 16px; }
+  .topbar-chip {
+    font-family: var(--font-mono);
+    font-size: 14.5px;
+    color: var(--muted);
+    background: var(--subtle);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 14px;
+    white-space: nowrap;
+  }
+  .topbar-nav { display: flex; align-items: center; gap: 6px; }
+  .topbar-nav a {
+    color: var(--ink-2);
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 8px;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .topbar-nav a:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+  .topbar-nav a.is-current {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--card);
+    color: var(--ink-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: var(--paper-sheen);
+  }
+  .theme-btn:hover { background: var(--hover); color: var(--ink); }
+
+  /* Two-Column Editorial Book Layout */
+  .page-layout {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 38px 28px 96px;
+    display: grid;
+    grid-template-columns: 288px minmax(0, 1fr);
+    gap: 44px;
+    align-items: start;
+  }
+  .single-page {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 38px 28px 84px;
+  }
+  .page-content { min-width: 0; max-width: 1090px; }
+
+  /* Sticky Left Table of Contents */
+  .toc-sidebar {
+    position: sticky;
+    top: 90px;
+    max-height: calc(100vh - 114px);
+    overflow-y: auto;
+    padding: 18px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    box-shadow: var(--paper-sheen), var(--shadow-paper);
+    font-size: 16px;
+  }
+  .toc-drawer { margin: 0; }
+  .toc-drawer > summary {
+    list-style: none;
+    cursor: pointer;
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    font-weight: 700;
+    color: var(--ink);
+    padding: 2px 8px 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .toc-drawer > summary::-webkit-details-marker { display: none; }
+  .toc-filter {
+    width: 100%;
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    font-size: 15px;
+    font-family: var(--font-sans);
+    background: var(--bg);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .toc-filter::placeholder { color: var(--muted); }
+  .toc-list { list-style: none; margin: 0; padding: 0; }
+  .toc-group { margin-top: 14px; }
+  .toc-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 7px;
+    color: var(--muted);
+    line-height: 1.48;
+    text-decoration: none;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+  .toc-link:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+  .toc-link.is-active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .toc-domain-link {
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 16px;
+    margin-bottom: 4px;
+  }
+  .toc-sublist {
+    list-style: none;
+    margin: 4px 0 0 12px;
+    padding: 0 0 0 10px;
+    border-left: 1px solid var(--border);
+  }
+  .toc-item-link {
+    font-family: var(--font-mono);
+    font-size: 15.5px;
+    padding: 5px 9px;
+  }
+  .toc-doc-sub {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    padding: 5px 9px;
+  }
+  .toc-footer {
+    margin-top: 16px;
+    padding: 12px 8px 0;
+    border-top: 1px solid var(--border-soft);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 15px;
+  }
+  .toc-footer a { color: var(--muted); }
+  .toc-footer a:hover { color: var(--accent); }
+
+  .accent-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--domain-accent, var(--accent));
+    flex-shrink: 0;
+  }
+
+  /* Editorial Masthead */
+  .doc-header { margin-bottom: 36px; }
+  .doc-header h1 {
+    margin: 0 0 14px;
+    font-family: var(--font-serif);
+    font-size: 40px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.24;
+    color: var(--ink);
+  }
+  .doc-meta {
+    font-family: var(--font-mono);
+    font-size: 15.5px;
+    color: var(--muted);
+    margin: 0 0 18px;
+    line-height: 1.65;
+  }
+  .doc-intro {
+    margin: 0;
+    max-width: 68ch;
+    color: var(--ink-2);
+    font-size: 18px;
+    line-height: 1.85;
+  }
+  .doc-caveat {
+    margin: 18px 0 0;
+    padding: 16px 20px;
+    max-width: 68ch;
+    background: var(--subtle);
+    border: 1px solid var(--border);
+    border-left: 3.5px solid var(--accent);
+    border-radius: 9px;
+    font-size: 16.5px;
+    color: var(--ink-2);
+    line-height: 1.78;
+  }
+
+  /* Highlight Cards */
+  .highlights-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+    margin: 28px 0 38px;
+  }
+  .highlight-card {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 20px 22px;
+    box-shadow: var(--paper-sheen), var(--shadow-paper);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 0.14s ease, transform 0.14s ease;
+  }
+  .highlight-card:hover {
+    border-color: var(--domain-accent, var(--accent));
+    transform: translateY(-1px);
+    text-decoration: none;
+  }
+  .highlight-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 15.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .highlight-stat {
+    font-family: var(--font-serif);
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.18;
+  }
+  .highlight-cap { font-size: 15.5px; color: var(--muted); line-height: 1.52; }
+
+  /* Sections & Paper Cards */
+  .section-block { margin-bottom: 42px; }
+  .domain-block { margin-top: 56px; }
+  .domain-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .section-block > h2, .domain-head h2 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 29px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+    line-height: 1.3;
+  }
+  .domain-desc {
+    margin: 8px 0 24px;
+    max-width: 68ch;
+    color: var(--ink-2);
+    font-size: 18px;
+    line-height: 1.85;
+  }
+
+  .bench-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 30px 34px;
+    margin-bottom: 26px;
+    box-shadow: var(--paper-sheen), var(--shadow-paper);
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    padding-bottom: 16px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .card-head h3 {
+    margin: 0 0 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-serif);
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    line-height: 1.35;
+  }
+  .entry-meta {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    color: var(--muted);
+  }
+  .entry-prose {
+    margin: 0 0 24px;
+    max-width: 68ch;
+    color: var(--ink-2);
+    font-size: 18px;
+    line-height: 1.85;
+  }
+
+  /* Subsections, Charts & Tables */
+  .sub-section { margin: 26px 0 30px; }
+  .sub-section:last-of-type { margin-bottom: 10px; }
+  .sub-section > h4 {
+    margin: 0 0 12px;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  figure.chart {
+    margin: 10px 0 18px;
+    padding: 20px 22px;
+    background: var(--subtle);
+    border: 1px solid var(--border-soft);
+    border-radius: 11px;
+  }
+  .bar-svg { max-width: 920px; display: block; }
+  .chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .chart-title {
+    font-family: var(--font-mono);
+    font-size: 16.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .chart-hint { font-size: 15px; color: var(--muted); }
+  .svg-grid { stroke: var(--chart-grid); stroke-width: 1; }
+  .svg-grid-strong { stroke: var(--chart-grid-strong); stroke-width: 1; }
+  .svg-label { fill: var(--ink-2); font-size: 15px; font-family: var(--font-mono); }
+  .svg-track { fill: var(--bar-track); }
+  .svg-bar { fill: var(--bar-muted); }
+  .svg-bar-best { fill: var(--domain-accent, var(--accent)); }
+  .svg-val { fill: var(--ink-2); font-size: 15px; font-family: var(--font-mono); }
+  .svg-val-best { fill: var(--ink); font-size: 15px; font-weight: 600; font-family: var(--font-mono); }
+  .svg-ratio { fill: var(--muted); font-size: 14px; font-family: var(--font-mono); }
+  .svg-ratio-best { fill: var(--domain-accent, var(--accent)); font-size: 14px; font-weight: 600; font-family: var(--font-mono); }
+  .svg-trend-line { stroke: var(--accent); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+  .svg-trend-area { fill: var(--accent-soft); }
+  .svg-trend-dot { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+  .trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; margin-top: 14px; }
+
+  .explorer-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 14px 0;
+    font-size: 15.5px;
+    color: var(--muted);
+  }
+  .explorer-controls input, .explorer-controls select, .explorer-controls button {
+    font-family: var(--font-sans);
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 13px;
+    font-size: 15.5px;
+  }
+  .explorer-controls input { min-width: 230px; }
+  .explorer-controls button { cursor: pointer; color: var(--ink-2); }
+  .explorer-controls button:hover { background: var(--hover); color: var(--ink); }
+
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    max-height: 540px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 16px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 16.5px; background: var(--card); }
+  th, td {
+    text-align: left;
+    padding: 12px 15px;
+    border-bottom: 1px solid var(--border-soft);
+    white-space: nowrap;
+  }
+  td.wrap-cell { white-space: normal; min-width: 260px; max-width: 440px; color: var(--ink-2); line-height: 1.7; font-size: 16px; }
+  td.case-cell {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  td.num {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: var(--ink-2);
+  }
+  td.cell-bar {
+    background-image: linear-gradient(90deg, var(--cell-bar) var(--bar-pct), transparent var(--bar-pct));
+    background-repeat: no-repeat;
+  }
+  td.cell-bar.is-best {
+    color: var(--domain-accent, var(--accent));
+    font-weight: 700;
+  }
+  td.bool-cell { font-family: var(--font-mono); font-size: 15.5px; color: var(--muted); }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: var(--table-head);
+    backdrop-filter: blur(8px);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 600;
+    z-index: 1;
+    border-bottom: 1px solid var(--border);
+  }
+  thead th.col-primary { color: var(--ink); }
+  tbody tr:hover { background: var(--hover); }
+  .dir-arrow { color: var(--domain-accent, var(--accent)); font-weight: 700; }
+
+  .cat-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15.5px;
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+
+  /* Collapsible Secondary Details */
+  .more-sections, .quiet-details {
+    margin-top: 16px;
+    padding: 13px 18px;
+    background: var(--subtle);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    font-size: 16px;
+    color: var(--ink-2);
+  }
+  .more-sections > summary, .quiet-details > summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-weight: 500;
+    user-select: none;
+  }
+  .more-sections > summary { color: var(--domain-accent, var(--accent)); font-weight: 600; }
+  .more-sections-body { margin-top: 14px; }
+  .quiet-details ul { margin: 10px 0 0; padding-left: 22px; color: var(--muted); font-size: 15.5px; line-height: 1.78; }
+  .quiet-details li { margin-bottom: 5px; }
+
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .badge {
+    background: var(--subtle);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 11px;
+    font-size: 15px;
+    font-family: var(--font-mono);
+    color: var(--ink-2);
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    background: var(--subtle);
+    border: 1px solid var(--border-soft);
+    padding: 1px 6px;
+    border-radius: 5px;
+    color: var(--ink);
+  }
+
+  /* Editorial Long-Form Prose (ROADMAP.html & CHANGELOG.html) */
+  .doc-article {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 40px 46px;
+    box-shadow: var(--paper-sheen), var(--shadow-paper);
+  }
+  .doc-article h1 {
+    margin: 0 0 18px;
+    font-family: var(--font-serif);
+    font-size: 38px;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .doc-article h2 {
+    margin: 44px 0 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-serif);
+    font-size: 28px;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+  .doc-article h3 {
+    margin: 30px 0 12px;
+    font-family: var(--font-serif);
+    font-size: 22px;
+    line-height: 1.35;
+    color: var(--ink);
+  }
+  .doc-article h4 { margin: 22px 0 8px; font-size: 18px; font-weight: 600; color: var(--ink); }
+  .doc-article p { margin: 0 0 18px; max-width: 70ch; color: var(--ink-2); }
+  .doc-article blockquote {
+    margin: 20px 0 24px;
+    padding: 15px 20px;
+    background: var(--subtle);
+    border: 1px solid var(--border-soft);
+    border-left: 3.5px solid var(--accent);
+    border-radius: 0 9px 9px 0;
+    color: var(--ink-2);
+    font-size: 16.5px;
+    line-height: 1.78;
+  }
+  .doc-article blockquote p:last-child { margin-bottom: 0; }
+  .doc-article ul, .doc-article ol { margin: 0 0 20px; padding-left: 26px; color: var(--ink-2); }
+  .doc-article li { margin-bottom: 10px; max-width: 70ch; }
+  .doc-article ul.sub-list { margin: 10px 0 4px; padding-left: 22px; }
+  .doc-article ul.sub-list > li { margin-bottom: 7px; font-size: 17px; }
+  .doc-article li.task-item {
+    list-style: none;
+    margin-left: -24px;
+    display: flex;
+    gap: 11px;
+    align-items: flex-start;
+  }
+  .doc-article ul.sub-list > li.task-item { margin-left: -20px; }
+  .task-body { flex: 1; min-width: 0; }
+  .task-mark, .status-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .task-mark { margin-top: 5px; }
+  .status-pill { vertical-align: middle; margin-right: 4px; }
+  .task-done, .status-done { background: rgba(63, 111, 84, 0.14); color: var(--accent-emerald); }
+  .task-wip, .status-wip { background: rgba(168, 107, 29, 0.15); color: var(--accent-amber); }
+  .task-todo, .status-todo { background: var(--subtle); color: var(--muted); border: 1px solid var(--border); }
+  .status-handoff { background: rgba(59, 100, 120, 0.14); color: var(--accent-sky); }
+  .doc-ref {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--ink);
+    background: var(--subtle);
+    border: 1px solid var(--border-soft);
+    padding: 1px 6px;
+    border-radius: 5px;
+  }
+  .doc-article hr { border: none; border-top: 1px solid var(--border); margin: 34px 0; }
+  .doc-article pre {
+    margin: 18px 0 24px;
+    padding: 18px 22px;
+    background: var(--subtle);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow-x: auto;
+    line-height: 1.68;
+  }
+  .doc-article pre code { background: none; border: none; padding: 0; font-size: 15.5px; }
+  .doc-article table th { font-family: var(--font-sans); font-size: 15.5px; color: var(--ink); }
+  .doc-article table td { white-space: normal; line-height: 1.7; font-size: 16px; }
+
+  .report-footer {
+    margin-top: 54px;
+    padding-top: 22px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 15px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  @media (max-width: 1120px) {
+    .page-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 24px 18px 64px; }
+    .toc-sidebar { position: static; max-height: none; }
+    .highlights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 720px) {
+    .topbar-chip { display: none; }
+    .trend-grid, .highlights-grid { grid-template-columns: 1fr; }
+    .bench-card, .doc-article { padding: 22px 18px; }
+    .card-head { flex-direction: column; gap: 8px; }
+    .doc-header h1, .doc-article h1 { font-size: 30px; }
+  }
+  @media print {
+    .topbar, .toc-sidebar, .explorer-controls { display: none !important; }
+    body { background: #ffffff; background-image: none; }
+    .page-layout { display: block; padding: 0; }
+    .bench-card, .doc-article { box-shadow: none; break-inside: avoid; }
+    .table-wrap { max-height: none; overflow: visible; }
+  }
+</style>
+</head>
+<body id="top">
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="DASHBOARD.html"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" /><path d="M8 7h8M8 11h6" /></svg><span>xlab</span><span class="brand-sep">/</span><span class="brand-sub">Labs Journal</span></a>
+    <div class="topbar-right">
+      <span class="topbar-chip">30 Labs · Handoff A–D</span>
+      <nav class="topbar-nav" aria-label="站点导航"><a href="DASHBOARD.html">基准报告</a><a href="ROADMAP.html" class="is-current" aria-current="page">路线图</a><a href="CHANGELOG.html">变更记录</a></nav>
+      <button type="button" class="theme-btn" data-theme-toggle aria-pressed="false">☾ 夜间纸面</button>
+    </div>
+  </div>
+</header>
+<div class="page-layout">
+<aside class="toc-sidebar" aria-label="目录">
+  <details class="toc-drawer" open>
+    <summary>目录</summary>
+    <nav aria-label="章节导航">
+      <ul class="toc-list"><li class="toc-group"><a class="toc-link toc-domain-link" href="#一-统一可观测性与性能记录标准">一、统一可观测性与性能记录标准</a></li><li class="toc-group"><a class="toc-link toc-domain-link" href="#二-分波次迭代计划">二、分波次迭代计划</a><ul class="toc-sublist"><li><a class="toc-link toc-doc-sub" href="#wave-0a-统一可观测性与回归对比底座-已完成">Wave 0A — 统一可观测性与回归对比底座（已完成）</a></li><li><a class="toc-link toc-doc-sub" href="#wave-0b-清零本机可修的-top-p0-缺陷-已完成">Wave 0B — 清零本机可修的 TOP P0 缺陷（已完成）</a></li><li><a class="toc-link toc-doc-sub" href="#wave-1-选项-b-旗舰打样-本机高价值-lab-深度优化与实测基线闭环-已完成">Wave 1（选项 B 旗舰打样）— 本机高价值 Lab 深度优化与实测基线闭环（已完成）</a></li><li><a class="toc-link toc-doc-sub" href="#wave-2-其余本机可迭代-lab-持续推进-本机可执行部分全部完成">Wave 2 — 其余本机可迭代 Lab 持续推进（本机可执行部分全部完成）</a></li></ul></li><li class="toc-group"><a class="toc-link toc-domain-link" href="#三-跨硬件环境-agent-交接清单-当前宿主机不可直接实测部分">三、跨硬件环境 Agent 交接清单（当前宿主机不可直接实测部分）</a></li><li class="toc-group"><a class="toc-link toc-domain-link" href="#四-30-个-lab-跟踪总表">四、30 个 Lab 跟踪总表</a></li></ul>
+    </nav>
+    <div class="toc-footer">
+      <a href="#top">↑ 顶部</a>
+      <a href="DASHBOARD.html">基准报告</a>
+      <a href="CHANGELOG.html">变更记录</a>
+    </div>
+  </details>
+</aside>
+<main class="page-content">
+  <article class="doc-article">
+    <h1 id="labs-持续迭代路线图-roadmap">labs 持续迭代路线图（ROADMAP）</h1>
+    <p>本文件记录 <code>labs/</code> 下全部 <strong>30 个受控实验</strong>（不含 <code>llm/bench/</code>，该子项目独立迭代）的演进目标、统一可观测性与性能记录规范、分波次落地计划，以及面向多硬件环境的跨 Agent 交接清单。</p>
+    <blockquote><p>变更记录与实测结果见 <a href="CHANGELOG.html">变更记录</a>；最新跨 Lab 实测基准报告见 <a href="DASHBOARD.html">基准报告</a>；各实验独立性与目录约定见 <span class="doc-ref">README.md</span>；模块契约单一真源见 <span class="doc-ref">tools/modules.toml</span>。</p></blockquote>
+    <hr />
+    <h2 id="一-统一可观测性与性能记录标准">一、统一可观测性与性能记录标准</h2>
+    <p>为支撑每个 lab 持续迭代效果并实现跨 commit 回归守卫，所有性能与机制实验统一遵循以下闭环：</p>
+    <ol><li><strong>契约标准（<code>bench-report-v1</code> / <code>v1.1</code>）</strong>：以 <code>docs/contracts/bench-report-v1.schema.json</code> 为单一真源，完全兼容 <code>1.0</code> 必填字段，向后兼容扩展：<ul class="sub-list"><li><code>run</code>：<code>run_id</code>、<code>git_branch</code>、<code>git_dirty</code>、<code>command</code>、<code>tags</code>（<code>baseline</code>/<code>candidate</code>）、<code>duration_s</code>、<code>status</code></li><li><code>env</code> 硬件指纹：<code>arch</code>、<code>cpu_cores_logical</code>、<code>ram_gib</code>、<code>simd_flags</code>、<code>gpu</code>、<code>glibc</code>、<code>compiler</code>、<code>runtime</code>、<code>host_fingerprint</code>（防止不同硬件之间误对比）</li><li><code>metric_specs</code>：声明 <code>unit</code>、<code>direction</code>（<code>lower_is_better</code> / <code>higher_is_better</code> / <code>info</code>）、<code>warn_pct</code>、<code>fail_pct</code>、<code>kind</code></li><li><code>artifacts</code>：挂接 Chrome Trace、OTLP 抓包、Parquet、MP4、反汇编、HTML 等重证据的 <code>path</code> / <code>sha256</code> / <code>bytes</code></li><li>统一分布统计后缀：<code>_p50</code> / <code>_p95</code> / <code>_p99</code> / <code>_p999</code> / <code>_mean</code> / <code>_iqr</code> / <code>_cv_pct</code> / <code>_n</code></li></ul></li><li><strong>两层产物纪律</strong>：<ul class="sub-list"><li><strong>过程运行态（不入 Git）</strong>：<code>labs/&lt;topic&gt;/.local/runs/&lt;YYYYMMDD-HHMMSS&gt;-&lt;git_sha&gt;/bench-report.json</code> 及原始样本/日志，统一追加摘要至 <code>labs/&lt;topic&gt;/.local/ledger.jsonl</code>。</li><li><strong>里程碑基线态（脱敏入 Git）</strong>：单实验按架构/硬件沉淀至 <code>RESULTS.md</code>（或 <code>RESULTS_&lt;ARCH&gt;.md</code>），跨 Lab 汇总报告、路线图与变更记录以统一离线 HTML 形式同代码库一起维护于 <a href="DASHBOARD.html">基准报告</a>、<a href="ROADMAP.html">路线图</a> 与 <a href="CHANGELOG.html">变更记录</a>，严禁含本机绝对路径、内网内核后缀、凭据或非公开环境信息。</li></ul></li><li><strong>统一调度与回归门禁</strong>：通过 <code>tools/lab.py</code> 提供 <code>bench</code>、<code>diff</code>、<code>dashboard</code> 三个统一入口，对接 <span class="doc-ref">lab-viewer</span> 生成跨 lab 离线对比与历史趋势面板。</li></ol>
+    <hr />
+    <h2 id="二-分波次迭代计划">二、分波次迭代计划</h2>
+    <h3 id="wave-0a-统一可观测性与回归对比底座-已完成">Wave 0A — 统一可观测性与回归对比底座（已完成）</h3>
+    <ul><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><strong>契约与 Python/C++/Go 底座</strong>（<span class="doc-ref">libs/</span> + <code>docs/contracts/bench-report-v1.schema.json</code>）<ul class="sub-list"><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">扩展 <code>bench-report-v1</code> 支持可选 <code>run</code>、<code>metric_specs</code>、<code>artifacts</code> 与 <code>env.host_fingerprint</code>（兼容 <code>1.0</code> 与 <code>1.1</code>）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">加固 <code>write_json_atomic</code>（<code>NamedTemporaryFile</code> + 自动创建父目录 + <code>fsync</code>）与 <code>collect_env_info</code>（硬件/SIMD/glibc/脏树指纹）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">新增 <code>bench_report/compare.py</code>（硬件指纹一致性检查 + 方向感知 <code>OK</code>/<code>WARN</code>/<code>REGRESS</code> 回归判定）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">新增 <code>bench_report/catalog.py</code>（扫描 <code>.local/runs/**/bench-report*.json</code> 与维护 <code>ledger.jsonl</code>）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">新增多语言轻量 Emitter：C++17 零依赖单头文件 <code>bench_report_cpp/bench_report.hpp</code> 与纯 Go 标准库发射器 <code>k8s-lab/internal/metrics</code></div></li></ul></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><strong>跨实验聚合看板</strong>（<span class="doc-ref">lab-viewer/</span>）<ul class="sub-list"><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>package.json</code> 从 <code>tsx</code> 切为原生 <code>node --test</code> / <code>node src/cli.ts</code>（零依赖兼容 Node 22.18+），修正文档版本声明</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">修复 <code>src/loader.ts</code> 保留 <code>generated_at</code>/<code>suite</code>/<code>notes</code>/<code>metadata</code>/<code>run</code>/<code>metric_specs</code>/<code>artifacts</code></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">新增 <code>--baseline &lt;a.json&gt; --candidate &lt;b.json&gt; [--fail-on-regression &lt;pct&gt;]</code> 回归对比（含正负双向 delta 图与硬件指纹告警）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">新增 <code>--catalog</code> 递归扫描模式（跨 lab 总览表 + 历史趋势 SVG 折线 + 内联 <code>report_ui/report.js</code> 搜索/筛选/排序）</div></li></ul></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><strong>统一 CLI 编排</strong>（<code>tools/lab.py</code> + <code>tools/modules.toml</code>）<ul class="sub-list"><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">新增 <code>tools/lab.py bench &lt;lab&gt;</code>、<code>diff &lt;lab&gt;</code>、<code>dashboard</code> 子命令并补齐契约单测</div></li></ul></div></li></ul>
+    <h3 id="wave-0b-清零本机可修的-top-p0-缺陷-已完成">Wave 0B — 清零本机可修的 TOP P0 缺陷（已完成）</h3>
+    <ul><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>vla-lab</code>：修复 <code>scripts/mujoco_force_blackbox.py</code> <code>io.mimsave</code> NameError；新增离线单测 <code>tests/test_vla_offline.py</code> 并注册至 <code>tools/modules.toml</code></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>tinykv</code>：修复 <code>tools/check_headers.py</code> 兼容 GCC 9（<code>-std=c++20</code>/<code>-std=c++2a</code>/<code>-std=c++17</code>）、修复 <code>bench/memtable/memtable_bench.cpp</code> 全部 6 处基准缺陷（含 <code>BM_IteratorTraversal</code> 漏 <code>SeekToFirst()</code>），新增零依赖 <code>memtable_cli_bench.cpp</code></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>hashmap</code>：消除 <code>.contains()</code> / C++20 语法并令 <code>CMakeLists.txt</code> 默认 C++17（<code>PERFECT_HASH_ROOT</code> 开启时切 C++23）解锁 GCC 9 构建；修复 <code>tools/report.py</code> 补回 <code>mean_probes</code>/<code>max_probes</code>/<code>target_load</code> 指标</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>lowlevel</code>：修复 <code>simd/src/simd/float_simd.cpp</code> 全零 NaN、<code>double min = 1;</code>、<code>getchar()</code> 阻塞，实现单二进制 Scalar(AoS/SoA)/SSE/AVX2+FMA/AVX-512F 等价校验与 <code>bench-report-v1.1</code> JSON 导出</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>linux</code>：修复 <code>pagetable/l_tlb1.cc</code> 吞吐乘 <code>STRIDE</code> 公式与 PRNG 计时污染（改为预构造 pointer-chasing 环）、<code>Makefile</code> 默认 <code>-O2</code>、修正 <code>pagetable/l_page2.cc</code> 矛盾结论并预触顺序页对照</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>runtime</code>：修复 <code>pool/bench/bench_latency.cc</code> 非原子 <code>thread_counters</code> data race；实现 <code>ThreadPool::GetStats()</code> 每 worker 缓存行对齐计数</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>llm-system</code>：解除 <code>training/src/reasoning_lab/training.py</code> 修改 <code>sys.path</code> 反向导入 <code>bridge</code>/<code>engine</code> 的分层违约（改为 <code>register_rollout_backend</code> 显式注册）；参数化 <code>bridge/exp_phase_a_grpo.py</code> checkpoint 路径与自动发现</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>llm-observability</code>：修复 <code>src/llm_observe/exporter.py</code> Linux CPU/Swap 采集、多卡 <code>nvidia-smi</code> 解析与无 GPU 优雅降级，并补充多卡单测</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>interpreter</code>：移除 <code>jit/</code> 误提交的 2 个 Mach-O 二进制、修复 <code>tree-walk/gen/ms_yacc.y</code> 漏给 <code>$$</code> 赋值、清理 <code>jit/src/main.cpp</code> 硬编码平台字样</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>ebpf</code>：静态修复 <code>03-core-ringbuf/exec_rw_trace.c</code> <code>CLOCK_MONOTONIC</code> 定时、<code>exec_rw_trace.bpf.c</code> <code>rb_stats</code> 丢弃计数 + <code>PERCPU_ARRAY</code>、<code>02-sched-ext/scx_prio_fifo.bpf.c</code> 使用 <code>scx_bpf_task_cpu(p)</code>（待 Linux 6.12+/7.0 实机复验）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>raylab</code>：修复 <code>lab.py</code> 误读 <code>xlab</code> HEAD（改为从 <code>ray.__file__</code> 溯源 <code>ray_source_revision</code> 与 <code>xlab_revision</code>）并同步更新 <code>AGENTS.md</code> 全部 12 个实验清单</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>llm</code>（非 bench）：补齐 <code>env/README.md</code> 修复 <code>labs/llm/AGENTS.md</code> 断链；清理 <code>torch/</code> 已跟踪的 <code>.ipynb_checkpoints/</code></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">清理历史遗留的纯缓存空目录 <code>labs/reasoning-lab/</code></div></li></ul>
+    <h3 id="wave-1-选项-b-旗舰打样-本机高价值-lab-深度优化与实测基线闭环-已完成">Wave 1（选项 B 旗舰打样）— 本机高价值 Lab 深度优化与实测基线闭环（已完成）</h3>
+    <p>在当前 48C/96T Xeon（AVX2 + AVX-512）Linux 宿主机上端到端落地“核心机制优化 → 真实基准测试 → <code>bench-report-v1.1</code> 落盘 → <code>lab-viewer</code> 回归对比与全局看板”：</p>
+    <ul><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><strong>Flagship 1 — <code>hashmap</code></strong>：实现真正的 <strong>SIMD SwissTable（7-bit H2 + 16-way SSE2 控制字节组探查 + Abseil <code>A+B&lt;=16</code> 空槽消除 + 可移植标量回退）</strong>，1.2M 差分测试全绿，实测 <code>build-reserved/uint64</code> <strong>8.37x</strong>、<code>churn/uint64</code> <strong>5.00x</strong>、<code>lookup/short256</code> 0%-hit <strong>3.18x</strong>（<code>mean_probes=1.004</code>），沉淀 <span class="doc-ref">hashmap/RESULTS.md</span></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><strong>Flagship 2 — <code>runtime</code> (<code>pool/</code>)</strong>：实现 <strong>无锁 Chase-Lev Work-Stealing Deque</strong> + 零 future <code>Post(Task)</code> + <code>thread_local</code> 本地提交消双锁 + 自适应自旋停泊 + <code>GetStats()</code>，Release 与 <strong>ThreadSanitizer（0 告警）</strong> 全绿，16 核非均衡 fork-join 实测 <strong>5.98x</strong> 领先 <code>global_queue</code>（<strong>1.52x</strong> 领先 <code>mutex_ws</code>），沉淀 <span class="doc-ref">runtime/pool/RESULTS.md</span></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><strong>Flagship 3 — <code>k8s-lab</code></strong>：纯 Go 标准库实现 <strong>指数退避 <code>RateLimitingQueue</code></strong>、零依赖 <code>internal/metrics</code>（Prometheus <code>/metrics</code> + <code>/debug/vars</code> + <code>/debug/pprof/</code> + <code>bench-report-v1.1</code> 原子写），修复 <code>TestRelistOnWatchBreak</code> 与 <code>TestAddWhileProcessingRequeuesOnce</code> 并发测试竞态、将 <code>internal/apis</code> 覆盖率由 <code>70.6%</code> 提至 <strong>98.0%</strong>（全部 10 个内部包 80.5%–98.0%），新增 <code>store</code>/<code>workqueue</code> Go benchmarks 与 <code>--bench-json</code> 全链路收敛基准，沉淀 <span class="doc-ref">k8s-lab/RESULTS.md</span></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><strong>Flagship 4 — <code>query-optimizer</code></strong>：实现真正的 <strong>Group-ID 结构化 Memo 去重 + 非破坏性子节点物理绑定 + 可采纳下界分支定界剪枝 + 语义守卫 <code>JoinAssociateRule</code> + 确定性 <code>RelSet</code> ID</strong>，修复多级 <code>FilterPushDown</code> 丢失缺陷（<code>star-schema</code> 代价下降 <strong>-40.9%</strong>），13 组 scaling 套件总编译耗时 <strong>2.49x</strong> 领先 Volcano（222 次下界剪枝、167 次 Memo 去重命中、13/13 最优性一致、6/6 与 DP 精确一致），新增 <code>bench-scaling</code> 与 <code>diff</code> 子命令，沉淀 <span class="doc-ref">query-optimizer/RESULTS.md</span></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><strong>Wave 1 配套基线</strong>：<ul class="sub-list"><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>cache</code>：补回 <code>bench-report-v1</code> 丢失的 7 项事件计数与点查/扫描字段，跑通 42/42 <code>quick</code> 基线（后续可推进 S3-FIFO / SIEVE）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>lowlevel</code> (<code>simd/</code>)：本机实测 Scalar(AoS/SoA) vs SSE(4.61x) vs AVX2+FMA(<strong>7.77x</strong>, 35.85 GFLOP/s) vs AVX-512F(7.59x, 35.05 GFLOP/s，实证 Skylake-X 降频与除法瓶颈)，导出 <code>bench-report-v1.1</code></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>tinykv</code>：以零依赖 <code>bench-cli</code> 跑通本机 MemTable 基线（单线程 Put/Get/Iter + 4T 90R/10W）并导出 <code>bench-report-v1.1</code>（后续规划 LSM Phase 2）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body">执行 <code>python3 tools/lab.py dashboard</code> 聚合 7 个 Lab / 9 份实测报告生成全仓首批跨 Lab 离线 HTML/Markdown 总看板，并用 <code>tools/lab.py diff</code> 完成端到端回归对比验证</div></li></ul></div></li></ul>
+    <h3 id="wave-2-其余本机可迭代-lab-持续推进-本机可执行部分全部完成">Wave 2 — 其余本机可迭代 Lab 持续推进（本机可执行部分全部完成）</h3>
+    <ul><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>counting</code>：补 <code>08_lim_membarrier.c</code>（含 glibc 2.17 <code>SYS_membarrier=324</code> 兜底，单线程 5.33x 提速至 <code>230.05 Mops/s</code>，TSan 0 告警）、<code>MAX_THREADS=128</code> 96T 扩展（<code>02_stat_perthread</code> 96T <code>29,445 Mops/s</code>，1,005.6x）、<code>limit</code> 窃取公平性（<code>0.937</code>）、<code>--json</code> 全样本与 <span class="doc-ref">counting/RESULTS_X86_64.md</span></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>ivm</code>：<code>rust/</code> 优化 <code>TimeSeries::apply_batch</code> 为 <code>O(|delta| log N)</code> 原子分阶段提交（<code>N=50k</code> 增量查询 <strong>177.0x</strong>）、新增零依赖 <code>Spine&lt;K, V&gt;</code> 与 <code>IncrementalJoin&lt;K, V1, V2&gt;</code>（<code>N=3000</code> <strong>139.6x</strong>）、<code>bench_ivm</code> <code>bench-report-v1.1</code> 导出与 <span class="doc-ref">ivm/rust/RESULTS.md</span>，纳入 <code>offline_test</code>（23 pyivm + 5 dbsp + 23 Rust 全绿）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>daft</code>：修复 <code>bootstrap.py::extract_layer</code> 在符号链接临时根目录下的 <code>is_relative_to</code> 缺陷；<code>lab.py</code> 新增 <code>--threads</code>（<code>RAYON_NUM_THREADS</code>）、<code>export-bench</code>（v1.1）与 <code>diff</code>；通过 <code>./env.sh</code> 实机跑通 24/24 <code>timing</code> 矩阵（<code>builtin 13.65ms</code> vs <code>batch-16384 14.84ms</code> vs <code>row 533.77ms</code>），沉淀 <span class="doc-ref">daft/RESULTS.md</span></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>raylab</code>：补齐 <code>experiments/12_object_spilling.py</code> 并通过本地 <code>.venv</code>（Ray 3.0.0.dev0）实机跑通（80 MiB Plasma 触发 88 MiB 落盘 spill 与 <code>175.25 MiB/s</code> 回读校验）；新增 <code>export-bench</code>/<code>diff</code>、零 Ray 依赖离线单测 <code>tests/test_lab_offline.py</code> 与 <span class="doc-ref">raylab/RESULTS.md</span></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>datus-lab</code>：实现纯 stdlib OTLP Protobuf Wire Span 解码器（含 gzip、span 分位数与服务/trace 统计）与 <code>cli.py diff</code> 回归对比（16/16 离线测试全绿）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>linux</code>：<code>kernel-lens</code> <code>scheduler</code> 新增 <code>p50</code>/<code>p95</code>/<code>p99</code> 延迟分位数（21/21 Rust 测试全绿）；新增 <code>tools/bench_report_export.py</code>（v1.1）与 <span class="doc-ref">linux/RESULTS.md</span></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>interpreter</code>：修复 <code>self-hosting/xc.c</code> 硬编码 <code>debug=1; assembly=1;</code> 并补齐 <code>/* ... */</code> 块注释词法，跑通 1/2/3 层真自举（<code>0.90ms</code> / <code>5.21ms</code> / <code>334.34ms</code> → <code>fibonacci(10) = 89</code>）；新增 <code>bench_bootstrap.py</code>（v1.1）与 <span class="doc-ref">interpreter/RESULTS.md</span></div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>mac-lens</code>：修复 <code>tests/terminal_smoke.py</code> <code>CARGO_TARGET_DIR</code> 定位；新增只读 <code>--doctor</code> JSON 宿主能力检查（<code>cargo fmt</code> + <code>cargo clippy -D warnings</code> + 18/18 测试全绿）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>optimizer-research</code>：<code>VerifierAgent</code> 升级支持真实 <code>source_root</code> 文件存在性、路径逃逸、行号越界与 <code>source_sha256</code> 校验；<code>agents/__init__.py</code> 改为惰性导入解除对 <code>norma</code> 的强耦合（29/29 <code>pytest</code> 通过；依赖 <code>norma</code> 的 scanner/LLM 套件交 Handoff D）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>sklearn</code>：<code>lab.py</code> 支持 <code>--seeds</code> 多种子均值/标准差聚合、产物默认收口 <code>.local/runs/</code>、新增 <code>export-bench</code>（v1.1）与 <code>diff</code> 及零依赖离线单测 <code>tests/test_lab_offline.py</code>（3/3 通过；全量 sklearn 实测交 Handoff D）</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><code>llm-observability</code>：新增纯 stdlib <code>bench_export.py</code>（P50/P95/P99 尾延迟 + TTFT/TPOT SLO goodput + <code>bench-report-v1.1</code> 导出与 <code>diff</code>）及离线单测 <code>tests/test_bench_export.py</code>（2/2 通过；真实监控栈实测交 Handoff B/C）</div></li><li class="task-item"><span class="task-mark task-wip" aria-label="进行中">~</span><div class="task-body"><code>slatedb-oss</code>：已完成 <code>FaultInjectionObjectStore</code>、Prometheus <code>GET /metrics</code>、<code>--sim-latency-ms</code> 与 <code>bench-report-v1.1</code> 导出实现及单测（<code>cargo fmt --check</code> 通过）；本机因 GCC 9.2.1 触发传递依赖 <code>aws-lc-sys v0.47.0</code> 编译器拦截（GCC bug 95189）阻塞编译，交 <strong>Handoff A/D</strong>（GCC ≥ 10 / Clang）复验执行</div></li><li class="task-item"><span class="task-mark task-done" aria-label="已完成">✓</span><div class="task-body"><strong>跨 Lab 总看板与文档页统一 HTML 化（同代码一起维护）</strong>：<code>python3 tools/lab.py dashboard</code> 已聚合 <strong>13 个 Lab/Suite、16 份实测 <code>bench-report-v1</code> 报告</strong>，按四大技术领域整理并生成统一暖纸风 HTML 页面 <a href="DASHBOARD.html">基准报告</a>、<a href="ROADMAP.html">路线图</a> 与 <a href="CHANGELOG.html">变更记录</a></div></li></ul>
+    <hr />
+    <h2 id="三-跨硬件环境-agent-交接清单-当前宿主机不可直接实测部分">三、跨硬件环境 Agent 交接清单（当前宿主机不可直接实测部分）</h2>
+    <p>凡涉及现代 Linux 内核、GPU/CUDA、Apple Silicon Metal/Blender 或云凭据的实测环节，按目标环境分为 4 个交接包，要求每个交接任务完成后统一回传 <code>bench-report-v1.1</code> JSON 与脱敏 <code>RESULTS.md</code> 增量：</p>
+    <div class="table-wrap"><table><thead><tr><th>交接包</th><th>目标环境前置条件</th><th>覆盖 Lab</th><th>核心验收项</th></tr></thead><tbody><tr><td><strong>Handoff A</strong></td><td>Linux 6.12+/7.0 + <code>sudo</code>/BTF + GCC 12+/Clang 18+ + LLVM 18 + <code>nasm</code> + <code>liburing-dev</code></td><td><code>ebpf</code>、<code>async-io</code>、<code>linux</code>(PMU/PSI)、<code>runtime/reactor</code>、<code>lowlevel/{nasm,llvm}</code>、<code>hashmap</code>(perfect)、<code>interpreter/jit</code></td><td><code>ebpf</code> 01~04 全跑与 <code>bpftool</code> 开销；<code>async-io</code> 现代 <code>io_uring</code> 特性与多线程发压；<code>reactor</code> C++20 协程+<code>epoll</code>；<code>lowlevel</code> <code>nasm</code>+<code>llvm-mca</code>；<code>interpreter/jit</code> M2/M3 与盈亏点 <em>N</em><sup>*</sup>；<code>linux</code> <code>perf stat</code> dTLB 与 cgroup v2/PSI</td></tr><tr><td><strong>Handoff B</strong></td><td>NVIDIA CUDA Linux/WSL2（glibc ≥ 2.28、Python 3.12、<code>nvcc</code>/<code>nsys</code>/<code>ncu</code>）</td><td><code>gpu-kernel</code>、<code>llama-cpp</code>、<code>llm-system</code>、<code>nanojev</code>、<code>llm/train</code>、<code>llm-observability</code>(CUDA)、<code>vla-lab</code>(EGL)</td><td><code>llm-system</code> CUDA Phase 3 / Bridge / Mechanisms 补测；<code>gpu-kernel</code> 向量化 Softmax + Triton autotune + M4.1 + <code>ncu</code>；<code>llama-cpp</code> Lab 4 + <code>ncu</code> + <code>llama-server</code> 并发分位数；<code>nanojev</code> CUDA BF16 + Prefix Sharing；<code>llm/train</code> P2 KV Cache 与 P3 基准</td></tr><tr><td><strong>Handoff C</strong></td><td>Apple Silicon macOS（Metal、Blender 5.x、<code>sandbox-exec</code>、<code>ffmpeg</code>）</td><td><code>mac-lens</code>、<code>blender-labs</code>、<code>counting</code>(ARM64)、<code>async-io</code>(kqueue)、<code>datus-lab</code>(E2E)、<code>llm-observability</code>(Metal P2)、<code>llm-system</code>(MPS)、<code>vla-lab</code>(GLFW)</td><td><code>mac-lens</code> IOReport/Mach VM 实机联调；<code>blender-labs</code> 渲染与 <code>03/04/05</code>；<code>datus-lab</code> 机制验证 + Vector/FTS + Dosi A/B；<code>llm-observability</code> P2 真机取消/错误/断连与 6 条件矩阵；<code>counting</code> ARM64 LL/SC vs LSE；<code>async-io</code> 原生 BSD <code>kqueue</code>；<code>vla-lab</code> 仿真与黑匣子渲染</td></tr><tr><td><strong>Handoff D</strong></td><td>现代 glibc Python（SQLite ≥ 3.41）+ 授权凭据 / 外部源码仓</td><td><code>slatedb-oss</code>(OSS+DuckDB)、<code>ivm/sql-verifier</code>、<code>sklearn</code>(全量实测)、<code>optimizer-research</code>(实仓+LLM)</td><td><code>slatedb-oss</code> 真实 OSS E2E/Bench + DuckDB 同桶对比；<code>ivm/sql-verifier</code> Iceberg v2 + TPC-H/DS 基线；<code>sklearn</code> 8 组多种子实测；<code>optimizer-research</code> 多引擎实仓模板验证</td></tr></tbody></table></div>
+    <hr />
+    <h2 id="四-30-个-lab-跟踪总表">四、30 个 Lab 跟踪总表</h2>
+    <p>状态约定：<span class="status-pill status-todo" title="待启动">·</span> 待启动 · <span class="status-pill status-wip" title="进行中">~</span> 迭代中 · <span class="status-pill status-done" title="已完成">✓</span> 本机阶段达标 · <span class="status-pill status-handoff" title="跨机交接">H</span> 待跨机 Agent 验收</p>
+    <div class="table-wrap"><table><thead><tr><th>Lab</th><th>Tier</th><th><code>bench-report</code> 接入</th><th>本机状态</th><th>跨机交接</th></tr></thead><tbody><tr><td><code>libs</code></td><td>T1</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 + C++17</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>—</td></tr><tr><td><code>lab-viewer</code></td><td>T1</td><td><span class="status-pill status-done" title="已完成">✓</span> diff + catalog</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>—</td></tr><tr><td><code>cache</code></td><td>T2</td><td><span class="status-pill status-done" title="已完成">✓</span> 全字段基线</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>可选 Handoff A (PMU)</td></tr><tr><td><code>hashmap</code></td><td>T2</td><td><span class="status-pill status-done" title="已完成">✓</span> SwissTable 基线</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>Handoff A (<code>perfect_hash</code>)</td></tr><tr><td><code>counting</code></td><td>T2</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 + 96T 基线</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>Handoff C (ARM64)</td></tr><tr><td><code>tinykv</code></td><td>T2</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 <code>bench-cli</code></td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>—</td></tr><tr><td><code>slatedb-oss</code></td><td>T1</td><td><span class="status-pill status-wip" title="进行中">~</span> v1.1 代码就绪</td><td><span class="status-pill status-handoff" title="跨机交接">H</span> GCC 9 阻塞</td><td>Handoff A/D (GCC≥10 + OSS)</td></tr><tr><td><code>ivm</code></td><td>T1</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 Rust DBSP</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>Handoff D (<code>sql-verifier</code>)</td></tr><tr><td><code>query-optimizer</code></td><td>T2</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 + ledger</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>—</td></tr><tr><td><code>optimizer-research</code></td><td>T2</td><td><span class="status-pill status-todo" title="待启动">·</span> (工具类)</td><td><span class="status-pill status-done" title="已完成">✓</span> Verifier 已验</td><td>Handoff D (<code>norma</code>/实仓)</td></tr><tr><td><code>interpreter</code></td><td>T2</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 3层自举</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>Handoff A (<code>jit</code>)</td></tr><tr><td><code>daft</code></td><td>T3</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 timing 实测</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>多机/GPU 按需</td></tr><tr><td><code>raylab</code></td><td>T3</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 exp-12 实测</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>多机/GPU 按需</td></tr><tr><td><code>datus-lab</code></td><td>T2</td><td><span class="status-pill status-wip" title="进行中">~</span> diff + OTLP 解码</td><td><span class="status-pill status-done" title="已完成">✓</span> 离线 16/16</td><td>Handoff C (E2E)</td></tr><tr><td><code>linux</code></td><td>T3</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 <code>kernel-lens</code></td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>Handoff A (PMU/PSI)</td></tr><tr><td><code>ebpf</code></td><td>T3</td><td><span class="status-pill status-todo" title="待启动">·</span></td><td><span class="status-pill status-wip" title="进行中">~</span> 静态 P0 已修</td><td>Handoff A (全量实测)</td></tr><tr><td><code>async-io</code></td><td>T3</td><td><span class="status-pill status-todo" title="待启动">·</span></td><td><span class="status-pill status-todo" title="待启动">·</span></td><td>Handoff A + C</td></tr><tr><td><code>runtime</code></td><td>T2</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 Chase-Lev</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>Handoff A (<code>reactor</code>)</td></tr><tr><td><code>lowlevel</code></td><td>T3</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 SIMD</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>Handoff A (<code>nasm</code>/<code>llvm</code>)</td></tr><tr><td><code>k8s-lab</code></td><td>T1</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 Go 原生</td><td><span class="status-pill status-done" title="已完成">✓</span></td><td>—</td></tr><tr><td><code>gpu-kernel</code></td><td>T3</td><td><span class="status-pill status-todo" title="待启动">·</span></td><td><span class="status-pill status-handoff" title="跨机交接">H</span></td><td>Handoff B</td></tr><tr><td><code>llama-cpp</code></td><td>T3</td><td><span class="status-pill status-todo" title="待启动">·</span></td><td><span class="status-pill status-todo" title="待启动">·</span></td><td>Handoff B (CUDA/ncu)</td></tr><tr><td><code>llm-system</code></td><td>T3</td><td><span class="status-pill status-todo" title="待启动">·</span></td><td><span class="status-pill status-wip" title="进行中">~</span> P0 已修</td><td>Handoff B + C</td></tr><tr><td><code>llm-observability</code></td><td>T2</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 <code>bench_export</code></td><td><span class="status-pill status-done" title="已完成">✓</span> 离线导出已验</td><td>Handoff B + C (实栈)</td></tr><tr><td><code>llm</code>（非 bench）</td><td>T2</td><td><span class="status-pill status-todo" title="待启动">·</span></td><td><span class="status-pill status-wip" title="进行中">~</span> P0 已修</td><td>Handoff B/C (<code>train</code>/<code>tutorials</code>)</td></tr><tr><td><code>nanojev</code></td><td>T3</td><td><span class="status-pill status-todo" title="待启动">·</span></td><td><span class="status-pill status-handoff" title="跨机交接">H</span></td><td>Handoff B + C</td></tr><tr><td><code>sklearn</code></td><td>T2</td><td><span class="status-pill status-done" title="已完成">✓</span> v1.1 多种子导出</td><td><span class="status-pill status-done" title="已完成">✓</span> 离线契约已验</td><td>Handoff D (全量实测)</td></tr><tr><td><code>vla-lab</code></td><td>T3</td><td><span class="status-pill status-todo" title="待启动">·</span></td><td><span class="status-pill status-wip" title="进行中">~</span> P0 已修</td><td>Handoff B / C</td></tr><tr><td><code>blender-labs</code></td><td>T3</td><td><span class="status-pill status-todo" title="待启动">·</span></td><td><span class="status-pill status-handoff" title="跨机交接">H</span></td><td>Handoff C</td></tr><tr><td><code>mac-lens</code></td><td>T3</td><td><span class="status-pill status-todo" title="待启动">·</span> (监控 TUI)</td><td><span class="status-pill status-done" title="已完成">✓</span> <code>--doctor</code>+18/18</td><td>Handoff C (Apple GPU)</td></tr></tbody></table></div>
+  </article>
+  <footer class="report-footer">
+    <span>由 <code>python3 tools/lab.py dashboard</code> 离线渲染</span>
+    <span><a href="DASHBOARD.html">基准报告</a> · <a href="ROADMAP.html">路线图</a> · <a href="CHANGELOG.html">变更记录</a></span>
+  </footer>
+</main>
+</div>
+<script>
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  const themeBtn = document.querySelector('[data-theme-toggle]');
+  const syncBtn = () => {
+    if (!themeBtn) return;
+    const isDark = root.dataset.theme === 'dark';
+    themeBtn.textContent = isDark ? '☀ 日间纸面' : '☾ 夜间纸面';
+    themeBtn.setAttribute('aria-pressed', String(isDark));
+  };
+  let saved = null;
+  try { saved = localStorage.getItem('xlab-dashboard-theme'); } catch {}
+  root.dataset.theme = saved === 'dark' ? 'dark' : 'light';
+  syncBtn();
+  themeBtn?.addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('xlab-dashboard-theme', root.dataset.theme); } catch {}
+    syncBtn();
+  });
+
+  const tocFilter = document.querySelector('[data-toc-filter]');
+  const tocItems = Array.from(document.querySelectorAll('.toc-sidebar .toc-sublist > li'));
+  tocFilter?.addEventListener('input', () => {
+    const q = (tocFilter.value || '').trim().toLocaleLowerCase();
+    for (const li of tocItems) {
+      li.hidden = q.length > 0 && !(li.textContent || '').toLocaleLowerCase().includes(q);
+    }
+  });
+
+  const links = Array.from(document.querySelectorAll('.toc-sidebar a.toc-link[href^="#"]'));
+  if (!links.length) return;
+  const byId = new Map();
+  for (const link of links) {
+    const id = link.getAttribute('href').slice(1);
+    if (id) byId.set(id, link);
+  }
+  const setActive = (id) => {
+    const target = byId.get(id);
+    if (!target) return;
+    for (const link of links) link.classList.toggle('is-active', link === target);
+    target.scrollIntoView({ block: 'nearest' });
+  };
+  for (const link of links) {
+    link.addEventListener('click', () => setActive(link.getAttribute('href').slice(1)));
+  }
+  if ('IntersectionObserver' in window) {
+    const targets = Array.from(byId.keys())
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length > 0 && visible[0].target.id) {
+          setActive(visible[0].target.id);
+        }
+      },
+      { rootMargin: '-12% 0px -70% 0px', threshold: 0 },
+    );
+    for (const el of targets) observer.observe(el);
+  }
+  if (location.hash.length > 1) setActive(decodeURIComponent(location.hash.slice(1)));
+  else if (links[0]) setActive(links[0].getAttribute('href').slice(1));
+})();
+</script>
+</body>
+</html>

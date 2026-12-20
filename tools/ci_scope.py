@@ -81,6 +81,8 @@ def compute_core_quality(changed: list[str], run_all: bool, manifest: dict) -> d
         py_projects.append("toydb")
     if _any_match(changed, run_all, ("python/projects/strata-review/",)):
         py_projects.append("strata-review")
+    if _any_match(changed, run_all, ("python/idioms/",)):
+        py_projects.append("python-idioms")
     if _any_match(changed, run_all, ("python/pylab/",)):
         py_projects.append("pylab-smoke")
     if _any_match(
@@ -94,7 +96,17 @@ def compute_core_quality(changed: list[str], run_all: bool, manifest: dict) -> d
     if _any_match(changed, run_all, ruff_prefixes, exact=("ruff.toml",)):
         py_projects.append("ruff-tools")
     if _any_match(
-        changed, run_all, ("labs/datus-lab/", "labs/ebpf/scripts/", "labs/blender-labs/")
+        changed,
+        run_all,
+        (
+            "labs/datus-lab/",
+            "labs/ebpf/scripts/",
+            "labs/blender-labs/",
+            "labs/vla-lab/",
+            "labs/raylab/",
+            "labs/daft/",
+            "labs/interpreter/self-hosting/",
+        ),
     ):
         py_projects.append("stdlib-labs")
     if _any_match(changed, run_all, ("labs/llm-observability/",)):
@@ -106,7 +118,10 @@ def compute_core_quality(changed: list[str], run_all: bool, manifest: dict) -> d
 
     slatedb_rust = _any_match(changed, run_all, ("labs/slatedb-oss/",))
     lab_viewer_ts = _any_match(
-        changed, run_all, ("labs/lab-viewer/", "docs/contracts/", "labs/libs/")
+        changed,
+        run_all,
+        ("labs/lab-viewer/", "docs/contracts/", "labs/libs/"),
+        exact=("labs/ROADMAP.md", "labs/CHANGELOG.md", "labs/ROADMAP.html", "labs/CHANGELOG.html"),
     )
     ivm_rust = _any_match(changed, run_all, ("labs/ivm/rust/",))
     cpp_sanitizers = _any_match(
@@ -114,6 +129,15 @@ def compute_core_quality(changed: list[str], run_all: bool, manifest: dict) -> d
         run_all,
         ("cmake/", "cc/cclab/", "labs/runtime/pool/"),
         exact=("tools/cpp_smoke.cc", ".gitmodules", "cc/thirdparty/googletest", "CMakeLists.txt"),
+    )
+    typescript_idioms = _any_match(changed, run_all, ("typescript/",))
+    java_idioms = _any_match(changed, run_all, ("java/idioms/",))
+    cc_algo = _any_match(changed, run_all, ("cc/algo/",))
+    cc_ccbench = _any_match(
+        changed,
+        run_all,
+        ("cc/ccbench/", "cmake/"),
+        exact=(".gitmodules", "cc/thirdparty/benchmark"),
     )
 
     return {
@@ -124,6 +148,10 @@ def compute_core_quality(changed: list[str], run_all: bool, manifest: dict) -> d
         "lab_viewer_ts": "true" if lab_viewer_ts else "false",
         "ivm_rust": "true" if ivm_rust else "false",
         "cpp_sanitizers": "true" if cpp_sanitizers else "false",
+        "typescript_idioms": "true" if typescript_idioms else "false",
+        "java_idioms": "true" if java_idioms else "false",
+        "cc_algo": "true" if cc_algo else "false",
+        "cc_ccbench": "true" if cc_ccbench else "false",
     }
 
 

@@ -24,19 +24,33 @@ on:
       - 'labs/llm-observability/**'
       - 'labs/sklearn/**'
       - 'labs/llm-system/**'
+      - 'labs/vla-lab/**'
+      - 'labs/raylab/**'
+      - 'labs/daft/**'
+      - 'labs/interpreter/self-hosting/**'
+      - 'labs/ROADMAP.md'
+      - 'labs/CHANGELOG.md'
+      - 'labs/ROADMAP.html'
+      - 'labs/CHANGELOG.html'
       - 'labs/**/*.py'
       - 'labs/**/pyproject.toml'
       - 'labs/**/ruff.toml'
+      - 'python/idioms/**'
       - 'python/pylab/**'
       - 'python/projects/py-toydb/**'
       - 'python/projects/strata-review/**'
+      - 'typescript/**'
+      - 'java/idioms/**'
       - 'tools/*.py'
       - 'tools/cpp_smoke.cc'
       - '.gitmodules'
       - 'cc/thirdparty/googletest'
+      - 'cc/thirdparty/benchmark'
       - 'CMakeLists.txt'
       - 'cmake/**'
       - 'cc/cclab/**'
+      - 'cc/algo/**'
+      - 'cc/ccbench/**'
       - 'labs/runtime/pool/**'
       - '.github/workflows/core-quality.yml'
   pull_request:
@@ -62,19 +76,33 @@ on:
       - 'labs/llm-observability/**'
       - 'labs/sklearn/**'
       - 'labs/llm-system/**'
+      - 'labs/vla-lab/**'
+      - 'labs/raylab/**'
+      - 'labs/daft/**'
+      - 'labs/interpreter/self-hosting/**'
+      - 'labs/ROADMAP.md'
+      - 'labs/CHANGELOG.md'
+      - 'labs/ROADMAP.html'
+      - 'labs/CHANGELOG.html'
       - 'labs/**/*.py'
       - 'labs/**/pyproject.toml'
       - 'labs/**/ruff.toml'
+      - 'python/idioms/**'
       - 'python/pylab/**'
       - 'python/projects/py-toydb/**'
       - 'python/projects/strata-review/**'
+      - 'typescript/**'
+      - 'java/idioms/**'
       - 'tools/*.py'
       - 'tools/cpp_smoke.cc'
       - '.gitmodules'
       - 'cc/thirdparty/googletest'
+      - 'cc/thirdparty/benchmark'
       - 'CMakeLists.txt'
       - 'cmake/**'
       - 'cc/cclab/**'
+      - 'cc/algo/**'
+      - 'cc/ccbench/**'
       - 'labs/runtime/pool/**'
       - '.github/workflows/core-quality.yml'
   workflow_dispatch:
@@ -93,6 +121,10 @@ jobs:
       lab_viewer_ts: ${{ steps.filter.outputs.lab_viewer_ts }}
       ivm_rust: ${{ steps.filter.outputs.ivm_rust }}
       cpp_sanitizers: ${{ steps.filter.outputs.cpp_sanitizers }}
+      typescript_idioms: ${{ steps.filter.outputs.typescript_idioms }}
+      java_idioms: ${{ steps.filter.outputs.java_idioms }}
+      cc_algo: ${{ steps.filter.outputs.cc_algo }}
+      cc_ccbench: ${{ steps.filter.outputs.cc_ccbench }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -125,9 +157,12 @@ jobs:
           go vet ./...
           go test -count=1 -coverprofile=coverage.out ./...
           go run ./cmd/demo
-      - name: Format LeetCode programs
+      - name: Format, vet, and race-test go/golab idioms
         working-directory: go/golab
-        run: test -z "$(gofmt -l .)"
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./idioms/...
+          go test -race -count=1 ./idioms/...
       - uses: actions/upload-artifact@v4
         with:
           name: k8s-lab-coverage
@@ -175,6 +210,9 @@ jobs:
               cd python/projects/strata-review
               python -m unittest discover -s . -p 'test_*.py' -v
               ;;
+            python-idioms)
+              make -C python test-idioms
+              ;;
             llm-benchmark)
               python -m pip install -e 'labs/llm/bench[dev]'
               cd labs/llm/bench
@@ -200,6 +238,10 @@ jobs:
             stdlib-labs)
               (cd labs/datus-lab && PYTHONPATH=src python -m unittest discover -s tests -v)
               (cd labs/ebpf && python -m unittest discover -s scripts -p 'test_*.py' -v)
+              python -m unittest labs/vla-lab/tests/test_vla_offline.py -v
+              python -m unittest labs/raylab/tests/test_lab_offline.py -v
+              (cd labs/daft && python -m unittest discover -s . -p 'test_*.py' -v)
+              make -C labs/interpreter/self-hosting test
               (
                 cd labs/blender-labs
                 python -m py_compile common/__init__.py common/bpy_helpers.py scripts/doctor.py
@@ -268,11 +310,15 @@ jobs:
           node-version: '24'
       - name: Install pinned TypeScript devDependencies
         run: npm install --no-audit --no-fund
-      - name: Typecheck, unit tests, and demo
+      - name: Typecheck, unit tests, demo, and HTML doc freshness
         run: |
           npm run typecheck
           npm test
           npm run demo >/dev/null
+          node src/cli.ts --doc ../ROADMAP.md --title 'xlab 实验室迭代路线图' --tab roadmap --chip '30 Labs · Handoff A–D' --out /tmp/ROADMAP.check.html
+          cmp -s /tmp/ROADMAP.check.html ../ROADMAP.html
+          node src/cli.ts --doc ../CHANGELOG.md --title 'xlab 实验迭代变更记录' --tab changelog --chip 'Wave 0–2' --out /tmp/CHANGELOG.check.html
+          cmp -s /tmp/CHANGELOG.check.html ../CHANGELOG.html
 
   ivm-rust:
     needs: changes
@@ -325,3 +371,50 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: ctest --test-dir build-sanitizer --output-on-failure --no-tests=error --timeout 60
+
+  typescript-idioms:
+    needs: changes
+    if: needs.changes.outputs.typescript_idioms == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Strict TypeScript check and native Node tests
+        run: |
+          npm install --no-save typescript
+          PATH="$PWD/node_modules/.bin:$PATH" make -C typescript check
+
+  java-idioms:
+    needs: changes
+    if: needs.changes.outputs.java_idioms == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile with -Xlint:all -Werror and run zero-dep tests
+        run: make -C java/idioms test
+
+  cc-algo:
+    needs: changes
+    if: needs.changes.outputs.cc_algo == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run cc/algo OI & core suites under ASan+UBSan
+        run: make -C cc/algo MODE=asan test-oi test-algo
+
+  cc-ccbench:
+    needs: changes
+    if: needs.changes.outputs.cc_ccbench == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize pinned Google Benchmark submodule
+        run: git submodule update --init -- cc/thirdparty/benchmark
+      - name: Build all cc/ccbench microbenchmarks
+        run: make -C cc/ccbench build

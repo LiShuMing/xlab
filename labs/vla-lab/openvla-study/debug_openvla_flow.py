@@ -219,9 +219,13 @@ def demo_multimodal_forward_and_predict(
         emb = kwargs.get("inputs_embeds")
         has_kv = kwargs.get("past_key_values") is not None
         if emb is not None:
-            print(f"  generate 第 {step} 步 [Prefill]: inputs_embeds={tuple(emb.shape)}, past_kv={has_kv}")
+            print(
+                f"  generate 第 {step} 步 [Prefill]: inputs_embeds={tuple(emb.shape)}, past_kv={has_kv}"
+            )
         elif ids is not None:
-            print(f"  generate 第 {step} 步 [Decode ]: input_ids={tuple(ids.shape)}, past_kv={has_kv}")
+            print(
+                f"  generate 第 {step} 步 [Decode ]: input_ids={tuple(ids.shape)}, past_kv={has_kv}"
+            )
 
     gen_hook = model.language_model.register_forward_pre_hook(track_gen_step, with_kwargs=True)
     with torch.no_grad():

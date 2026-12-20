@@ -45,12 +45,12 @@
 /* ---- what the kernel keeps per CPU (struct rcu_data) -------------------- */
 typedef struct {
     pthread_t tid;
-    const char *name;
-    atomic_long qs_seq;    /* rcu_data.gp_seq: last GP this CPU reported for */
-    atomic_int in_read;    /* rcu_read_lock nesting (preemptible RCU blocker) */
-    atomic_int self_qs;    /* reported on its own vs. forced */
-    atomic_int forced_qs;  /* reported from the signal handler */
-    int mode;              /* how this "CPU" behaves */
+    const char* name;
+    atomic_long qs_seq;   /* rcu_data.gp_seq: last GP this CPU reported for */
+    atomic_int in_read;   /* rcu_read_lock nesting (preemptible RCU blocker) */
+    atomic_int self_qs;   /* reported on its own vs. forced */
+    atomic_int forced_qs; /* reported from the signal handler */
+    int mode;             /* how this "CPU" behaves */
 } rcu_cpu_t;
 
 typedef enum { NORMAL, BUSY_UNMASKED, BUSY_BLOCKED } cpu_mode_t;
@@ -64,31 +64,29 @@ static rcu_cpu_t cpus[MAX_TASKS];
 static int nr_cpus;
 
 /* ---- what the kernel keeps globally (struct rcu_state) ------------------ */
-static atomic_long gp_seq;          /* current grace-period sequence */
-static atomic_long force_target;    /* GP the kthread is trying to close */
+static atomic_long gp_seq;       /* current grace-period sequence */
+static atomic_long force_target; /* GP the kthread is trying to close */
 
-static atomic_int  g_stop;
-static atomic_int  g_in_gp;
+static atomic_int g_stop;
+static atomic_int g_in_gp;
 static atomic_long g_gp_start;
 static atomic_long g_stall_deadline; /* rcu_state.jiffies_stall */
-static atomic_int  g_stall_claimed;  /* cmpxchg() winner in check_cpu_stall() */
+static atomic_int g_stall_claimed;   /* cmpxchg() winner in check_cpu_stall() */
 
-static long        stall_ms    = 500;  /* scaled-down rcu_cpu_stall_timeout */
-static long        first_fqs_ms = 50;  /* jiffies_till_first_fqs */
+static long stall_ms = 500;    /* scaled-down rcu_cpu_stall_timeout */
+static long first_fqs_ms = 50; /* jiffies_till_first_fqs */
 
 static volatile sig_atomic_t handler_reported[MAX_TASKS];
 
 static long t_start;
 
-static long now_ms(void)
-{
+static long now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
 }
 
-static void logmsg(const char *fmt, ...)
-{
+static void logmsg(const char* fmt, ...) {
     char buf[512];
     va_list ap;
     va_start(ap, fmt);
@@ -98,11 +96,11 @@ static void logmsg(const char *fmt, ...)
 }
 
 /* ---- the "resched_cpu() hammer": an async signal ------------------------ */
-static void sigrcu_handler(int sig, siginfo_t *info, void *uc)
-{
-    (void)sig; (void)uc;
+static void sigrcu_handler(int sig, siginfo_t* info, void* uc) {
+    (void)sig;
+    (void)uc;
     int idx = (int)(intptr_t)info->si_value.sival_ptr;
-    rcu_cpu_t *c = &cpus[idx];
+    rcu_cpu_t* c = &cpus[idx];
 
     /*
      * A CPU inside a read-side critical section cannot pass a QS (kernel:
@@ -130,37 +128,35 @@ static void sigrcu_handler(int sig, siginfo_t *info, void *uc)
  * otherwise it prints the *other* CPUs whose bits are still set and NMI-dumps
  * them.
  */
-static void maybe_check_stall(int ticker_idx)
-{
-    if (!atomic_load(&g_in_gp))
-        return;
-    if (now_ms() < atomic_load(&g_stall_deadline))
-        return;
+static void maybe_check_stall(int ticker_idx) {
+    if (!atomic_load(&g_in_gp)) return;
+    if (now_ms() < atomic_load(&g_stall_deadline)) return;
 
     int expected = 0;
     if (!atomic_compare_exchange_strong(&g_stall_claimed, &expected, 1))
-        return;                     /* another CPU's tick got here first */
+        return; /* another CPU's tick got here first */
 
     long target = atomic_load(&force_target);
     long gps = atomic_load(&g_gp_start);
     int self = atomic_load(&cpus[ticker_idx].qs_seq) < target;
 
     logmsg("  tick on %s: jiffies >= jiffies_stall -> check_cpu_stall() "
-           "claims the report (self_detected=%d)", cpus[ticker_idx].name, self);
+           "claims the report (self_detected=%d)",
+           cpus[ticker_idx].name, self);
     for (int i = 0; i < nr_cpus; i++) {
-        if (atomic_load(&cpus[i].qs_seq) >= target)
-            continue;
+        if (atomic_load(&cpus[i].qs_seq) >= target) continue;
         logmsg("INFO: rcu_lab detected stall on %s (g=%ld, %ld ms into GP, "
-               "in_read=%d, irqs_masked=%d)", cpus[i].name, target,
-               now_ms() - gps, atomic_load(&cpus[i].in_read),
+               "in_read=%d, irqs_masked=%d)",
+               cpus[i].name, target, now_ms() - gps, atomic_load(&cpus[i].in_read),
                cpus[i].mode == BUSY_BLOCKED);
     }
 }
 
 /* ---- readers ------------------------------------------------------------ */
-static void rcu_read_lock(int idx)  { atomic_fetch_add(&cpus[idx].in_read, 1); }
-static void rcu_read_unlock(int idx)
-{
+static void rcu_read_lock(int idx) {
+    atomic_fetch_add(&cpus[idx].in_read, 1);
+}
+static void rcu_read_unlock(int idx) {
     atomic_fetch_sub(&cpus[idx].in_read, 1);
     /* passing through a quiescent state: report on our own */
     long g = atomic_load(&gp_seq);
@@ -171,63 +167,56 @@ static void rcu_read_unlock(int idx)
     }
 }
 
-static void *reader_thread(void *arg)
-{
-    reader_arg_t *a = arg;
+static void* reader_thread(void* arg) {
+    reader_arg_t* a = arg;
     int idx = a->idx;
 
     if (a->mode == BUSY_BLOCKED) {
         sigset_t set;
         sigemptyset(&set);
         sigaddset(&set, SIGRTMIN);
-        pthread_sigmask(SIG_BLOCK, &set, NULL);   /* "IRQs masked" */
+        pthread_sigmask(SIG_BLOCK, &set, NULL); /* "IRQs masked" */
     }
 
     if (a->mode == NORMAL) {
         while (!atomic_load(&g_stop)) {
             rcu_read_lock(idx);
-            usleep(2000 + idx * 1000);            /* critical section */
+            usleep(2000 + idx * 1000); /* critical section */
             rcu_read_unlock(idx);
             usleep(5000);
-            maybe_check_stall(idx);               /* this CPU's tick */
+            maybe_check_stall(idx); /* this CPU's tick */
         }
     } else {
         /* a long in-kernel loop with no quiescent state and no cond_resched() */
-        while (!atomic_load(&g_stop))
-            ;
+        while (!atomic_load(&g_stop));
     }
     return NULL;
 }
 
 /* ---- the grace-period kthread ------------------------------------------ */
-static int gp_round(long *out_forced, long *out_stalled)
-{
+static int gp_round(long* out_forced, long* out_stalled) {
     long target = atomic_fetch_add(&gp_seq, 1) + 1;
     atomic_store(&force_target, target);
-    for (int i = 0; i < nr_cpus; i++)
-        handler_reported[i] = 0;
+    for (int i = 0; i < nr_cpus; i++) handler_reported[i] = 0;
 
     long t0 = now_ms();
-    long last_force_log = 0;   /* kernel: last_fqs_resched + jtsq throttle */
+    long last_force_log = 0; /* kernel: last_fqs_resched + jtsq throttle */
     int forced_this_gp = 0, fqs_round = 0;
 
     atomic_store(&g_gp_start, t0);
     atomic_store(&g_stall_deadline, t0 + stall_ms);
     atomic_store(&g_stall_claimed, 0);
     atomic_store(&g_in_gp, 1);
-    logmsg("g=%ld GP start (bits set for all %d CPUs, stall deadline %ld ms)",
-           target, nr_cpus, stall_ms);
+    logmsg("g=%ld GP start (bits set for all %d CPUs, stall deadline %ld ms)", target, nr_cpus,
+           stall_ms);
 
     for (;;) {
         /* qsmask: any CPU that has not yet reported for this GP? */
         int pending = 0;
         for (int i = 0; i < nr_cpus; i++)
-            if (atomic_load(&cpus[i].qs_seq) < target)
-                pending++;
-        if (!pending)
-            break;
-        if (atomic_load(&g_stall_claimed))
-            break;
+            if (atomic_load(&cpus[i].qs_seq) < target) pending++;
+        if (!pending) break;
+        if (atomic_load(&g_stall_claimed)) break;
 
         /*
          * rcu_gp_fqs_loop(): sleep on a timeout (jiffies_till_first_fqs),
@@ -238,10 +227,8 @@ static int gp_round(long *out_forced, long *out_stalled)
         fqs_round++;
 
         for (int i = 0; i < nr_cpus; i++) {
-            if (atomic_load(&cpus[i].qs_seq) >= target)
-                continue;
-            if (handler_reported[i])
-                continue;
+            if (atomic_load(&cpus[i].qs_seq) >= target) continue;
+            if (handler_reported[i]) continue;
             /*
              * rcu_watching_snap_recheck(): set rcu_urgent_qs, then (once
              * past jiffies_resched) return -1 so force_qs_rnp() runs
@@ -250,17 +237,16 @@ static int gp_round(long *out_forced, long *out_stalled)
              * CPU does not flood the console.
              */
             if (now_ms() - last_force_log >= 200) {
-                logmsg("  %s: still in qsmask -> force QS (resched IPI analogue)",
-                       cpus[i].name);
+                logmsg("  %s: still in qsmask -> force QS (resched IPI analogue)", cpus[i].name);
                 last_force_log = now_ms();
             }
             union sigval sv;
-            sv.sival_ptr = (void *)(intptr_t)i;
+            sv.sival_ptr = (void*)(intptr_t)i;
             if (pthread_sigqueue(cpus[i].tid, SIGRTMIN, sv) == 0)
                 forced_this_gp++;
             else
-                logmsg("  %s: cannot signal (%s) -- CPU will not be interrupted",
-                       cpus[i].name, strerror(errno));
+                logmsg("  %s: cannot signal (%s) -- CPU will not be interrupted", cpus[i].name,
+                       strerror(errno));
         }
     }
 
@@ -272,7 +258,8 @@ static int gp_round(long *out_forced, long *out_stalled)
     } else {
         logmsg("g=%ld still waiting after %ld ms (forced=%d): the real GP "
                "kthread does NOT stop on a stall -- it keeps forcing until the "
-               "CPU checks in or someone fixes it", target, dt, forced_this_gp);
+               "CPU checks in or someone fixes it",
+               target, dt, forced_this_gp);
     }
 
     *out_forced += forced_this_gp;
@@ -280,9 +267,8 @@ static int gp_round(long *out_forced, long *out_stalled)
     return stalled;
 }
 
-static void start_cpu(int idx, const char *name, cpu_mode_t mode)
-{
-    rcu_cpu_t *c = &cpus[idx];
+static void start_cpu(int idx, const char* name, cpu_mode_t mode) {
+    rcu_cpu_t* c = &cpus[idx];
     c->name = name;
     c->mode = (int)mode;
     atomic_store(&c->qs_seq, 0);
@@ -296,8 +282,7 @@ static void start_cpu(int idx, const char *name, cpu_mode_t mode)
     pthread_create(&c->tid, NULL, reader_thread, &args[idx]);
 }
 
-int main(void)
-{
+int main(void) {
     struct sigaction sa;
     t_start = now_ms();
     memset(&sa, 0, sizeof(sa));
@@ -329,12 +314,11 @@ int main(void)
     forced = stalled = 0;
     gp_round(&forced, &stalled);
     logmsg("C done: forced=%ld stalled=%ld (this is what 'INFO: rcu detected "
-           "stalls' means)", forced, stalled);
+           "stalls' means)",
+           forced, stalled);
 
     atomic_store(&g_stop, 1);
-    for (int i = 0; i < nr_cpus; i++)
-        pthread_cancel(cpus[i].tid);
-    for (int i = 0; i < nr_cpus; i++)
-        pthread_join(cpus[i].tid, NULL);
+    for (int i = 0; i < nr_cpus; i++) pthread_cancel(cpus[i].tid);
+    for (int i = 0; i < nr_cpus; i++) pthread_join(cpus[i].tid, NULL);
     return 0;
 }

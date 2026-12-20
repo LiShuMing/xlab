@@ -15,10 +15,15 @@
  *   atomic_thread_fence(memory_order_seq_cst) so correctness and TSan remain 100% clean.
  */
 
+/* Must be first: defines feature-test macros (_GNU_SOURCE). */
+/* clang-format off */
 #include "os_platform.h"
+/* clang-format on */
+
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
+
 #include "counter.h"
 
 #if OS_LINUX && !defined(__SANITIZE_THREAD__)
@@ -172,13 +177,13 @@ static void balance_count_locked(int tid) {
 }
 
 counter_info_t counter_info(void) {
-    return (counter_info_t){
-        .name = "08_lim_membarrier",
-        .perfbook_ref = "count_lim_sig.c (membarrier)",
-        .category = "limit-exact-membarrier",
-        .supports_limit = true,
-        .exact_limit = true,
-        .exact_read = false,
+    return (counter_info_t) {
+            .name = "08_lim_membarrier",
+            .perfbook_ref = "count_lim_sig.c (membarrier)",
+            .category = "limit-exact-membarrier",
+            .supports_limit = true,
+            .exact_limit = true,
+            .exact_read = false,
     };
 }
 
@@ -224,7 +229,7 @@ void counter_thread_unregister(int tid) {
 
 bool counter_add(uint64_t delta) {
     int tid = tl_tid;
-    lim_mb_slot_t *s = &g_slots[tid];
+    lim_mb_slot_t* s = &g_slots[tid];
 
     atomic_store_explicit(&s->counting, 1, memory_order_relaxed);
     fastpath_asymmetric_barrier();
@@ -257,7 +262,7 @@ bool counter_add(uint64_t delta) {
 
 bool counter_sub(uint64_t delta) {
     int tid = tl_tid;
-    lim_mb_slot_t *s = &g_slots[tid];
+    lim_mb_slot_t* s = &g_slots[tid];
 
     atomic_store_explicit(&s->counting, 1, memory_order_relaxed);
     fastpath_asymmetric_barrier();

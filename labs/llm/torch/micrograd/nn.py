@@ -59,7 +59,7 @@ class Neuron(Module):
         Returns:
             Output value after weighted sum and optional activation
         """
-        act: Value = sum((wi * xi for wi, xi in zip(self.w, x)), self.b)
+        act: Value = sum((wi * xi for wi, xi in zip(self.w, x, strict=True)), self.b)
         return act.relu() if self.nonlin else act
 
     def parameters(self) -> list[Value]:

@@ -110,11 +110,55 @@ class CiScopeTests(unittest.TestCase):
         self.assertIn("strata-review", json.loads(sr["python_matrix"]))
         self.assertIn("ruff-tools", json.loads(sr["python_matrix"]))
 
+        pi = ci_scope.compute_core_quality(["python/idioms/src/wal_kv.py"], False, self.manifest)
+        self.assertIn("python-idioms", json.loads(pi["python_matrix"]))
+        self.assertIn("ruff-tools", json.loads(pi["python_matrix"]))
+
+    def test_language_trees_and_html_docs_trigger_core_quality_scopes(self):
+        self.assertEqual(
+            ci_scope.compute_core_quality(
+                ["typescript/idioms/05_rosetta_walkv.ts"], False, self.manifest
+            )["typescript_idioms"],
+            "true",
+        )
+        self.assertEqual(
+            ci_scope.compute_core_quality(
+                ["java/idioms/src/idioms/WalKv.java"], False, self.manifest
+            )["java_idioms"],
+            "true",
+        )
+        self.assertEqual(
+            ci_scope.compute_core_quality(["cc/algo/src/algo/algo_dsu.cc"], False, self.manifest)[
+                "cc_algo"
+            ],
+            "true",
+        )
+        self.assertEqual(
+            ci_scope.compute_core_quality(
+                ["cc/ccbench/bench/bench_string.cpp"], False, self.manifest
+            )["cc_ccbench"],
+            "true",
+        )
+        self.assertEqual(
+            ci_scope.compute_core_quality(["labs/ROADMAP.md"], False, self.manifest)[
+                "lab_viewer_ts"
+            ],
+            "true",
+        )
+        vla = ci_scope.compute_core_quality(
+            ["labs/vla-lab/tests/test_vla_offline.py"], False, self.manifest
+        )
+        self.assertIn("stdlib-labs", json.loads(vla["python_matrix"]))
+
     def test_manifest_or_script_change_forces_full_scope(self):
         out = ci_scope.compute_core_quality(["tools/modules.toml"], False, self.manifest)
         self.assertEqual(out["go"], "true")
         self.assertEqual(out["lab_viewer_ts"], "true")
         self.assertEqual(out["cpp_sanitizers"], "true")
+        self.assertEqual(out["typescript_idioms"], "true")
+        self.assertEqual(out["java_idioms"], "true")
+        self.assertEqual(out["cc_algo"], "true")
+        self.assertEqual(out["cc_ccbench"], "true")
 
         sys_out = ci_scope.compute_systems_quality(["tools/ci_scope.py"], False, self.manifest)
         for key in (
@@ -182,6 +226,22 @@ class CiScopeTests(unittest.TestCase):
                 )
                 scoped = ci_scope.compute_core_quality([sample], False, self.manifest)
                 self.assertIn("ruff-tools", json.loads(scoped["python_matrix"]))
+
+        core_extra_samples = {
+            "typescript_idioms": "typescript/idioms/05_rosetta_walkv.ts",
+            "java_idioms": "java/idioms/src/idioms/WalKv.java",
+            "cc_algo": "cc/algo/src/algo/algo_dsu.cc",
+            "cc_ccbench": "cc/ccbench/bench/bench_string.cpp",
+            "lab_viewer_ts": "labs/ROADMAP.md",
+        }
+        for output_key, sample in core_extra_samples.items():
+            with self.subTest(core_job=output_key):
+                self.assertTrue(
+                    any(_glob_matches(pat, sample) for pat in core_paths),
+                    f"core-quality.yml paths do not trigger for {sample!r}",
+                )
+                scoped = ci_scope.compute_core_quality([sample], False, self.manifest)
+                self.assertEqual(scoped[output_key], "true")
 
         sys_paths = _extract_workflow_paths(sys_wf, "push")
         sys_samples = {

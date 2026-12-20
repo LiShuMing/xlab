@@ -1,7 +1,9 @@
 """Check maintained navigation links and index consistency without network access."""
 
 import re
+import shutil
 import subprocess
+import tempfile
 import tomllib
 import unittest
 from collections import defaultdict
@@ -208,6 +210,62 @@ class NavigationTests(unittest.TestCase):
                 with self.subTest(document=name, target=target):
                     self.assertTrue((path.parent / unquote(parsed.path)).exists())
         self.assertGreater(checked, 100)
+
+    def test_published_lab_html_docs_match_markdown_sources(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        ver = subprocess.run([node, "-v"], capture_output=True, text=True, check=False, timeout=5)
+        match = re.match(r"v(\d+)\.", ver.stdout.strip())
+        if not match or int(match.group(1)) < 22:
+            self.skipTest(f"node >= 22 required, found {ver.stdout.strip()}")
+
+        cli_ts = ROOT / "labs/lab-viewer/src/cli.ts"
+        docs = (
+            (
+                "labs/ROADMAP.md",
+                "labs/ROADMAP.html",
+                "xlab 实验室迭代路线图",
+                "roadmap",
+                "30 Labs · Handoff A–D",
+            ),
+            (
+                "labs/CHANGELOG.md",
+                "labs/CHANGELOG.html",
+                "xlab 实验迭代变更记录",
+                "changelog",
+                "Wave 0–2",
+            ),
+        )
+        with tempfile.TemporaryDirectory(prefix="xlab-doc-freshness-") as tmp:
+            for src_rel, html_rel, title, tab, chip in docs:
+                out_path = Path(tmp) / Path(html_rel).name
+                subprocess.run(
+                    [
+                        node,
+                        str(cli_ts),
+                        "--doc",
+                        str(ROOT / src_rel),
+                        "--title",
+                        title,
+                        "--tab",
+                        tab,
+                        "--chip",
+                        chip,
+                        "--out",
+                        str(out_path),
+                    ],
+                    cwd=ROOT,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                with self.subTest(doc=html_rel):
+                    self.assertEqual(
+                        (ROOT / html_rel).read_text(encoding="utf-8"),
+                        out_path.read_text(encoding="utf-8"),
+                        f"{html_rel} is stale; regenerate with `python3 tools/lab.py dashboard`",
+                    )
 
 
 if __name__ == "__main__":

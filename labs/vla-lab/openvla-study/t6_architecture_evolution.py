@@ -31,9 +31,7 @@ def exp1_autoregressive_vs_oft_parallel_decoding() -> None:
     tokenizer = build_offline_llama_like_tokenizer(32000)
     model = build_tiny_openvla_model(tokenizer.vocab_size, real_vit=False).to(device).eval()
 
-    prompt_ids = torch.tensor(
-        [[1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 22, 25, 29871]], device=device
-    )
+    prompt_ids = torch.tensor([[1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 22, 25, 29871]], device=device)
     pixel_values = torch.randn(1, 6, 224, 224, device=device)
 
     chunk_size = 8
@@ -146,7 +144,9 @@ def exp2_binning_vs_fast_dct_compression() -> None:
     fast_l1 = np.abs(traj - recon_fast).mean()
 
     print(f"测试轨迹: H={horizon} 步 × D={dim} 维")
-    print(f"  原生逐维 256-bin 离散化 : 需 {naive_tokens:3d} 个 Token | 平均 L1 误差 = {bin_l1:.5f}")
+    print(
+        f"  原生逐维 256-bin 离散化 : 需 {naive_tokens:3d} 个 Token | 平均 L1 误差 = {bin_l1:.5f}"
+    )
     print(
         f"  FAST 风格 DCT+量化压缩 : 仅 {nonzero_coeffs:3d} 个非零频域系数 "
         f"(压缩 {naive_tokens / nonzero_coeffs:.1f}x) | 平均 L1 误差 = {fast_l1:.5f}"

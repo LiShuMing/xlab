@@ -7,9 +7,14 @@
  * Fast-path updates still use zero locks and zero atomic RMW instructions.
  */
 
+/* Must be first: defines feature-test macros (_GNU_SOURCE). */
+/* clang-format off */
 #include "os_platform.h"
+/* clang-format on */
+
 #include <stdatomic.h>
 #include <stddef.h>
+
 #include "counter.h"
 
 typedef struct {
@@ -18,19 +23,19 @@ typedef struct {
 
 static end_slot_t g_slots[MAX_THREADS];
 /* g_slot_ptrs 与 g_finalcount 均由 g_final_mutex 保护，仅在注册/注销/读时访问。 */
-static _Atomic uint64_t *g_slot_ptrs[MAX_THREADS];
+static _Atomic uint64_t* g_slot_ptrs[MAX_THREADS];
 static os_mutex_t g_final_mutex = OS_MUTEX_INITIALIZER;
 static uint64_t g_finalcount = 0; /* 已退出线程归并后的累计计数 */
 static OS_TLS int tl_tid = -1;
 
 counter_info_t counter_info(void) {
-    return (counter_info_t){
-        .name = "03_stat_end",
-        .perfbook_ref = "count_end.c",
-        .category = "statistical-lifecycle",
-        .supports_limit = false,
-        .exact_limit = false,
-        .exact_read = false,
+    return (counter_info_t) {
+            .name = "03_stat_end",
+            .perfbook_ref = "count_end.c",
+            .category = "statistical-lifecycle",
+            .supports_limit = false,
+            .exact_limit = false,
+            .exact_read = false,
     };
 }
 

@@ -84,7 +84,13 @@ def parse_print_mode_jsonl(stdout_text: str) -> dict[str, Any]:
             elif btype == "usage":
                 usage = {
                     key: int(payload.get(key, 0) or 0)
-                    for key in ("requests", "input_tokens", "output_tokens", "total_tokens", "cached_tokens")
+                    for key in (
+                        "requests",
+                        "input_tokens",
+                        "output_tokens",
+                        "total_tokens",
+                        "cached_tokens",
+                    )
                 }
             elif btype in {"text", "markdown", "response", "final-answer"}:
                 txt = payload.get("content") or payload.get("text") or payload.get("response")
@@ -105,7 +111,9 @@ def parse_print_mode_jsonl(stdout_text: str) -> dict[str, Any]:
 
 
 def _california_ground_truth(datus_repo: Path) -> dict[str, Any]:
-    db_path = datus_repo / "datus" / "sample_data" / "california_schools" / "california_schools.sqlite"
+    db_path = (
+        datus_repo / "datus" / "sample_data" / "california_schools" / "california_schools.sqlite"
+    )
     with sqlite3.connect(db_path) as conn:
         row = conn.execute(
             "SELECT s.School, t.AvgScrMath "
@@ -126,7 +134,9 @@ def _california_ground_truth(datus_repo: Path) -> dict[str, Any]:
     }
 
 
-def check_db_connectivity(datus_repo: Path, config_path: Path, workspace_dir: Path, env: dict[str, str]) -> dict[str, Any]:
+def check_db_connectivity(
+    datus_repo: Path, config_path: Path, workspace_dir: Path, env: dict[str, str]
+) -> dict[str, Any]:
     exe = datus_repo / ".venv" / "bin" / "datus-agent"
     results: dict[str, Any] = {}
     t0 = time.monotonic()
@@ -219,7 +229,15 @@ def check_mcp_stdio_handshake(
     exe = datus_repo / ".venv" / "bin" / "datus-mcp"
     t0 = time.monotonic()
     proc = subprocess.Popen(
-        [str(exe), "--config", str(config_path), "--datasource", "california_schools", "--transport", "stdio"],
+        [
+            str(exe),
+            "--config",
+            str(config_path),
+            "--datasource",
+            "california_schools",
+            "--transport",
+            "stdio",
+        ],
         cwd=workspace_dir,
         env=env,
         stdin=subprocess.PIPE,
@@ -265,8 +283,12 @@ def check_mcp_stdio_handshake(
         init_resp = _read_json_line(1, time.monotonic() + 30.0)
 
         if init_resp is not None:
-            proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
-            proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n")
+            proc.stdin.write(
+                json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n"
+            )
+            proc.stdin.write(
+                json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n"
+            )
             proc.stdin.flush()
             tools_resp = _read_json_line(2, time.monotonic() + 30.0)
     finally:
@@ -386,7 +408,9 @@ def check_live_sql_and_otlp(
         kb_mode="fts",
     )
     final_text = run_info.pop("final_text")
-    score_matched = truth["top_math_score"] is not None and str(truth["top_math_score"]) in final_text
+    score_matched = (
+        truth["top_math_score"] is not None and str(truth["top_math_score"]) in final_text
+    )
     school_matched = bool(truth["top_school"]) and (
         truth["top_school"].lower() in final_text.lower()
         or truth["top_school"].split()[0].lower() in final_text.lower()
@@ -411,7 +435,11 @@ def check_live_cygnus_duckdb(
     *,
     synthetic: bool = False,
 ) -> dict[str, Any]:
-    use_synthetic = synthetic or cygnus_repo is None or not (cygnus_repo / "catalog" / "collections.json").is_file()
+    use_synthetic = (
+        synthetic
+        or cygnus_repo is None
+        or not (cygnus_repo / "catalog" / "collections.json").is_file()
+    )
     export_res = export_governance_csv(
         local_dir=local_dir,
         cygnus_repo=None if use_synthetic else cygnus_repo,
@@ -587,7 +615,9 @@ def run_e2e_suite(
     cases: dict[str, Any] = {}
     cases["db_connectivity"] = check_db_connectivity(datus_repo, fts_cfg, workspace_dir, env)
     cases["kb_fts_bootstrap"] = check_kb_fts_bootstrap(datus_repo, fts_cfg, workspace_dir, env)
-    cases["mcp_stdio_handshake"] = check_mcp_stdio_handshake(datus_repo, fts_cfg, workspace_dir, env)
+    cases["mcp_stdio_handshake"] = check_mcp_stdio_handshake(
+        datus_repo, fts_cfg, workspace_dir, env
+    )
 
     if include_live_llm:
         cases["live_sql_and_otlp"] = check_live_sql_and_otlp(datus_repo, resolved_local, env)

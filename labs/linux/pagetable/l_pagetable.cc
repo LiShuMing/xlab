@@ -13,38 +13,38 @@
  * 3. Why huge pages are beneficial (fewer walk levels, less TLB pressure)
  */
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <unordered_map>
-#include <list>
-#include <vector>
-#include <algorithm>
 #include <iomanip>
 #include <iostream>
+#include <list>
 #include <sstream>
+#include <unordered_map>
+#include <vector>
 
 // ============================================================================
 // Configuration
 // ============================================================================
 
 // Page table entry flags
-constexpr uint64_t PTE_PRESENT = 1ULL << 0;      // Page present
-constexpr uint64_t PTE_WRITE = 1ULL << 1;       // Writable
-constexpr uint64_t PTE_USER = 1ULL << 2;        // User accessible
-constexpr uint64_t PTE_HUGE = 1ULL << 7;        // Huge page (2MB or 1GB)
+constexpr uint64_t PTE_PRESENT = 1ULL << 0; // Page present
+constexpr uint64_t PTE_WRITE = 1ULL << 1;   // Writable
+constexpr uint64_t PTE_USER = 1ULL << 2;    // User accessible
+constexpr uint64_t PTE_HUGE = 1ULL << 7;    // Huge page (2MB or 1GB)
 
 // x86-64 page table constants
 constexpr size_t PAGE_SIZE_4KB = 4096;
 constexpr size_t PAGE_SIZE_2MB = 2 * 1024 * 1024;
 constexpr size_t PAGE_SIZE_1GB = 1024 * 1024 * 1024;
-constexpr size_t PTE_SIZE = 8;  // 8 bytes per PTE
-constexpr size_t ENTRIES_PER_PAGE = PAGE_SIZE_4KB / PTE_SIZE;  // 512 entries
+constexpr size_t PTE_SIZE = 8;                                // 8 bytes per PTE
+constexpr size_t ENTRIES_PER_PAGE = PAGE_SIZE_4KB / PTE_SIZE; // 512 entries
 
 // Address space constants
-constexpr int VA_BITS = 48;  // 48-bit virtual address
-constexpr int PA_BITS = 52;  // 52-bit physical address (typical)
+constexpr int VA_BITS = 48; // 48-bit virtual address
+constexpr int PA_BITS = 52; // 52-bit physical address (typical)
 
 // ============================================================================
 // Page Table Entry
@@ -70,17 +70,17 @@ struct PageTableEntry {
 class PageTable {
 public:
     enum class Level {
-        P4 = 0,  // Page-Map Level 4 (or PML5 for 5-level)
-        P3 = 1,  // Page-Directory-Pointer Table
-        P2 = 2,  // Page Directory
-        P1 = 3,  // Page Table
-        P0 = 4   // For 5-level paging
+        P4 = 0, // Page-Map Level 4 (or PML5 for 5-level)
+        P3 = 1, // Page-Directory-Pointer Table
+        P2 = 2, // Page Directory
+        P1 = 3, // Page Table
+        P0 = 4  // For 5-level paging
     };
 
 private:
-    int levels_;  // 4 or 5
+    int levels_; // 4 or 5
     size_t page_size_;
-    std::unordered_map<uint64_t, PageTableEntry*> tables_;  // Virtual address -> PTE array
+    std::unordered_map<uint64_t, PageTableEntry*> tables_; // Virtual address -> PTE array
 
     // Allocate a new page table
     PageTableEntry* allocate_table() {
@@ -113,7 +113,7 @@ private:
             // 4-level: P3(0)=39, P2(1)=30, P1(2)=21, P0(3)=12
             shift = 39 - level_num * 9;
         }
-        return (va >> shift) & 0x1FF;  // 9 bits = 512 entries
+        return (va >> shift) & 0x1FF; // 9 bits = 512 entries
     }
 
 public:
@@ -134,8 +134,8 @@ public:
     struct WalkResult {
         bool success;
         uint64_t pfn;
-        std::vector<size_t> indices;  // Indices at each level
-        int walk_cost;  // Number of memory accesses
+        std::vector<size_t> indices; // Indices at each level
+        int walk_cost;               // Number of memory accesses
         bool is_huge_page;
         size_t huge_page_size;
     };
@@ -149,10 +149,10 @@ public:
 
         // Start from top level
         Level start_level = (levels_ == 5) ? Level::P4 : Level::P3;
-        uint64_t base_addr = 0;  // Root page table address (simplified)
+        uint64_t base_addr = 0; // Root page table address (simplified)
 
         PageTableEntry* current_table = get_or_create_table(base_addr, start_level, 0);
-        result.walk_cost++;  // Access root table
+        result.walk_cost++; // Access root table
 
         // Walk through levels
         for (int i = 0; i < levels_; ++i) {
@@ -161,7 +161,7 @@ public:
             result.indices.push_back(index);
 
             PageTableEntry& pte = current_table[index];
-            result.walk_cost++;  // Access PTE
+            result.walk_cost++; // Access PTE
 
             if (!pte.is_present()) {
                 // Page not present - would trigger page fault in real system
@@ -185,9 +185,9 @@ public:
             // If not last level, continue to next level
             if (i < levels_ - 1) {
                 uint64_t next_table_addr = pte.pfn * (PAGE_SIZE_4KB / PTE_SIZE);
-                current_table = get_or_create_table(next_table_addr, 
-                    static_cast<Level>(static_cast<int>(level) + 1), 0);
-                result.walk_cost++;  // Access next level table
+                current_table = get_or_create_table(
+                        next_table_addr, static_cast<Level>(static_cast<int>(level) + 1), 0);
+                result.walk_cost++; // Access next level table
             } else {
                 // Last level - this is the final PTE
                 result.pfn = pte.pfn;
@@ -199,10 +199,11 @@ public:
     }
 
     // Create a mapping by walking and creating the full path
-    void create_mapping(uint64_t va, uint64_t pfn, bool huge = false, Level huge_level = Level::P1) {
+    void create_mapping(uint64_t va, uint64_t pfn, bool huge = false,
+                        Level huge_level = Level::P1) {
         Level start_level = (levels_ == 5) ? Level::P4 : Level::P3;
         uint64_t base_addr = 0;
-        uint64_t next_pfn = 1;  // Start allocating PFNs from 1
+        uint64_t next_pfn = 1; // Start allocating PFNs from 1
 
         PageTableEntry* current_table = get_or_create_table(base_addr, start_level, 0);
 
@@ -230,8 +231,8 @@ public:
                     pte.set_present();
                 }
                 uint64_t next_table_addr = pte.pfn * (PAGE_SIZE_4KB / PTE_SIZE);
-                current_table = get_or_create_table(next_table_addr, 
-                    static_cast<Level>(static_cast<int>(level) + 1), 0);
+                current_table = get_or_create_table(
+                        next_table_addr, static_cast<Level>(static_cast<int>(level) + 1), 0);
             } else {
                 // Last level - set the final PTE
                 pte.pfn = pfn;
@@ -246,11 +247,11 @@ public:
 // ============================================================================
 
 struct TLBEntry {
-    uint64_t vpn;      // Virtual page number
-    uint64_t pfn;      // Physical frame number
+    uint64_t vpn; // Virtual page number
+    uint64_t pfn; // Physical frame number
     bool is_huge;
     size_t huge_page_size;
-    uint64_t access_time;  // For LRU
+    uint64_t access_time; // For LRU
 
     TLBEntry() : vpn(0), pfn(0), is_huge(false), huge_page_size(PAGE_SIZE_4KB), access_time(0) {}
 };
@@ -285,7 +286,7 @@ public:
     struct LookupResult {
         bool hit;
         uint64_t pfn;
-        int cost;  // Access cost (1 for hit, walk_cost for miss)
+        int cost; // Access cost (1 for hit, walk_cost for miss)
     };
 
     LookupResult lookup(uint64_t vpn, const PageTable::WalkResult& walk_result) {
@@ -297,14 +298,14 @@ public:
             // TLB hit
             result.hit = true;
             result.pfn = it->second.pfn;
-            result.cost = 1;  // 1 memory access for TLB lookup
+            result.cost = 1; // 1 memory access for TLB lookup
             it->second.access_time = ++access_counter_;
         } else {
             // TLB miss - need page table walk
             result.hit = false;
             if (walk_result.success) {
                 result.pfn = walk_result.pfn;
-                result.cost = walk_result.walk_cost;  // Cost of page table walk
+                result.cost = walk_result.walk_cost; // Cost of page table walk
 
                 // Insert into TLB (evict LRU if full)
                 if (entries_.size() >= size_) {
@@ -321,7 +322,7 @@ public:
                 entries_[vpn] = entry;
             } else {
                 result.pfn = 0;
-                result.cost = walk_result.walk_cost;  // Still pay walk cost even if failed
+                result.cost = walk_result.walk_cost; // Still pay walk cost even if failed
             }
         }
 
@@ -349,18 +350,17 @@ private:
     int levels_;
 
     // Extract VPN from virtual address
-    uint64_t extract_vpn(uint64_t va) const {
-        return va / page_size_;
-    }
+    uint64_t extract_vpn(uint64_t va) const { return va / page_size_; }
 
     // Extract page offset
-    uint64_t extract_offset(uint64_t va) const {
-        return va % page_size_;
-    }
+    uint64_t extract_offset(uint64_t va) const { return va % page_size_; }
 
 public:
     AddressTranslator(int levels, size_t page_size, size_t tlb_size)
-        : page_table_(levels, page_size), tlb_(tlb_size), page_size_(page_size), levels_(levels) {}
+            : page_table_(levels, page_size),
+              tlb_(tlb_size),
+              page_size_(page_size),
+              levels_(levels) {}
 
     struct TranslationResult {
         uint64_t va;
@@ -400,7 +400,7 @@ public:
             uint64_t pfn = tlb_result.pfn;
             result.pa = (pfn * result.huge_page_size) + offset;
         } else {
-            result.pa = 0;  // Page fault
+            result.pa = 0; // Page fault
         }
 
         return result;
@@ -478,12 +478,10 @@ void print_statistics(const std::vector<AddressTranslator::TranslationResult>& r
     printf("Translation Statistics\n");
     printf("================================================================================\n");
     printf("Total translations: %zu\n", results.size());
-    printf("TLB hits: %zu (%.2f%%)\n", tlb_hits, 
-           100.0 * tlb_hits / results.size());
-    printf("TLB misses: %zu (%.2f%%)\n", tlb_misses,
-           100.0 * tlb_misses / results.size());
+    printf("TLB hits: %zu (%.2f%%)\n", tlb_hits, 100.0 * tlb_hits / results.size());
+    printf("TLB misses: %zu (%.2f%%)\n", tlb_misses, 100.0 * tlb_misses / results.size());
     printf("\n");
-    printf("Total access cost: %llu memory accesses\n", 
+    printf("Total access cost: %llu memory accesses\n",
            static_cast<unsigned long long>(total_cost));
     if (tlb_hits > 0) {
         printf("Average cost (TLB hit): %.2f accesses\n",
@@ -565,30 +563,27 @@ int main(int argc, char* argv[]) {
     if (benchmark_mode) {
         // Benchmark mode: test multiple addresses
         std::vector<AddressTranslator::TranslationResult> results;
-        
+
         // Test addresses with different patterns
         uint64_t test_addresses[] = {
-            0x0000000000001000,
-            0x0000000000100000,
-            0x0000000010000000,
-            0x00007fff12345678,
-            0x00007fff12345678,  // Same address (should TLB hit)
-            0x00007fff12346678,  // Same page (should TLB hit)
-            0x00007fff12350000,  // Different page (likely TLB miss)
-            0x00007fff12450000,  // Different page
-            0x00007fff20000000,  // Far away
+                0x0000000000001000, 0x0000000000100000, 0x0000000010000000, 0x00007fff12345678,
+                0x00007fff12345678, // Same address (should TLB hit)
+                0x00007fff12346678, // Same page (should TLB hit)
+                0x00007fff12350000, // Different page (likely TLB miss)
+                0x00007fff12450000, // Different page
+                0x00007fff20000000, // Far away
         };
 
         // Create mappings for test addresses
         printf("Creating page table mappings...\n");
-        uint64_t pfn_counter = 100;  // Start PFN from 100
+        uint64_t pfn_counter = 100; // Start PFN from 100
         for (size_t i = 0; i < sizeof(test_addresses) / sizeof(test_addresses[0]); ++i) {
             uint64_t vpn = test_addresses[i] / page_size;
             translator.create_mapping(test_addresses[i], pfn_counter + vpn, false);
         }
         printf("\n");
 
-        printf("Running benchmark with %zu addresses...\n\n", 
+        printf("Running benchmark with %zu addresses...\n\n",
                sizeof(test_addresses) / sizeof(test_addresses[0]));
 
         for (size_t i = 0; i < sizeof(test_addresses) / sizeof(test_addresses[0]); ++i) {
@@ -602,10 +597,11 @@ int main(int argc, char* argv[]) {
     } else if (huge_page_demo) {
         // Demonstrate huge page benefits
         printf("Demonstrating Huge Page Benefits\n");
-        printf("================================================================================\n\n");
-        
+        printf("================================================================================"
+               "\n\n");
+
         uint64_t test_va = 0x000010000000;
-        
+
         // Test with 4KB pages
         printf("--- 4KB Page (Normal) ---\n");
         AddressTranslator translator_4k(levels, PAGE_SIZE_4KB, tlb_size);
@@ -613,7 +609,7 @@ int main(int argc, char* argv[]) {
         translator_4k.create_mapping(test_va, 100 + vpn_4k, false);
         auto result_4k = translator_4k.translate(test_va);
         print_translation_result(result_4k, VA_BITS);
-        
+
         // Test with 2MB huge pages
         printf("--- 2MB Huge Page ---\n");
         AddressTranslator translator_2m(levels, PAGE_SIZE_4KB, tlb_size);
@@ -621,18 +617,18 @@ int main(int argc, char* argv[]) {
         translator_2m.create_mapping(test_va, 200 + vpn_2m, true, false);
         auto result_2m = translator_2m.translate(test_va);
         print_translation_result(result_2m, VA_BITS);
-        
+
         printf("Key Insight: Huge pages reduce page table walk from %d to %d levels,\n",
                static_cast<int>(result_4k.page_table_indices.size()),
                static_cast<int>(result_2m.page_table_indices.size()));
-        printf("reducing access cost from %d to %d memory accesses!\n",
-               result_4k.total_cost, result_2m.total_cost);
+        printf("reducing access cost from %d to %d memory accesses!\n", result_4k.total_cost,
+               result_2m.total_cost);
         printf("This also reduces TLB pressure since one TLB entry covers 2MB instead of 4KB.\n");
     } else if (va != 0) {
         // Single address translation - create a mapping first
         uint64_t vpn = va / page_size;
         translator.create_mapping(va, 100 + vpn, false);
-        
+
         auto result = translator.translate(va);
         print_translation_result(result, VA_BITS);
     } else {

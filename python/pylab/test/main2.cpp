@@ -1,8 +1,8 @@
 #include <iostream>
 
 namespace local {
-    struct Person {
-        int age;
-        std::string name;
-    };
-}
+struct Person {
+    int age;
+    std::string name;
+};
+} // namespace local

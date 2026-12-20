@@ -6,8 +6,13 @@
  * -march=armv8.1-a directly exposes LL/SC (ldxr/stxr) vs LSE (ldadd).
  */
 
+/* Must be first: defines feature-test macros (_GNU_SOURCE). */
+/* clang-format off */
 #include "os_platform.h"
+/* clang-format on */
+
 #include <stdatomic.h>
+
 #include "counter.h"
 
 /* 独占单条缓存行，避免与邻近静态全局变量发生无关伪共享。 */
@@ -18,13 +23,13 @@ typedef struct {
 static aligned_atomic_t g_counter;
 
 counter_info_t counter_info(void) {
-    return (counter_info_t){
-        .name = "01_atomic",
-        .perfbook_ref = "count_atomic.c",
-        .category = "global-atomic",
-        .supports_limit = false,
-        .exact_limit = false,
-        .exact_read = true,
+    return (counter_info_t) {
+            .name = "01_atomic",
+            .perfbook_ref = "count_atomic.c",
+            .category = "global-atomic",
+            .supports_limit = false,
+            .exact_limit = false,
+            .exact_read = true,
     };
 }
 
@@ -35,8 +40,12 @@ void counter_global_init(uint64_t limit, uint64_t batch_size) {
 }
 
 void counter_global_destroy(void) {}
-void counter_thread_register(int tid) { (void)tid; }
-void counter_thread_unregister(int tid) { (void)tid; }
+void counter_thread_register(int tid) {
+    (void)tid;
+}
+void counter_thread_unregister(int tid) {
+    (void)tid;
+}
 
 /* 仅需保证计数原子性，无需跨地址可见序，使用 relaxed 避免额外屏障。 */
 bool counter_add(uint64_t delta) {

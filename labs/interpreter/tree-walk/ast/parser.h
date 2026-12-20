@@ -25,7 +25,7 @@ public:
     // Expression
     ExpressionList* create_expression_list();
     ExpressionList* add_expression(ExpressionList* lst, Expression* expression);
-    
+
     EmptyExpression* new_empty_expression();
     AssignExpression* new_assign_expression(const char* identifier, Expression* expr);
 
@@ -38,8 +38,8 @@ public:
                                             Expression* right);
     // Statement
     ExpressionStatement* new_expression_statement(Expression* expr);
-    
-    template<typename SpecStatement, typename... Args>
+
+    template <typename SpecStatement, typename... Args>
     SpecStatement* new_statement(Args&&... args) {
         return _free_list.add(new SpecStatement(std::forward<Args>(args)...));
     }

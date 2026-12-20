@@ -4,7 +4,11 @@
  * 支持线程数、读写比例、batch 大小、多轮中位数采样（--repeats）与线程公平性（fair=min/max）统计。
  */
 
+/* Must be first: defines feature-test macros (_GNU_SOURCE). */
+/* clang-format off */
 #include "os_platform.h"
+/* clang-format on */
+
 #include <math.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -12,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
 #include "counter.h"
 
 #ifndef ARCH_TAG
@@ -23,10 +28,10 @@ typedef struct {
     int tid;
     int total_threads;
     uint32_t read_threshold; /* 万分比读概率阈值（0..10000，例如 1% -> 100） */
-    _Atomic int *phase;      /* 全局阶段字：0=wait, 1=warmup, 2=measure, 3=stop */
+    _Atomic int* phase;      /* 全局阶段字：0=wait, 1=warmup, 2=measure, 3=stop */
     uint64_t ops;
-    uint64_t rejects;        /* counter_add 返回 false 的次数（触发上限窃取/拒绝） */
-    uint64_t read_sink;      /* 累加读结果，防止编译器死代码消除 counter_read() */
+    uint64_t rejects;   /* counter_add 返回 false 的次数（触发上限窃取/拒绝） */
+    uint64_t read_sink; /* 累加读结果，防止编译器死代码消除 counter_read() */
 } bench_worker_t;
 
 /* 单轮采样的聚合指标；多轮采样按 mops_s 排序取中位数以抑制抖动。 */
@@ -40,7 +45,7 @@ typedef struct {
 } sample_t;
 
 /* 极轻量每线程 PRNG，避免读写混合基准被 rand() 全局锁污染。 */
-static inline uint32_t xorshift32(uint32_t *state) {
+static inline uint32_t xorshift32(uint32_t* state) {
     uint32_t x = *state;
     x ^= x << 13;
     x ^= x >> 17;
@@ -54,8 +59,8 @@ static inline uint32_t xorshift32(uint32_t *state) {
  * 内层以 64 次操作为一批摊薄 phase 原子检查开销；纯写模式单独拆分支，
  * 避免在 read_pct == 0 时引入 PRNG 与分支预测噪声。
  */
-static void *bench_thread(void *arg) {
-    bench_worker_t *w = (bench_worker_t *)arg;
+static void* bench_thread(void* arg) {
+    bench_worker_t* w = (bench_worker_t*)arg;
     os_thread_tune_worker(w->tid, w->total_threads);
     counter_thread_register(w->tid);
 
@@ -105,9 +110,9 @@ static void *bench_thread(void *arg) {
 }
 
 /* qsort 比较器：按总吞吐 mops_s 升序排列以选取中位数样本。 */
-static int cmp_sample_mops(const void *a, const void *b) {
-    const sample_t *sa = (const sample_t *)a;
-    const sample_t *sb = (const sample_t *)b;
+static int cmp_sample_mops(const void* a, const void* b) {
+    const sample_t* sa = (const sample_t*)a;
+    const sample_t* sb = (const sample_t*)b;
     if (sa->mops_s < sb->mops_s) return -1;
     if (sa->mops_s > sb->mops_s) return 1;
     return 0;
@@ -126,13 +131,13 @@ static sample_t run_once(int nthreads, uint32_t duration_ms, uint32_t warmup_ms,
     _Atomic int phase = 0;
 
     for (int i = 0; i < nthreads; i++) {
-        workers[i] = (bench_worker_t){
-            .tid = i,
-            .total_threads = nthreads,
-            .read_threshold = read_threshold,
-            .phase = &phase,
-            .ops = 0,
-            .read_sink = 0,
+        workers[i] = (bench_worker_t) {
+                .tid = i,
+                .total_threads = nthreads,
+                .read_threshold = read_threshold,
+                .phase = &phase,
+                .ops = 0,
+                .read_sink = 0,
         };
         if (os_thread_create(&th[i], bench_thread, &workers[i]) != 0) {
             fprintf(stderr, "os_thread_create failed\n");
@@ -168,24 +173,25 @@ static sample_t run_once(int nthreads, uint32_t duration_ms, uint32_t warmup_ms,
     counter_global_destroy();
 
     double elapsed_s = (double)(t1 - t0) / 1e9;
-    return (sample_t){
-        .total_ops = total_ops,
-        .limit_rejects = total_rejects,
-        .elapsed_ms = elapsed_s * 1000.0,
-        .mops_s = ((double)total_ops / elapsed_s) / 1e6,
-        .ns_per_op = ((double)(t1 - t0) * (double)nthreads) / (double)(total_ops ? total_ops : 1),
-        .fairness_min_max = max_ops ? ((double)min_ops / (double)max_ops) : 1.0,
+    return (sample_t) {
+            .total_ops = total_ops,
+            .limit_rejects = total_rejects,
+            .elapsed_ms = elapsed_s * 1000.0,
+            .mops_s = ((double)total_ops / elapsed_s) / 1e6,
+            .ns_per_op =
+                    ((double)(t1 - t0) * (double)nthreads) / (double)(total_ops ? total_ops : 1),
+            .fairness_min_max = max_ops ? ((double)min_ops / (double)max_ops) : 1.0,
     };
 }
 
-static void usage(const char *prog) {
+static void usage(const char* prog) {
     fprintf(stderr,
             "Usage: %s [--threads N] [--duration-ms MS] [--warmup-ms MS] "
             "[--repeats R] [--read-pct P] [--batch B] [--limit L] [--csv|--json]\n",
             prog);
 }
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     int nthreads = 1;
     uint32_t duration_ms = 500;
     uint32_t warmup_ms = 200;
@@ -262,54 +268,25 @@ int main(int argc, char **argv) {
                "\"mops_s\":%.2f,\"ns_per_op\":%.2f,\"fairness_min_max\":%.3f,"
                "\"min_mops_s\":%.2f,\"max_mops_s\":%.2f,\"cv_pct\":%.2f,\"repeats\":%d,"
                "\"samples_mops_s\":[",
-               info.name,
-               OS_NAME,
-               ARCH_TAG,
-               CACHE_LINE_SIZE,
-               nthreads,
-               read_pct,
-               (unsigned long long)batch,
-               (unsigned long long)limit,
-               (unsigned long long)med.total_ops,
-               (unsigned long long)med.limit_rejects,
-               med.elapsed_ms,
-               med.mops_s,
-               med.ns_per_op,
-               med.fairness_min_max,
-               samples[0].mops_s,
-               samples[repeats - 1].mops_s,
-               cv_pct,
-               repeats);
+               info.name, OS_NAME, ARCH_TAG, CACHE_LINE_SIZE, nthreads, read_pct,
+               (unsigned long long)batch, (unsigned long long)limit,
+               (unsigned long long)med.total_ops, (unsigned long long)med.limit_rejects,
+               med.elapsed_ms, med.mops_s, med.ns_per_op, med.fairness_min_max, samples[0].mops_s,
+               samples[repeats - 1].mops_s, cv_pct, repeats);
         for (int r = 0; r < repeats; r++) {
             printf("%s%.2f", (r > 0 ? "," : ""), samples[r].mops_s);
         }
         printf("]}\n");
     } else if (csv) {
-        printf("%s,%s,%s,%d,%d,%.2f,%llu,%llu,%.2f,%.2f,%.2f,%.3f\n",
-               info.name,
-               OS_NAME,
-               ARCH_TAG,
-               CACHE_LINE_SIZE,
-               nthreads,
-               read_pct,
-               (unsigned long long)batch,
-               (unsigned long long)med.total_ops,
-               med.elapsed_ms,
-               med.mops_s,
-               med.ns_per_op,
+        printf("%s,%s,%s,%d,%d,%.2f,%llu,%llu,%.2f,%.2f,%.2f,%.3f\n", info.name, OS_NAME, ARCH_TAG,
+               CACHE_LINE_SIZE, nthreads, read_pct, (unsigned long long)batch,
+               (unsigned long long)med.total_ops, med.elapsed_ms, med.mops_s, med.ns_per_op,
                med.fairness_min_max);
     } else {
-        printf("%-18s os=%-5s arch=%-9s cl=%-3d T=%-2d read=%5.2f%% batch=%-5llu | %8.2f Mops/s | %6.2f ns/op | fair=%.2f\n",
-               info.name,
-               OS_NAME,
-               ARCH_TAG,
-               CACHE_LINE_SIZE,
-               nthreads,
-               read_pct,
-               (unsigned long long)batch,
-               med.mops_s,
-               med.ns_per_op,
-               med.fairness_min_max);
+        printf("%-18s os=%-5s arch=%-9s cl=%-3d T=%-2d read=%5.2f%% batch=%-5llu | %8.2f Mops/s | "
+               "%6.2f ns/op | fair=%.2f\n",
+               info.name, OS_NAME, ARCH_TAG, CACHE_LINE_SIZE, nthreads, read_pct,
+               (unsigned long long)batch, med.mops_s, med.ns_per_op, med.fairness_min_max);
     }
     return 0;
 }

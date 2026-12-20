@@ -5,4 +5,4 @@ class Interpreter {
 public:
     Interpreter* getInstance();
 };
-} // namespace cclab 
+} // namespace cclab

@@ -8,8 +8,13 @@
  * to observe false sharing directly.
  */
 
+/* Must be first: defines feature-test macros (_GNU_SOURCE). */
+/* clang-format off */
 #include "os_platform.h"
+/* clang-format on */
+
 #include <stdatomic.h>
+
 #include "counter.h"
 
 /* 每线程独占一个按 CACHE_LINE_SIZE 对齐的槽位，消除核间伪共享。 */
@@ -23,13 +28,13 @@ static _Atomic int g_max_tid = -1;
 static OS_TLS int tl_tid = -1;
 
 counter_info_t counter_info(void) {
-    return (counter_info_t){
-        .name = "02_stat_perthread",
-        .perfbook_ref = "count_stat.c",
-        .category = "statistical",
-        .supports_limit = false,
-        .exact_limit = false,
-        .exact_read = false,
+    return (counter_info_t) {
+            .name = "02_stat_perthread",
+            .perfbook_ref = "count_stat.c",
+            .category = "statistical",
+            .supports_limit = false,
+            .exact_limit = false,
+            .exact_read = false,
     };
 }
 
@@ -52,9 +57,8 @@ void counter_thread_register(int tid) {
     tl_tid = tid;
     int prev = atomic_load_explicit(&g_max_tid, memory_order_relaxed);
     while (tid > prev &&
-           !atomic_compare_exchange_weak_explicit(
-               &g_max_tid, &prev, tid,
-               memory_order_release, memory_order_relaxed)) {
+           !atomic_compare_exchange_weak_explicit(&g_max_tid, &prev, tid, memory_order_release,
+                                                  memory_order_relaxed)) {
     }
 }
 
