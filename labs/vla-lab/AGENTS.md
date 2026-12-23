@@ -24,6 +24,8 @@
   3. LeRobot `v0.7.2` 中 `make_env()` 返回的 `LocalVectorEnv` 带 `canonical_observations=True`，需用 `prepare_canonical_observation`；且其 `render()` 直接读取 RGB 观测，纯关键点模式录屏需调底层 `gym.make(..., render_mode="rgb_array")` + `write_video`（已封装在 `lerobot-study/t1_diffusion_ablation.py --record-videos`）。
   4. 对几十 MB 以内的 Parquet 状态集，`LeRobotDataset.__getitem__` 单线程逐条索引易占满 95% CPU（`~2 step/s`），快速实验可预加载归一化张量到目标设备（MPS/CUDA），同时沿用官方 `Policy`、`Pre/PostProcessor` 与 `save_pretrained` 契约落盘。
   5. 无 `HF_TOKEN` 时超过 1 GB 的官方权重（如 `lerobot/diffusion_pusht`）易限速或 Xet 分片停滞；优先复用小数据集本地快训或已缓存权重。
+  6. `LeRobotDatasetMetadata(repo_id)` 在未传 `root` 时即使本地 `HF_LEROBOT_HUB_CACHE` 已有完整快照，仍会先发网络请求探测 Hub 版本；离线/弱网环境须像 `resolve_cached_dataset_root()` 一样显式传入 `HF_LEROBOT_HUB_CACHE/datasets--*/snapshots/*` 路径。
+  7. PyTorch MPS 尚未实现 `_sample_dirichlet`，采样 Flow Matching `Beta(1.5, 1.0)` 时间步时须复用官方 `sample_time_beta`（CPU 采样后迁移 MPS）；且将 `t ∈ [0, 1]` 灌入 `DiffusionSinusoidalPosEmb` 时必须乘以 `100.0` 对齐原生频带。
 
 ---
 
@@ -51,11 +53,12 @@
 | :---: | :--- | :--- | :---: |
 | **全景与生产机理** | `lerobot-study/README.md` | LeRobot `v0.7.2` 6 层架构、4 大核心抽象、`lerobot-eval` 5 阶段脉络，及生产界 VLA System 2 (`2B–7B`) / System 1 (`80M–500M`) / System 0 (`<10M/PID`) 异频架构与数据飞轮 | **已完成** |
 | **专题 1** | `lerobot-study/topics/01-diffusion-action-chunking.md`<br>`lerobot-study/t1_diffusion_train.py`<br>`lerobot-study/t1_diffusion_ablation.py`<br>`lerobot-study/results/topic01_*.json` | `4.22M` 1D-UNet 在 `pusht_keypoints`（206 ep）实测：ENV 归一化 A/B（`0.206 / 0%` → `0.955 / 55%`）、10 组 `DDPM vs DDIM` 帕累托（`DDIM-10` 提速 **9.7×** 至 `76.1 ms` 且成功率反超至 **55%**，`DDIM-2` 崩盘 `0%`）、6 组 `n_action_steps` 倒 U 曲线（`chunk=8` 峰值 `55%`，`chunk=1` `30%`，`chunk=12` `15%`）；同 `seed=1000` 由 `0.016 FAIL` 跃升至 `1.000 PASS`（258 步） | **已完成并沉淀** |
+| **专题 2（同底座 FM 对照）** | `lerobot-study/topics/02-diffusion-vs-flow-matching.md`<br>`lerobot-study/fm_runtime.py`<br>`lerobot-study/t2_flow_matching_train.py`<br>`lerobot-study/t2_flow_matching_ablation.py`<br>`lerobot-study/results/topic02_fm_*.json` | 完全相同 `4.22M` 1D-UNet / 7,000 steps 单一变量替换为官方 `flow_matching`（`NOISE_AT_ONE` + `Beta(1.5,1.0)` + `euler_integrate`）：收敛提前 1,000 步破零（`step=2000` `20% / 0.959` vs Diffusion `0% / 0.778`）；**60 回合跨 RNG 大考** `FM-1 (8.5ms)` 达 **`26.7% / 0.921`**（`DDIM-1: 0% / 0.107`）、`FM-2` 达 **`20.0% / 0.905`**（`DDIM-2: 5.0% / 0.360`）、`FM-5` 达 **`36.7% / 0.935`**（`DDIM-5: 28.3% / 0.915`）、`FM-10` 达 **`48.3% / 0.952`**；复现 `chunk=8` 倒 U 峰值（`55% / 0.975`）；`x₁=0` 零噪声诊断暴跌至 `5% / 15%` 实证高斯先验不可替代性 | **已完成并沉淀** |
 | **专题 2A** | 规划：`t2a_act_vs_diffusion.py` | **策略范式横评（ACT vs Diffusion vs Temporal Ensembling）**：在 ALOHA / PushT 上对比 CVAE Transformer 单次前向 vs 10 步去噪、多模态建模能力与 `temporal_ensemble_coeff` 消融 | **待开展** |
 | **专题 2B** | 规划：`t2b_rtc_zenoh_serving.py` | **生产级推理（Zenoh 远程推理 + RTC 异步前缀引导）**：双进程拉起 `lerobot-policy-server` 与客户端，注入 `50 / 150 / 300 ms` 延迟，量化对比同步阻塞队列与异步 RTC（`inference/rtc.py`）的尖峰延迟与轨迹平滑度 | **待开展** |
-| **专题 2C** | 规划：`t2c_vla_flow_matching.py` | **真 VLA 内部解剖（SmolVLA / π₀.₅ KV Cache + Flow Matching）**：实测 System 2 VLM 单次 Prefill 产出 KV Cache 与 System 1 Action Expert 10 步欧拉积分复用（含 `layer.crop()` 复位）的耗时占比，以及直路径在 `2/5/10` 步下对 DDIM 的稳定性优势 | **待开展** |
+| **专题 2C** | 规划：`t2c_vla_flow_matching.py` | **真 VLA 内部解剖（SmolVLA / π₀.₅ KV Cache + Flow Matching）**：实测 System 2 VLM 单次 Prefill 产出 KV Cache 与 System 1 Action Expert 10 步欧拉积分复用（含 `layer.crop()` 复位）与 `att_2d_masks` 耗时占比 | **下一优先（待用户确认启动）** |
 
-> 本机若保留了 `.local/topic01/`，其中已缓存 `step=7000` EMA Checkpoint 与 `seed 1000..1005` 对比回放 MP4；若为空，执行 `make lerobot-train && make lerobot-ablation && make lerobot-videos` 约 9 分钟可全量复现。
+> 本机若保留了 `.local/topic01/` 与 `.local/topic02_fm/`，其中已缓存两套 `step=7000` EMA Checkpoint 与对比回放 MP4；若为空，执行 `make lerobot-train && make lerobot-ablation` 与 `make lerobot-fm-train && make lerobot-fm-ablation && make lerobot-fm-diag` 即可全量复现。
 
 ---
 

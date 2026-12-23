@@ -31,7 +31,7 @@ from lerobot.envs import (
 )
 from lerobot.policies import make_policy, make_pre_post_processors
 from lerobot.policies.diffusion import DiffusionConfig, DiffusionPolicy
-from lerobot.utils.constants import ACTION, OBS_ENV_STATE, OBS_STATE
+from lerobot.utils.constants import ACTION, HF_LEROBOT_HUB_CACHE, OBS_ENV_STATE, OBS_STATE
 from lerobot.utils.feature_utils import dataset_to_policy_features
 
 
@@ -52,6 +52,21 @@ def sync_device(device: torch.device) -> None:
         torch.cuda.synchronize()
     elif device.type == "mps":
         torch.mps.synchronize()
+
+
+def resolve_cached_dataset_root(repo_id: str) -> Path | None:
+    """优先复用本地 ``HF_LEROBOT_HUB_CACHE`` 快照，避免离线/弱网环境卡死在 Hub 元数据探测。"""
+    snapshots_dir = HF_LEROBOT_HUB_CACHE / f"datasets--{repo_id.replace('/', '--')}" / "snapshots"
+    if not snapshots_dir.is_dir():
+        return None
+    candidates = [
+        p
+        for p in snapshots_dir.iterdir()
+        if p.is_dir() and (p / "meta" / "info.json").is_file() and (p / "data").is_dir()
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda p: p.stat().st_mtime)
 
 
 def load_keypoint_windows(
@@ -225,7 +240,10 @@ def main() -> None:
     args.curve_out.parent.mkdir(parents=True, exist_ok=True)
 
     t_load0 = time.perf_counter()
-    meta = LeRobotDatasetMetadata("lerobot/pusht_keypoints")
+    meta = LeRobotDatasetMetadata(
+        "lerobot/pusht_keypoints",
+        root=resolve_cached_dataset_root("lerobot/pusht_keypoints"),
+    )
     env_cfg = PushtEnvConfig(obs_type="environment_state_agent_pos", episode_length=300)
 
     if args.resume_from is not None:

@@ -71,3 +71,39 @@ make lerobot-train      # 在 MPS 上完成 7,000 步 PushT Keypoints EMA 训练
 make lerobot-ablation   # 在 20 组固定种子上复现全部 16 组消融矩阵 (-> .local/topic01/ablation.json)
 make lerobot-videos     # 导出 seed 1000..1005 对比回放 MP4 (-> .local/topic01/videos/)
 ```
+
+---
+
+## 专题 #2：同底座 Diffusion vs. Flow Matching 严格受控对照实验
+
+- **测试日期**：2026-12-23
+- **测试平台**：与专题 #1 完全一致（Apple M4 Pro / 24 GB / PyTorch `2.15.0` MPS / LeRobot `0.7.2`）
+- **控制变量**：完全相同的 `4,217,218` 参数 1D-UNet 底座、`lerobot/pusht_keypoints`（24,208 窗口 + `ENV: MIN_MAX`）、7,000 steps Cosine LR + EMA `0.995`；**仅替换**损失函数与采样器为 LeRobot 官方 `flow_matching` 原语（`NOISE_AT_ONE` + `Beta(1.5, 1.0)` + `time * 100.0` + `euler_integrate`）
+- **深度分析报告**：[topics/02-diffusion-vs-flow-matching.md](topics/02-diffusion-vs-flow-matching.md)
+- **原始数据快照**：[results/topic02_fm_train_curve.json](results/topic02_fm_train_curve.json)、[results/topic02_fm_ablation.json](results/topic02_fm_ablation.json)、[results/topic02_fm_diagnostics.json](results/topic02_fm_diagnostics.json)
+
+### 2.1 低步数跨随机种子大考（`3 RNG × 20 PushT 种子 = 60 回合`，`chunk=8`）
+
+| 步数 `N` | 单 Chunk 延迟 (`B=1` MPS) | 理论上限 Hz | DDIM (60ep 均值 `succ` / `maxR`) | **EulerFM (60ep 均值 `succ` / `maxR`)** | Flow Matching 净收益 |
+| ---: | ---: | ---: | ---: | ---: | :--- |
+| **`1`** | **8.5 ms** | **944 Hz** | `0.0%` / `0.107`（完全失效） | **`26.7%` / `0.921`** | **`+26.7%` / `+0.814`（1 步打平 DDIM-5）** |
+| **`2`** | **17.0 ms** | **470 Hz** | `5.0%` / `0.360`（断崖崩盘） | **`20.0%` / `0.905`** *(单种子最高 50%)* | **`+15.0%` / `+0.545`（成功率 4×）** |
+| **`3`** | **25.3 ms** | **316 Hz** | `11.7%` / `0.809` | **`20.0%` / `0.869`** | **`+8.3%` / `+0.060`** |
+| **`5`** | **41.6 ms** | **192 Hz** | `28.3%` / `0.915` | **`36.7%` / `0.935`** | **`+8.4%` / `+0.020`** |
+| **`10` ★** | **82.4 ms** | **97 Hz** | `46.7%` / `0.963` `[35–55%]` | **`48.3%` / `0.952`** `[45–55%]` | **`+1.6%` 且跨种子更稳** |
+
+### 2.2 关键机理补充实测
+
+- **训练收敛提速**：Flow Matching 在 `step=2000` 即达到 `20% / maxR=0.959`（Diffusion 同步为 `0% / maxR=0.778`），提前 **1,000 步（5.3 epochs）** 破零；`step=7000` 在线 10 种子探针达 `40% / 0.917`（Diffusion 为 `30% / 0.889`）。
+- **Action Chunk 倒 U 规律复现**：`FM-10` 下 `chunk = 1 / 2 / 4 / 8 / 12 / 15` 对应成功率 **`15% / 25% / 25% / 55% ★ / 30% / 15%`**（`chunk=8` 时 `maxR=0.975`），与 `DDIM-10` 峰值完全重合。
+- **高斯先验不可替代性（`x₁ = 0` 诊断）**：将初始噪声强行置零（`x₁ = 0`）后，`FM-5` 与 `FM-10` 成功率从 `36.7% / 48.3%` **暴跌至 `5.0% / 15.0%`**，实证高维球壳先验 $\mathcal{N}(0, I)$ 对多模态对称破缺与流形内积分不可或缺。
+
+### 2.3 复现命令
+
+```bash
+cd labs/vla-lab
+make lerobot-fm-train     # 同底座 7,000 步 Flow Matching EMA 训练 (-> .local/topic02_fm/)
+make lerobot-fm-ablation  # 20 种子 Euler 步数 + Action Chunk 视野消融与横向对比
+make lerobot-fm-diag      # 60 回合跨 RNG 稳定性 + 噪声发散度 + x1=0 诊断
+make lerobot-fm-videos    # 导出 FM-2 & FM-10 (seed 1000..1005) 对比回放 MP4
+```

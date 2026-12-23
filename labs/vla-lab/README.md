@@ -30,12 +30,16 @@ labs/vla-lab/
 │   └── run_all.py                  # 一键顺序运行 6 专题并生成 .local/openvla-study-summary.md
 ├── lerobot-study/                  # LeRobot v0.7.2 架构、VLA 生产机理与实机 MPS 消融专题
 │   ├── README.md                   # LeRobot 6 层架构、E2E 评测脉络、VLA System 2/1 生产全景与源码导航
-│   ├── RESULTS.md                  # 专题 #1 实测总账（ENV 归一化 A/B + 16 组消融实测数据）
+│   ├── RESULTS.md                  # 专题 #1 & #2 实测总账（ENV 归一化 + DDPM/DDIM vs Flow Matching 对照）
 │   ├── topics/
-│   │   └── 01-diffusion-action-chunking.md  # 专题 #1 完整研究报告（含 Flow Matching 源码桥接与 3 工程坑）
-│   ├── results/                    # 轻量去敏实验 JSON 快照（topic01_ablation / train_curve）
+│   │   ├── 01-diffusion-action-chunking.md    # 专题 #1：Diffusion Policy 收敛与 16 组消融报告
+│   │   └── 02-diffusion-vs-flow-matching.md   # 专题 #2：同底座 Diffusion vs. Flow Matching 60 回合受控对照
+│   ├── results/                    # 轻量去敏实验 JSON 快照（topic01_* / topic02_fm_*）
+│   ├── fm_runtime.py               # 同底座 Flow Matching 适配层（NOISE_AT_ONE + Beta + euler_integrate）
 │   ├── t1_diffusion_train.py       # 专题 #1: PushT Keypoints DiffusionPolicy 快速 EMA 训练与归一化对照
-│   └── t1_diffusion_ablation.py    # 专题 #1: 16 组 DDPM/DDIM 步数 + Action Chunk 视野消融与 MP4 录像导出
+│   ├── t1_diffusion_ablation.py    # 专题 #1: 16 组 DDPM/DDIM 步数 + Action Chunk 视野消融与 MP4 录像导出
+│   ├── t2_flow_matching_train.py   # 专题 #2: 同底座 Flow Matching 7,000 步 EMA 训练脚本
+│   └── t2_flow_matching_ablation.py# 专题 #2: Euler 步数消融、60 回合跨 RNG 稳定性诊断与对比录屏
 └── scripts/
     ├── setup.sh                    # 两仓浅克隆/快进拉取、uv sync 构建隔离环境与体检
     ├── lerobot_sim_smoke.py        # PushT / ALOHA / MetaWorld 三套仿真闭环冒烟与录像导出
@@ -81,12 +85,15 @@ make openvla-topic TOPIC=t1
 
 # 10. LeRobot 专题 #1：PushT Keypoints Diffusion EMA 训练 + 16 组 DDPM/DDIM & Chunk 消融 + 回放视频
 make lerobot-train && make lerobot-ablation && make lerobot-videos
+
+# 11. LeRobot 专题 #2：同底座 Flow Matching EMA 训练 + 60 回合跨 RNG 稳定性对照 + FM-2/10 对比视频
+make lerobot-fm-train && make lerobot-fm-ablation && make lerobot-fm-diag && make lerobot-fm-videos
 ```
 
 深度研究入口：
 - 多 Agent 双线交接台账：[AGENTS.md](AGENTS.md)
 - OpenVLA 架构与 6 专题：[openvla-study/README.md](openvla-study/README.md)
-- LeRobot 架构与 VLA 生产全景：[lerobot-study/README.md](lerobot-study/README.md) · [lerobot-study/RESULTS.md](lerobot-study/RESULTS.md) · [专题 #1 报告](lerobot-study/topics/01-diffusion-action-chunking.md)
+- LeRobot 架构与 VLA 生产全景：[lerobot-study/README.md](lerobot-study/README.md) · [lerobot-study/RESULTS.md](lerobot-study/RESULTS.md) · [专题 #1 报告](lerobot-study/topics/01-diffusion-action-chunking.md) · [专题 #2 报告](lerobot-study/topics/02-diffusion-vs-flow-matching.md)
 
 ---
 

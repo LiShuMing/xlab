@@ -5,29 +5,30 @@
 
 - 实测实验总账：[RESULTS.md](RESULTS.md)
 - 专题 #1 深度报告：[topics/01-diffusion-action-chunking.md](topics/01-diffusion-action-chunking.md)
-- 原始去敏实验快照：[results/topic01_ablation.json](results/topic01_ablation.json) · [results/topic01_train_curve.json](results/topic01_train_curve.json) · [results/topic01_train_curve_no_env_norm.json](results/topic01_train_curve_no_env_norm.json)
+- 专题 #2 深度报告：[topics/02-diffusion-vs-flow-matching.md](topics/02-diffusion-vs-flow-matching.md)（同底座 Diffusion vs. Flow Matching 严格对照）
+- 原始去敏实验快照：[topic01_ablation.json](results/topic01_ablation.json) · [topic01_train_curve.json](results/topic01_train_curve.json) · [topic02_fm_ablation.json](results/topic02_fm_ablation.json) · [topic02_fm_diagnostics.json](results/topic02_fm_diagnostics.json)
 - 后续 Agent 续接台账：[../AGENTS.md](../AGENTS.md)
 
 ---
 
-## 快速开始（复现专题 #1）
+## 快速开始（复现专题 #1 & 专题 #2）
 
 前置条件：已完成 `make -C labs/vla-lab sync-lerobot`（`$LEROBOT_DIR/.venv` 含 Python 3.12+、PyTorch MPS/CUDA、`pusht` / `aloha` / `diffusion` / `smolvla` / `remote`）。
 
 ```bash
 cd labs/vla-lab
 
-# 1. 在 MPS/CUDA 上复现专题 #1 PushT Keypoints Diffusion EMA 训练（7,000 步 -> .local/topic01/）
+# 专题 #1：Diffusion Policy（7,000 步 EMA + 16 组消融 + 对比回放 MP4）
 make lerobot-train
-
-# 2. （可选）复现未配 ENV 归一化的 FiLM 失效对照组（3,000 步）
-make lerobot-train-buggy
-
-# 3. 在 20 组固定随机种子上跑 16 组受控消融（DDPM/DDIM 步数 + Action Chunk 视野）
+make lerobot-train-buggy   # 可选：复现漏配 ENV 归一化对照组（3,000 步）
 make lerobot-ablation
-
-# 4. 导出 seed 1000..1005 高清 384x384 对比回放 MP4（-> .local/topic01/videos/）
 make lerobot-videos
+
+# 专题 #2：同底座 Flow Matching（7,000 步 EMA + Euler 消融 + 60 回合跨种子诊断 + FM-2/10 录像）
+make lerobot-fm-train
+make lerobot-fm-ablation
+make lerobot-fm-diag
+make lerobot-fm-videos
 ```
 
 ---

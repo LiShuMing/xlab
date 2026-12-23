@@ -14,7 +14,7 @@ TASK        ?=
 EPISODES    ?= 5
 TOPIC       ?= t1
 
-.PHONY: help doctor check-env clone pull sync-lerobot sync-openvla smoke-sim bench-latency openvla-anatomy openvla-flow openvla-topic openvla-study lerobot-train lerobot-train-buggy lerobot-ablation lerobot-videos blackbox-demo blackbox-compare eval-policy serve-env clean
+.PHONY: help doctor check-env clone pull sync-lerobot sync-openvla smoke-sim bench-latency openvla-anatomy openvla-flow openvla-topic openvla-study lerobot-train lerobot-train-buggy lerobot-ablation lerobot-videos lerobot-fm-train lerobot-fm-ablation lerobot-fm-diag lerobot-fm-videos blackbox-demo blackbox-compare eval-policy serve-env clean
 
 help:
 	@echo "vla-lab targets (LEROBOT_DIR=$(LEROBOT_DIR), OPENVLA_DIR=$(OPENVLA_DIR)):"
@@ -30,6 +30,10 @@ help:
 	@echo "  make lerobot-train-buggy [STEPS=3000]     # LeRobot 专题 1: 复现漏配 ENV 归一化对照组 (-> .local/topic01/)"
 	@echo "  make lerobot-ablation [EPISODES=20]       # LeRobot 专题 1: 16 组 DDPM/DDIM 步数 + Action Chunk 视野消融"
 	@echo "  make lerobot-videos                       # LeRobot 专题 1: 导出 seed 1000..1005 高清对比回放 MP4"
+	@echo "  make lerobot-fm-train [STEPS=7000]        # LeRobot 专题 2: 同底座 Flow Matching EMA 训练 (-> .local/topic02_fm/)"
+	@echo "  make lerobot-fm-ablation [EPISODES=20]    # LeRobot 专题 2: Euler 步数 + Action Chunk 消融及与 DDIM 横向对比"
+	@echo "  make lerobot-fm-diag [EPISODES=20]        # LeRobot 专题 2: 60 回合跨 RNG 稳定性 + 噪声发散度 + x1=0 诊断"
+	@echo "  make lerobot-fm-videos                    # LeRobot 专题 2: 导出 FM-2 / FM-10 (seed 1000..1005) 对比回放 MP4"
 	@echo "  make smoke-sim [ENV=all|aloha|pusht|metaworld] [STEPS=30]"
 	@echo "                                            # 运行 LeRobot 仿真闭环冒烟并导出实测录像 (-> .local/)"
 	@echo "  make bench-latency [ENV=aloha]            # 延迟注入与 Action Chunking 抖动微实验 (-> .local/)"
@@ -129,6 +133,39 @@ lerobot-videos:
 	"$(LEROBOT_PY)" lerobot-study/t1_diffusion_ablation.py \
 	  --ckpt "$(LOCAL_DIR)/topic01/checkpoints/pretrained_model" \
 	  --record-videos --video-dir "$(LOCAL_DIR)/topic01/videos"
+
+lerobot-fm-train:
+	@test -x "$(LEROBOT_PY)" || (echo "ERROR: missing $(LEROBOT_PY); run 'make sync-lerobot' first"; exit 1)
+	@mkdir -p "$(LOCAL_DIR)/topic02_fm"
+	"$(LEROBOT_PY)" lerobot-study/t2_flow_matching_train.py \
+	  --steps "$(if $(filter 30,$(STEPS)),7000,$(STEPS))" \
+	  --out-dir "$(LOCAL_DIR)/topic02_fm/checkpoints/pretrained_model" \
+	  --curve-out "$(LOCAL_DIR)/topic02_fm/train_curve.json"
+
+lerobot-fm-ablation:
+	@test -x "$(LEROBOT_PY)" || (echo "ERROR: missing $(LEROBOT_PY); run 'make sync-lerobot' first"; exit 1)
+	@mkdir -p "$(LOCAL_DIR)/topic02_fm"
+	"$(LEROBOT_PY)" lerobot-study/t2_flow_matching_ablation.py \
+	  --ckpt "$(LOCAL_DIR)/topic02_fm/checkpoints/pretrained_model" \
+	  --episodes "$(if $(filter 5,$(EPISODES)),20,$(EPISODES))" \
+	  --out "$(LOCAL_DIR)/topic02_fm/ablation.json" \
+	  --baseline-json lerobot-study/results/topic01_ablation.json
+
+lerobot-fm-diag:
+	@test -x "$(LEROBOT_PY)" || (echo "ERROR: missing $(LEROBOT_PY); run 'make sync-lerobot' first"; exit 1)
+	@mkdir -p "$(LOCAL_DIR)/topic02_fm"
+	"$(LEROBOT_PY)" lerobot-study/t2_flow_matching_ablation.py \
+	  --ckpt "$(LOCAL_DIR)/topic02_fm/checkpoints/pretrained_model" \
+	  --baseline-ckpt "$(LOCAL_DIR)/topic01/checkpoints/pretrained_model" \
+	  --episodes "$(if $(filter 5,$(EPISODES)),20,$(EPISODES))" \
+	  --run-diagnostics --diag-out "$(LOCAL_DIR)/topic02_fm/diagnostics.json"
+
+lerobot-fm-videos:
+	@test -x "$(LEROBOT_PY)" || (echo "ERROR: missing $(LEROBOT_PY); run 'make sync-lerobot' first"; exit 1)
+	@mkdir -p "$(LOCAL_DIR)/topic02_fm"
+	"$(LEROBOT_PY)" lerobot-study/t2_flow_matching_ablation.py \
+	  --ckpt "$(LOCAL_DIR)/topic02_fm/checkpoints/pretrained_model" \
+	  --record-videos --video-steps 2,10 --video-dir "$(LOCAL_DIR)/topic02_fm/videos"
 
 blackbox-demo:
 	@test -x "$(LEROBOT_PY)" || (echo "ERROR: missing $(LEROBOT_PY); run 'make sync-lerobot' first"; exit 1)
