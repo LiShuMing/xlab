@@ -19,6 +19,19 @@ func NewServerListWatch(server *apiserver.Server, resource string) *ServerListWa
 	return &ServerListWatch{server: server, resource: resource}
 }
 
+// Terminated reports whether the backing store is permanently closed or the
+// configured REST resource does not exist, allowing the Reflector to exit
+// cleanly rather than spinning on relists forever.
+func (slw *ServerListWatch) Terminated() bool {
+	if slw.server == nil {
+		return true
+	}
+	if !slw.server.IsKnownResource(slw.resource) {
+		return true
+	}
+	return slw.server.Storage().Closed()
+}
+
 // List implements ListWatch using the store's atomic snapshot+revision.
 func (slw *ServerListWatch) List() ([]apis.Object, uint64) {
 	return slw.server.Storage().ListWithRevision("/" + slw.resource + "/")

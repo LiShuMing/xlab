@@ -25,10 +25,18 @@ import (
 	"context"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/apis"
 	"github.com/LiShuMing/xlab/labs/k8s-lab/internal/store"
 )
+
+// terminationChecker is an optional extension implemented by ListWatch sources
+// (such as ServerListWatch) that can report permanent termination (closed store
+// or unknown resource) distinct from transient watch disconnects.
+type terminationChecker interface {
+	Terminated() bool
+}
 
 // ListWatch abstracts the two apiserver operations a Reflector needs,
 // mirroring client-go's cache.ListerWatcher. Depending on this interface
@@ -126,22 +134,36 @@ func (c *Cache) Len() int {
 	return len(c.objects)
 }
 
-// replace swaps in a fresh snapshot. Called by the Reflector after LIST; it
-// discards any stale view, exactly like client-go's cache.Replace.
-func (c *Cache) replace(objects []apis.Object) {
+// replace swaps in a fresh snapshot and returns deep copies of any previously
+// cached objects that disappeared in the new snapshot (sorted by key). Called
+// by the Reflector after LIST so relist drops still surface Delete callbacks.
+func (c *Cache) replace(objects []apis.Object) []apis.Object {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.objects = make(map[string]apis.Object, len(objects))
+	next := make(map[string]apis.Object, len(objects))
 	for _, obj := range objects {
-		c.objects[keyOf(obj)] = obj
+		next[keyOf(obj)] = copyObj(obj)
 	}
+	var removedKeys []string
+	for k := range c.objects {
+		if _, ok := next[k]; !ok {
+			removedKeys = append(removedKeys, k)
+		}
+	}
+	sort.Strings(removedKeys)
+	removed := make([]apis.Object, 0, len(removedKeys))
+	for _, k := range removedKeys {
+		removed = append(removed, copyObj(c.objects[k]))
+	}
+	c.objects = next
+	return removed
 }
 
 // upsert stores one object (Added/Modified event).
 func (c *Cache) upsert(key string, obj apis.Object) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.objects[key] = obj
+	c.objects[key] = copyObj(obj)
 }
 
 // remove deletes one object (Deleted event).
@@ -157,8 +179,10 @@ type Informer struct {
 	lw    ListWatch
 	cache *Cache
 
-	hmu      sync.RWMutex // guards handlers
-	handlers []ResourceEventHandler
+	hmu            sync.RWMutex // guards handlers, relistHandlers, and seeded
+	handlers       []ResourceEventHandler
+	relistHandlers []func(rv uint64)
+	seeded         bool
 
 	mu     sync.RWMutex
 	lastRV uint64 // revision of the most recent applied state
@@ -208,33 +232,100 @@ func (in *Informer) LastResourceVersion() uint64 {
 // revision, so watch breaks (channel close) cost one relist and no
 // correctness — the defining trade-off of level-triggered systems.
 func (in *Informer) Run(ctx context.Context) {
+	const (
+		initialBackoff = 2 * time.Millisecond
+		maxBackoff     = 100 * time.Millisecond
+	)
+	var backoff time.Duration
 	for {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || in.isTerminated() {
 			return
 		}
-		in.listAndWatch(ctx)
+		delivered := in.listAndWatch(ctx)
+		if ctx.Err() != nil || in.isTerminated() {
+			return
+		}
+		if delivered {
+			backoff = 0
+			continue
+		}
+		// A single transient watch break (e.g. compaction gap or test-injected
+		// disconnect) relists immediately; repeated consecutive empty closes
+		// back off so a broken source cannot busy-spin the Reflector.
+		if backoff == 0 {
+			backoff = initialBackoff
+			continue
+		}
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		backoff = min(backoff*2, maxBackoff)
 	}
 }
 
-// listAndWatch performs one LIST+WATCH cycle. It returns when the context is
-// cancelled or the watch channel closes (server-side cancellation or a
-// force-closed slow consumer), after which Run relists.
-func (in *Informer) listAndWatch(ctx context.Context) {
+func (in *Informer) isTerminated() bool {
+	if tc, ok := in.lw.(terminationChecker); ok {
+		return tc.Terminated()
+	}
+	return false
+}
+
+// listAndWatch performs one LIST+WATCH cycle. It returns true when at least
+// one watch event was received before the watch closed (indicating a healthy
+// stream rather than an immediate close loop).
+func (in *Informer) listAndWatch(ctx context.Context) bool {
 	// LIST: atomically get a consistent snapshot and its revision.
 	objs, rv := in.lw.List()
-	in.cache.replace(objs)
+	removed := in.cache.replace(objs)
 	in.mu.Lock()
 	in.lastRV = rv
 	in.hasSynced = true
 	in.mu.Unlock()
 	in.syncOnce.Do(func() { close(in.syncedCh) })
 
+	// Capture the handler slice and mark seeded under hmu so any handler added
+	// concurrently either joins this initial delivery or sees seeded=true and
+	// replays the already-replaced cache in AddHandler.
+	in.hmu.Lock()
+	in.seeded = true
+	handlers := make([]ResourceEventHandler, len(in.handlers))
+	copy(handlers, in.handlers)
+	relistHooks := make([]func(uint64), len(in.relistHandlers))
+	copy(relistHooks, in.relistHandlers)
+	in.hmu.Unlock()
+
+	// Deliver Deletes for objects that vanished between the previous cache and
+	// this relist snapshot so controllers re-enqueue affected owners.
+	for _, oldObj := range removed {
+		key := keyOf(oldObj)
+		for _, h := range handlers {
+			h.OnDelete(key, copyObj(oldObj))
+		}
+	}
+
 	// Fire OnAdd for the seeded objects so controllers that enqueue on
 	// add reconcile the world as it already exists at startup. client-go
 	// does the same: initial list items are delivered as Adds.
 	for _, obj := range objs {
 		key := keyOf(obj)
-		in.dispatchAdd(key, obj)
+		for _, h := range handlers {
+			h.OnAdd(key, copyObj(obj))
+		}
+	}
+
+	// Notify relist hooks with the authoritative snapshot revision so
+	// controllers can retire expectations for short-lived objects already
+	// reflected in this snapshot.
+	for _, fn := range relistHooks {
+		fn(rv)
+	}
+
+	if ctx.Err() != nil || in.isTerminated() {
+		return false
 	}
 
 	// WATCH from the list revision: every later change arrives exactly once
@@ -242,16 +333,18 @@ func (in *Informer) listAndWatch(ctx context.Context) {
 	ch, stop := in.lw.Watch(rv)
 	defer stop()
 
+	delivered := false
 	for {
 		select {
 		case <-ctx.Done():
-			return
+			return delivered
 		case ev, ok := <-ch:
 			if !ok {
 				// Watch broke: relist. This is normal, not an error —
 				// compaction and server restarts do it in real clusters.
-				return
+				return delivered
 			}
+			delivered = true
 			in.applyEvent(ev)
 		}
 	}
@@ -286,30 +379,59 @@ func (in *Informer) applyEvent(ev store.WatchEvent) {
 }
 
 // AddHandler registers an extra handler after construction, mirroring
-// client-go's SharedInformer.AddEventHandler. Handlers run in registration
-// order on the Reflector goroutine. Safe to call concurrently with Run.
+// client-go's SharedInformer.AddEventHandler. If the informer has already
+// completed its initial LIST, the new handler is immediately seeded with
+// deep-copied OnAdd notifications for all currently cached objects (outside
+// the lock so callbacks remain re-entrant). Safe to call concurrently with Run.
 func (in *Informer) AddHandler(h ResourceEventHandler) {
 	in.hmu.Lock()
-	defer in.hmu.Unlock()
 	in.handlers = append(in.handlers, h)
+	var seed []apis.Object
+	if in.seeded {
+		// Lock order is strictly hmu -> cache.mu (Cache never calls Informer).
+		seed = in.cache.List()
+	}
+	in.hmu.Unlock()
+
+	for _, obj := range seed {
+		h.OnAdd(keyOf(obj), obj)
+	}
+}
+
+// AddRelistHandler registers a callback invoked after every LIST/relist cache
+// replacement completes, passing the snapshot's authoritative resourceVersion.
+func (in *Informer) AddRelistHandler(fn func(rv uint64)) {
+	if fn == nil {
+		return
+	}
+	in.hmu.Lock()
+	in.relistHandlers = append(in.relistHandlers, fn)
+	in.hmu.Unlock()
 }
 
 func (in *Informer) dispatchAdd(key string, obj apis.Object) {
 	for _, h := range in.snapshotHandlers() {
-		h.OnAdd(key, obj)
+		h.OnAdd(key, copyObj(obj))
 	}
 }
 
 func (in *Informer) dispatchUpdate(key string, oldObj, newObj apis.Object) {
 	for _, h := range in.snapshotHandlers() {
-		h.OnUpdate(key, oldObj, newObj)
+		h.OnUpdate(key, copyObj(oldObj), copyObj(newObj))
 	}
 }
 
 func (in *Informer) dispatchDelete(key string, obj apis.Object) {
 	for _, h := range in.snapshotHandlers() {
-		h.OnDelete(key, obj)
+		h.OnDelete(key, copyObj(obj))
 	}
+}
+
+func copyObj(obj apis.Object) apis.Object {
+	if obj == nil {
+		return nil
+	}
+	return obj.DeepCopyObject()
 }
 
 // snapshotHandlers copies the handler slice so dispatch never holds the lock

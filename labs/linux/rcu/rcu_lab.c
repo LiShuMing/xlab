@@ -25,11 +25,12 @@
  * CPU that refuses to run any code -- that case is caught by a *peer CPU's*
  * timer tick, not by the kthread.
  *
- * Build:  make -C labs/linux rcu        # 产物：labs/linux/bin/rcu_lab
+ * Build:  make -C labs/linux rcu        # output: labs/linux/bin/rcu_lab
  * Run:    ./labs/linux/bin/rcu_lab      # all three scenarios
  */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <limits.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -41,8 +42,17 @@
 #include <unistd.h>
 
 #define MAX_TASKS 8
+#define SIGVAL_IDX_BITS 8
+#define SIGVAL_IDX_MASK ((uintptr_t)((1U << SIGVAL_IDX_BITS) - 1U))
+
+/* C11 §7.14.1.1p5: only always-lock-free atomics are async-signal-safe. */
+_Static_assert(ATOMIC_INT_LOCK_FREE == 2 && ATOMIC_LONG_LOCK_FREE == 2,
+               "sigrcu_handler requires always lock-free atomic_int and atomic_long");
+_Static_assert(MAX_TASKS <= (1 << SIGVAL_IDX_BITS), "SIGVAL_IDX_BITS must cover MAX_TASKS");
 
 /* ---- what the kernel keeps per CPU (struct rcu_data) -------------------- */
+typedef enum { NORMAL, BUSY_UNMASKED, BUSY_BLOCKED } cpu_mode_t;
+
 typedef struct {
     pthread_t tid;
     const char* name;
@@ -51,34 +61,90 @@ typedef struct {
     atomic_int self_qs;   /* reported on its own vs. forced */
     atomic_int forced_qs; /* reported from the signal handler */
     int mode;             /* how this "CPU" behaves */
+    int started;          /* non-zero once pthread_create succeeded (main thread) */
 } rcu_cpu_t;
-
-typedef enum { NORMAL, BUSY_UNMASKED, BUSY_BLOCKED } cpu_mode_t;
 
 typedef struct {
     int idx;
     cpu_mode_t mode;
+    pthread_mutex_t mu;
+    pthread_cond_t cv;
+    int ready;
+    int init_err;
 } reader_arg_t;
 
 static rcu_cpu_t cpus[MAX_TASKS];
-static int nr_cpus;
+static atomic_int nr_cpus;
 
 /* ---- what the kernel keeps globally (struct rcu_state) ------------------ */
 static atomic_long gp_seq;       /* current grace-period sequence */
-static atomic_long force_target; /* GP the kthread is trying to close */
+static atomic_long force_target; /* active GP the kthread is trying to close (0 if idle) */
 
 static atomic_int g_stop;
-static atomic_int g_in_gp;
 static atomic_long g_gp_start;
 static atomic_long g_stall_deadline; /* rcu_state.jiffies_stall */
-static atomic_int g_stall_claimed;   /* cmpxchg() winner in check_cpu_stall() */
+static atomic_int g_gp_nr_cpus;      /* CPU count snapshot for the active GP */
+
+/*
+ * Sequence-tagged stall lifecycle word replacing separate untagged g_in_gp and
+ * g_stall_claimed booleans so cross-GP TOCTOU, phantom stalls, and torn
+ * metadata reads cannot happen:
+ *   0                         -> STALL_PHASE_IDLE (no active GP)
+ *   (target << 2) | ACTIVE    -> GP `target` active, stall unclaimed
+ *   (target << 2) | REPORTING -> winning ticker is reading metadata & logging
+ *   (target << 2) | REPORTED  -> winning ticker finished; gp_round() may exit
+ */
+enum {
+    STALL_PHASE_IDLE = 0,
+    STALL_PHASE_ACTIVE = 1,
+    STALL_PHASE_REPORTING = 2,
+    STALL_PHASE_REPORTED = 3,
+};
+static atomic_long g_stall_state;
 
 static long stall_ms = 500;    /* scaled-down rcu_cpu_stall_timeout */
 static long first_fqs_ms = 50; /* jiffies_till_first_fqs */
 
-static volatile sig_atomic_t handler_reported[MAX_TASKS];
+/* Monotonic GP sequence last recorded by sigrcu_handler() for each CPU. */
+static atomic_long handler_reported[MAX_TASKS];
+
+/* Per-thread CPU slot index so sigrcu_handler() verifies target-thread delivery. */
+static _Thread_local int tls_cpu_idx = -1;
 
 static long t_start;
+
+static inline long stall_state_make(long target, int phase) {
+    return (long)(((unsigned long)target << 2) | ((unsigned long)phase & 3UL));
+}
+
+static inline long stall_state_target(long st) {
+    return (long)((unsigned long)st >> 2);
+}
+
+static inline int stall_state_phase(long st) {
+    return (int)((unsigned long)st & 3UL);
+}
+
+static inline void* encode_sigval(long target, int idx) {
+    uintptr_t raw = ((uintptr_t)target << SIGVAL_IDX_BITS) | ((uintptr_t)idx & SIGVAL_IDX_MASK);
+    return (void*)raw;
+}
+
+/* Advance *dst monotonically to at least val; async-signal-safe when lock-free. */
+static void atomic_advance_max(atomic_long* dst, long val) {
+    long cur = atomic_load_explicit(dst, memory_order_acquire);
+    while (val > cur) {
+        if (atomic_compare_exchange_weak_explicit(dst, &cur, val, memory_order_acq_rel,
+                                                  memory_order_acquire)) {
+            break;
+        }
+    }
+}
+
+static const char* err_str(int errnum, char* buf, size_t buflen) {
+    /* _GNU_SOURCE selects the GNU strerror_r() variant returning char*. */
+    return strerror_r(errnum, buf, buflen);
+}
 
 static long now_ms(void) {
     struct timespec ts;
@@ -99,7 +165,34 @@ static void logmsg(const char* fmt, ...) {
 static void sigrcu_handler(int sig, siginfo_t* info, void* uc) {
     (void)sig;
     (void)uc;
-    int idx = (int)(intptr_t)info->si_value.sival_ptr;
+    int saved_errno = errno;
+
+    /* Reject external, non-queued, or malformed signals before indexing cpus[]. */
+    if (!info || info->si_code != SI_QUEUE || info->si_pid != getpid()) {
+        errno = saved_errno;
+        return;
+    }
+
+    uintptr_t raw = (uintptr_t)info->si_value.sival_ptr;
+    uintptr_t raw_idx = raw & SIGVAL_IDX_MASK;
+    uintptr_t raw_target = raw >> SIGVAL_IDX_BITS;
+    if (raw_idx >= MAX_TASKS || raw_target == 0 || raw_target > (uintptr_t)LONG_MAX) {
+        errno = saved_errno;
+        return;
+    }
+
+    int idx = (int)raw_idx;
+    if (idx >= atomic_load_explicit(&nr_cpus, memory_order_acquire) || tls_cpu_idx != idx) {
+        errno = saved_errno;
+        return;
+    }
+
+    long sig_target = (long)raw_target;
+    if (sig_target != atomic_load_explicit(&force_target, memory_order_acquire)) {
+        errno = saved_errno;
+        return;
+    }
+
     rcu_cpu_t* c = &cpus[idx];
 
     /*
@@ -107,15 +200,21 @@ static void sigrcu_handler(int sig, siginfo_t* info, void* uc) {
      * rcu_preempt_blocked_readers_cgp()).  A loop that blocks signals never
      * receives us at all -- that is the stall case.
      */
-    if (atomic_load(&c->in_read) == 0) {
-        long t = atomic_load(&force_target);
-        long cur = atomic_load(&c->qs_seq);
-        if (t > cur) {
-            atomic_store(&c->qs_seq, t);
-            atomic_fetch_add(&c->forced_qs, 1);
-            handler_reported[idx] = 1;
+    if (atomic_load_explicit(&c->in_read, memory_order_acquire) == 0) {
+        long cur = atomic_load_explicit(&c->qs_seq, memory_order_acquire);
+        while (sig_target > cur &&
+               atomic_load_explicit(&force_target, memory_order_acquire) == sig_target) {
+            if (atomic_compare_exchange_weak_explicit(&c->qs_seq, &cur, sig_target,
+                                                      memory_order_acq_rel,
+                                                      memory_order_acquire)) {
+                atomic_fetch_add_explicit(&c->forced_qs, 1, memory_order_relaxed);
+                atomic_advance_max(&handler_reported[idx], sig_target);
+                break;
+            }
         }
     }
+
+    errno = saved_errno;
 }
 
 /*
@@ -129,94 +228,186 @@ static void sigrcu_handler(int sig, siginfo_t* info, void* uc) {
  * them.
  */
 static void maybe_check_stall(int ticker_idx) {
-    if (!atomic_load(&g_in_gp)) return;
-    if (now_ms() < atomic_load(&g_stall_deadline)) return;
+    long st = atomic_load_explicit(&g_stall_state, memory_order_acquire);
+    if (stall_state_phase(st) != STALL_PHASE_ACTIVE) return;
 
-    int expected = 0;
-    if (!atomic_compare_exchange_strong(&g_stall_claimed, &expected, 1))
-        return; /* another CPU's tick got here first */
+    long target = stall_state_target(st);
+    long deadline = atomic_load_explicit(&g_stall_deadline, memory_order_relaxed);
+    if (now_ms() < deadline) return;
 
-    long target = atomic_load(&force_target);
-    long gps = atomic_load(&g_gp_start);
-    int self = atomic_load(&cpus[ticker_idx].qs_seq) < target;
+    /* Avoid claiming a phantom stall if every CPU in this GP already reported QS. */
+    int pre_ncpus = atomic_load_explicit(&g_gp_nr_cpus, memory_order_relaxed);
+    if (pre_ncpus > MAX_TASKS) pre_ncpus = MAX_TASKS;
+    int any_pending = 0;
+    for (int i = 0; i < pre_ncpus; i++) {
+        if (atomic_load_explicit(&cpus[i].qs_seq, memory_order_acquire) < target) {
+            any_pending = 1;
+            break;
+        }
+    }
+    if (!any_pending) return;
+
+    long expected = st;
+    if (!atomic_compare_exchange_strong_explicit(
+            &g_stall_state, &expected, stall_state_make(target, STALL_PHASE_REPORTING),
+            memory_order_acq_rel, memory_order_acquire)) {
+        return; /* another CPU's tick got here first, or this GP already closed */
+    }
+
+    /*
+     * While g_stall_state is (target, STALL_PHASE_REPORTING), gp_round() waits
+     * before returning or starting the next GP, so GP metadata and cpus[0..ncpus-1]
+     * remain frozen and tear-free for the entire report.
+     */
+    long gps = atomic_load_explicit(&g_gp_start, memory_order_relaxed);
+    int ncpus = atomic_load_explicit(&g_gp_nr_cpus, memory_order_relaxed);
+    int self = atomic_load_explicit(&cpus[ticker_idx].qs_seq, memory_order_acquire) < target;
 
     logmsg("  tick on %s: jiffies >= jiffies_stall -> check_cpu_stall() "
            "claims the report (self_detected=%d)",
            cpus[ticker_idx].name, self);
-    for (int i = 0; i < nr_cpus; i++) {
-        if (atomic_load(&cpus[i].qs_seq) >= target) continue;
+    for (int i = 0; i < ncpus; i++) {
+        if (atomic_load_explicit(&cpus[i].qs_seq, memory_order_acquire) >= target) continue;
         logmsg("INFO: rcu_lab detected stall on %s (g=%ld, %ld ms into GP, "
                "in_read=%d, irqs_masked=%d)",
-               cpus[i].name, target, now_ms() - gps, atomic_load(&cpus[i].in_read),
+               cpus[i].name, target, now_ms() - gps,
+               atomic_load_explicit(&cpus[i].in_read, memory_order_relaxed),
                cpus[i].mode == BUSY_BLOCKED);
     }
+
+    atomic_store_explicit(&g_stall_state, stall_state_make(target, STALL_PHASE_REPORTED),
+                          memory_order_release);
 }
 
 /* ---- readers ------------------------------------------------------------ */
 static void rcu_read_lock(int idx) {
-    atomic_fetch_add(&cpus[idx].in_read, 1);
+    atomic_fetch_add_explicit(&cpus[idx].in_read, 1, memory_order_acq_rel);
 }
+
 static void rcu_read_unlock(int idx) {
-    atomic_fetch_sub(&cpus[idx].in_read, 1);
-    /* passing through a quiescent state: report on our own */
-    long g = atomic_load(&gp_seq);
-    if (g > atomic_load(&cpus[idx].qs_seq)) {
-        atomic_store(&cpus[idx].qs_seq, g);
-        atomic_fetch_add(&cpus[idx].self_qs, 1);
-        logmsg("  %s: self-reported QS at g=%ld", cpus[idx].name, g);
+    /* Only exiting the outermost read-side critical section reaches a QS. */
+    if (atomic_fetch_sub_explicit(&cpus[idx].in_read, 1, memory_order_acq_rel) != 1) return;
+
+    /* Passing through a quiescent state: advance qs_seq monotonically via CAS. */
+    long g = atomic_load_explicit(&gp_seq, memory_order_acquire);
+    long cur = atomic_load_explicit(&cpus[idx].qs_seq, memory_order_acquire);
+    while (g > cur) {
+        if (atomic_compare_exchange_weak_explicit(&cpus[idx].qs_seq, &cur, g, memory_order_acq_rel,
+                                                  memory_order_acquire)) {
+            atomic_fetch_add_explicit(&cpus[idx].self_qs, 1, memory_order_relaxed);
+            logmsg("  %s: self-reported QS at g=%ld", cpus[idx].name, g);
+            break;
+        }
     }
 }
 
-static void* reader_thread(void* arg) {
-    reader_arg_t* a = arg;
+static void* reader_thread(void* arg_ptr) {
+    reader_arg_t* a = arg_ptr;
     int idx = a->idx;
+    cpu_mode_t mode = a->mode;
+    tls_cpu_idx = idx;
 
-    if (a->mode == BUSY_BLOCKED) {
-        sigset_t set;
-        sigemptyset(&set);
-        sigaddset(&set, SIGRTMIN);
-        pthread_sigmask(SIG_BLOCK, &set, NULL); /* "IRQs masked" */
+    /*
+     * start_cpu() creates every reader with SIGRTMIN already blocked so a
+     * BUSY_BLOCKED ("IRQs masked") thread can never observe SIGRTMIN before
+     * masking completes.  Non-blocked readers explicitly unblock SIGRTMIN
+     * before signaling readiness to start_cpu().
+     */
+    sigset_t set;
+    sigemptyset(&set);
+    sigaddset(&set, SIGRTMIN);
+    int sig_how = (mode == BUSY_BLOCKED) ? SIG_BLOCK : SIG_UNBLOCK;
+    int err = pthread_sigmask(sig_how, &set, NULL);
+
+    int lock_rc = pthread_mutex_lock(&a->mu);
+    if (lock_rc == 0) {
+        a->init_err = err;
+        a->ready = 1;
+        (void)pthread_cond_signal(&a->cv);
+        (void)pthread_mutex_unlock(&a->mu);
     }
 
-    if (a->mode == NORMAL) {
-        while (!atomic_load(&g_stop)) {
+    if (err != 0 || lock_rc != 0) return NULL;
+
+    if (mode == NORMAL) {
+        while (!atomic_load_explicit(&g_stop, memory_order_acquire)) {
             rcu_read_lock(idx);
             usleep(2000 + idx * 1000); /* critical section */
             rcu_read_unlock(idx);
+            if (atomic_load_explicit(&g_stop, memory_order_acquire)) break;
             usleep(5000);
             maybe_check_stall(idx); /* this CPU's tick */
         }
     } else {
         /* a long in-kernel loop with no quiescent state and no cond_resched() */
-        while (!atomic_load(&g_stop));
+        while (!atomic_load_explicit(&g_stop, memory_order_acquire)) {
+        }
     }
     return NULL;
 }
 
 /* ---- the grace-period kthread ------------------------------------------ */
 static int gp_round(long* out_forced, long* out_stalled) {
-    long target = atomic_fetch_add(&gp_seq, 1) + 1;
-    atomic_store(&force_target, target);
-    for (int i = 0; i < nr_cpus; i++) handler_reported[i] = 0;
+    int gp_cpus = atomic_load_explicit(&nr_cpus, memory_order_acquire);
+    long target = atomic_fetch_add_explicit(&gp_seq, 1, memory_order_acq_rel) + 1;
+    if (target <= 0 || target > (LONG_MAX >> 2) ||
+        (unsigned long)target > (UINTPTR_MAX >> SIGVAL_IDX_BITS)) {
+        logmsg("gp_round: grace-period sequence overflow (%ld)", target);
+        return -1;
+    }
 
     long t0 = now_ms();
     long last_force_log = 0; /* kernel: last_fqs_resched + jtsq throttle */
     int forced_this_gp = 0, fqs_round = 0;
+    int stalled = 0;
 
-    atomic_store(&g_gp_start, t0);
-    atomic_store(&g_stall_deadline, t0 + stall_ms);
-    atomic_store(&g_stall_claimed, 0);
-    atomic_store(&g_in_gp, 1);
-    logmsg("g=%ld GP start (bits set for all %d CPUs, stall deadline %ld ms)", target, nr_cpus,
+    atomic_store_explicit(&g_gp_start, t0, memory_order_relaxed);
+    atomic_store_explicit(&g_stall_deadline, t0 + stall_ms, memory_order_relaxed);
+    atomic_store_explicit(&g_gp_nr_cpus, gp_cpus, memory_order_relaxed);
+    atomic_store_explicit(&force_target, target, memory_order_release);
+    atomic_store_explicit(&g_stall_state, stall_state_make(target, STALL_PHASE_ACTIVE),
+                          memory_order_release);
+    logmsg("g=%ld GP start (bits set for all %d CPUs, stall deadline %ld ms)", target, gp_cpus,
            stall_ms);
 
     for (;;) {
         /* qsmask: any CPU that has not yet reported for this GP? */
         int pending = 0;
-        for (int i = 0; i < nr_cpus; i++)
-            if (atomic_load(&cpus[i].qs_seq) < target) pending++;
-        if (!pending) break;
-        if (atomic_load(&g_stall_claimed)) break;
+        for (int i = 0; i < gp_cpus; i++) {
+            if (atomic_load_explicit(&cpus[i].qs_seq, memory_order_acquire) < target) {
+                pending++;
+            }
+        }
+        if (!pending) {
+            long expected = stall_state_make(target, STALL_PHASE_ACTIVE);
+            if (!atomic_compare_exchange_strong_explicit(&g_stall_state, &expected,
+                                                         STALL_PHASE_IDLE, memory_order_acq_rel,
+                                                         memory_order_acquire)) {
+                /*
+                 * A ticker claimed the report just as the last CPU checked in;
+                 * wait for it to finish before closing GP metadata.
+                 */
+                while (atomic_load_explicit(&g_stall_state, memory_order_acquire) !=
+                       stall_state_make(target, STALL_PHASE_REPORTED)) {
+                    usleep(1000);
+                }
+                atomic_store_explicit(&g_stall_state, STALL_PHASE_IDLE, memory_order_release);
+            }
+            stalled = 0;
+            break;
+        }
+
+        long st = atomic_load_explicit(&g_stall_state, memory_order_acquire);
+        if (st == stall_state_make(target, STALL_PHASE_REPORTED)) {
+            atomic_store_explicit(&g_stall_state, STALL_PHASE_IDLE, memory_order_release);
+            stalled = 1;
+            break;
+        }
+        if (st == stall_state_make(target, STALL_PHASE_REPORTING)) {
+            /* Winning ticker is still logging; wait before tearing down or advancing GP. */
+            usleep(1000);
+            continue;
+        }
 
         /*
          * rcu_gp_fqs_loop(): sleep on a timeout (jiffies_till_first_fqs),
@@ -226,9 +417,15 @@ static int gp_round(long* out_forced, long* out_stalled) {
         usleep((useconds_t)(fqs_round == 0 ? first_fqs_ms : 20) * 1000);
         fqs_round++;
 
-        for (int i = 0; i < nr_cpus; i++) {
-            if (atomic_load(&cpus[i].qs_seq) >= target) continue;
-            if (handler_reported[i]) continue;
+        for (int i = 0; i < gp_cpus; i++) {
+            if (stall_state_phase(atomic_load_explicit(&g_stall_state, memory_order_acquire)) !=
+                STALL_PHASE_ACTIVE) {
+                break;
+            }
+            if (atomic_load_explicit(&cpus[i].qs_seq, memory_order_acquire) >= target) continue;
+            if (atomic_load_explicit(&handler_reported[i], memory_order_acquire) >= target) {
+                continue;
+            }
             /*
              * rcu_watching_snap_recheck(): set rcu_urgent_qs, then (once
              * past jiffies_resched) return -1 so force_qs_rnp() runs
@@ -241,18 +438,20 @@ static int gp_round(long* out_forced, long* out_stalled) {
                 last_force_log = now_ms();
             }
             union sigval sv;
-            sv.sival_ptr = (void*)(intptr_t)i;
-            if (pthread_sigqueue(cpus[i].tid, SIGRTMIN, sv) == 0)
+            sv.sival_ptr = encode_sigval(target, i);
+            int rc = pthread_sigqueue(cpus[i].tid, SIGRTMIN, sv);
+            if (rc == 0) {
                 forced_this_gp++;
-            else
+            } else {
+                char errbuf[128];
                 logmsg("  %s: cannot signal (%s) -- CPU will not be interrupted", cpus[i].name,
-                       strerror(errno));
+                       err_str(rc, errbuf, sizeof(errbuf)));
+            }
         }
     }
 
-    atomic_store(&g_in_gp, 0);
+    atomic_store_explicit(&force_target, 0, memory_order_release);
     long dt = now_ms() - t0;
-    int stalled = atomic_load(&g_stall_claimed) ? 1 : 0;
     if (!stalled) {
         logmsg("g=%ld GP end (%ld ms, forced=%d)", target, dt, forced_this_gp);
     } else {
@@ -262,38 +461,164 @@ static int gp_round(long* out_forced, long* out_stalled) {
                target, dt, forced_this_gp);
     }
 
-    *out_forced += forced_this_gp;
-    *out_stalled += stalled;
+    if (out_forced) *out_forced += forced_this_gp;
+    if (out_stalled) *out_stalled += stalled;
     return stalled;
 }
 
-static void start_cpu(int idx, const char* name, cpu_mode_t mode) {
+static int start_cpu(int idx, const char* name, cpu_mode_t mode) {
+    char errbuf[128];
+    if (idx < 0 || idx >= MAX_TASKS || !name) {
+        logmsg("start_cpu: invalid argument (idx=%d, valid 0..%d)", idx, MAX_TASKS - 1);
+        return EINVAL;
+    }
+
     rcu_cpu_t* c = &cpus[idx];
+    if (c->started) {
+        logmsg("start_cpu(%s): slot %d already started", name, idx);
+        return EBUSY;
+    }
+
     c->name = name;
     c->mode = (int)mode;
-    atomic_store(&c->qs_seq, 0);
-    atomic_store(&c->in_read, 0);
-    atomic_store(&c->self_qs, 0);
-    atomic_store(&c->forced_qs, 0);
+    atomic_store_explicit(&c->qs_seq, 0, memory_order_relaxed);
+    atomic_store_explicit(&c->in_read, 0, memory_order_relaxed);
+    atomic_store_explicit(&c->self_qs, 0, memory_order_relaxed);
+    atomic_store_explicit(&c->forced_qs, 0, memory_order_relaxed);
+    atomic_store_explicit(&handler_reported[idx], 0, memory_order_relaxed);
 
-    static reader_arg_t args[MAX_TASKS];
-    args[idx].idx = idx;
-    args[idx].mode = mode;
-    pthread_create(&c->tid, NULL, reader_thread, &args[idx]);
+    reader_arg_t arg;
+    memset(&arg, 0, sizeof(arg));
+    arg.idx = idx;
+    arg.mode = mode;
+
+    int rc = pthread_mutex_init(&arg.mu, NULL);
+    if (rc != 0) {
+        logmsg("start_cpu(%s): pthread_mutex_init failed (%s)", name,
+               err_str(rc, errbuf, sizeof(errbuf)));
+        return rc;
+    }
+    rc = pthread_cond_init(&arg.cv, NULL);
+    if (rc != 0) {
+        logmsg("start_cpu(%s): pthread_cond_init failed (%s)", name,
+               err_str(rc, errbuf, sizeof(errbuf)));
+        (void)pthread_mutex_destroy(&arg.mu);
+        return rc;
+    }
+
+    /* Block SIGRTMIN around pthread_create so the child inherits it blocked. */
+    sigset_t set, oldset;
+    sigemptyset(&set);
+    sigaddset(&set, SIGRTMIN);
+    rc = pthread_sigmask(SIG_BLOCK, &set, &oldset);
+    if (rc != 0) {
+        logmsg("start_cpu(%s): pthread_sigmask failed (%s)", name,
+               err_str(rc, errbuf, sizeof(errbuf)));
+        (void)pthread_cond_destroy(&arg.cv);
+        (void)pthread_mutex_destroy(&arg.mu);
+        return rc;
+    }
+
+    rc = pthread_create(&c->tid, NULL, reader_thread, &arg);
+    int mask_rc = pthread_sigmask(SIG_SETMASK, &oldset, NULL);
+    if (mask_rc != 0) {
+        logmsg("start_cpu(%s): pthread_sigmask restore failed (%s)", name,
+               err_str(mask_rc, errbuf, sizeof(errbuf)));
+    }
+    if (rc != 0) {
+        logmsg("start_cpu(%s): pthread_create failed (%s)", name,
+               err_str(rc, errbuf, sizeof(errbuf)));
+        (void)pthread_cond_destroy(&arg.cv);
+        (void)pthread_mutex_destroy(&arg.mu);
+        return rc;
+    }
+
+    int wait_rc = pthread_mutex_lock(&arg.mu);
+    if (wait_rc == 0) {
+        while (!arg.ready && wait_rc == 0) {
+            wait_rc = pthread_cond_wait(&arg.cv, &arg.mu);
+        }
+        int unlock_rc = pthread_mutex_unlock(&arg.mu);
+        if (unlock_rc != 0 && wait_rc == 0) wait_rc = unlock_rc;
+    }
+    int init_err = arg.init_err;
+    (void)pthread_cond_destroy(&arg.cv);
+    (void)pthread_mutex_destroy(&arg.mu);
+
+    if (init_err != 0) {
+        logmsg("start_cpu(%s): reader pthread_sigmask failed (%s)", name,
+               err_str(init_err, errbuf, sizeof(errbuf)));
+        (void)pthread_join(c->tid, NULL);
+        return init_err;
+    }
+
+    c->started = 1;
+    int cur_nr = atomic_load_explicit(&nr_cpus, memory_order_relaxed);
+    if (idx + 1 > cur_nr) {
+        atomic_store_explicit(&nr_cpus, idx + 1, memory_order_release);
+    }
+
+    if (wait_rc != 0) {
+        logmsg("start_cpu(%s): startup handshake failed (%s)", name,
+               err_str(wait_rc, errbuf, sizeof(errbuf)));
+        return wait_rc;
+    }
+    return mask_rc;
 }
 
+static int stop_all_cpus(void) {
+    atomic_store_explicit(&g_stop, 1, memory_order_release);
+    int n = atomic_load_explicit(&nr_cpus, memory_order_acquire);
+    int status = 0;
+    char errbuf[128];
+
+    for (int i = 0; i < n; i++) {
+        if (!cpus[i].started) continue;
+        int rc = pthread_join(cpus[i].tid, NULL);
+        cpus[i].started = 0;
+        if (rc != 0) {
+            logmsg("stop_all_cpus: pthread_join(%s) failed (%s)", cpus[i].name,
+                   err_str(rc, errbuf, sizeof(errbuf)));
+            if (status == 0) status = rc;
+        }
+    }
+    return status;
+}
+
+#ifndef RCU_LAB_NO_MAIN
 int main(void) {
     struct sigaction sa;
+    char errbuf[128];
+    int exit_code = 0;
+
     t_start = now_ms();
     memset(&sa, 0, sizeof(sa));
     sa.sa_sigaction = sigrcu_handler;
+    if (sigemptyset(&sa.sa_mask) != 0) {
+        logmsg("sigemptyset failed (%s)", err_str(errno, errbuf, sizeof(errbuf)));
+        return 1;
+    }
     sa.sa_flags = SA_SIGINFO | SA_RESTART;
-    sigaction(SIGRTMIN, &sa, NULL);
+    if (sigaction(SIGRTMIN, &sa, NULL) != 0) {
+        logmsg("sigaction(SIGRTMIN) failed (%s)", err_str(errno, errbuf, sizeof(errbuf)));
+        return 1;
+    }
+
+    /* Block SIGRTMIN on the GP thread so only unmasked readers receive it. */
+    sigset_t set;
+    sigemptyset(&set);
+    sigaddset(&set, SIGRTMIN);
+    int rc = pthread_sigmask(SIG_BLOCK, &set, NULL);
+    if (rc != 0) {
+        logmsg("pthread_sigmask(SIG_BLOCK) failed (%s)", err_str(rc, errbuf, sizeof(errbuf)));
+        return 1;
+    }
 
     logmsg("scenario A: two ordinary CPUs that report on their own");
-    start_cpu(0, "cpu0", NORMAL);
-    start_cpu(1, "cpu1", NORMAL);
-    nr_cpus = 2;
+    if (start_cpu(0, "cpu0", NORMAL) != 0 || start_cpu(1, "cpu1", NORMAL) != 0) {
+        exit_code = 1;
+        goto cleanup;
+    }
     long forced = 0, stalled = 0;
     for (int i = 0; i < 2; i++) {
         usleep(20000);
@@ -302,23 +627,27 @@ int main(void) {
     logmsg("A done: forced=%ld stalled=%ld", forced, stalled);
 
     logmsg("scenario B: cpu2 spins in a QS-less loop, but signals reach it");
-    start_cpu(2, "cpu2", BUSY_UNMASKED);
-    nr_cpus = 3;
+    if (start_cpu(2, "cpu2", BUSY_UNMASKED) != 0) {
+        exit_code = 1;
+        goto cleanup;
+    }
     forced = stalled = 0;
     gp_round(&forced, &stalled);
     logmsg("B done: forced=%ld stalled=%ld", forced, stalled);
 
     logmsg("scenario C: cpu3 spins with IRQs masked -> nobody can force it");
-    start_cpu(3, "cpu3", BUSY_BLOCKED);
-    nr_cpus = 4;
+    if (start_cpu(3, "cpu3", BUSY_BLOCKED) != 0) {
+        exit_code = 1;
+        goto cleanup;
+    }
     forced = stalled = 0;
     gp_round(&forced, &stalled);
     logmsg("C done: forced=%ld stalled=%ld (this is what 'INFO: rcu detected "
            "stalls' means)",
            forced, stalled);
 
-    atomic_store(&g_stop, 1);
-    for (int i = 0; i < nr_cpus; i++) pthread_cancel(cpus[i].tid);
-    for (int i = 0; i < nr_cpus; i++) pthread_join(cpus[i].tid, NULL);
-    return 0;
+cleanup:
+    if (stop_all_cpus() != 0) exit_code = 1;
+    return exit_code;
 }
+#endif

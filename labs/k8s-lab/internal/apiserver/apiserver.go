@@ -20,6 +20,7 @@ package apiserver
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 
@@ -34,6 +35,9 @@ var (
 	ErrNotFound      = store.ErrNotFound
 	ErrAlreadyExists = store.ErrAlreadyExists
 	ErrConflict      = store.ErrConflict
+	// ErrInvalid marks deterministic schema/validation failures (as opposed to
+	// transient conflicts or cancellations).
+	ErrInvalid = errors.New("apiserver: invalid object")
 )
 
 // Server is the typed API facade over the backing store.
@@ -91,6 +95,12 @@ func lookup(resource string) (kindInfo, error) {
 	return ki, nil
 }
 
+// IsKnownResource reports whether resource is registered in the API server.
+func (a *Server) IsKnownResource(resource string) bool {
+	_, ok := registry[resource]
+	return ok
+}
+
 // ---------------------------------------------------------------------------
 // Writes
 // ---------------------------------------------------------------------------
@@ -104,6 +114,10 @@ func (a *Server) Create(resource string, obj apis.Object) (apis.Object, error) {
 		return nil, err
 	}
 	out := obj.DeepCopyObject()
+	// Server owns UID and CreationTimestamp: discard any client-supplied values
+	// on Create so callers cannot forge duplicate identities or skew ordering.
+	out.GetObjectMeta().UID = ""
+	out.GetObjectMeta().CreationTimestamp = time.Time{}
 	a.defaultObject(ki, out)
 	if err := validate(resource, out); err != nil {
 		return nil, err
@@ -114,48 +128,94 @@ func (a *Server) Create(resource string, obj apis.Object) (apis.Object, error) {
 
 // Update replaces an existing object under optimistic concurrency. The caller
 // must pass the resourceVersion it read (0 = blind write). TypeMeta and the
-// identity fields are protected: the server keeps the stored object's UID and
-// creationTimestamp regardless of what the client sends, just like the real
-// apiserver rejects attempts to change immutable metadata.
+// identity fields are protected atomically inside the store write lock: the
+// server keeps the currently stored object's UID and creationTimestamp even if
+// a delete+recreate raced a zero-version write.
 func (a *Server) Update(resource string, obj apis.Object, expectedResourceVersion uint64) (apis.Object, error) {
 	ki, err := lookup(resource)
 	if err != nil {
 		return nil, err
 	}
 	key := apis.Key(resource, obj.GetObjectMeta().Namespace, obj.GetObjectMeta().Name)
-	cur, err := a.store.Get(key)
+	candidate := obj.DeepCopyObject()
+	return a.store.UpdateAtomic(key, expectedResourceVersion, func(cur apis.Object) (apis.Object, error) {
+		out := candidate.DeepCopyObject()
+		// Identity is owned by the server, never by the client.
+		out.GetObjectMeta().UID = cur.GetObjectMeta().UID
+		out.GetObjectMeta().CreationTimestamp = cur.GetObjectMeta().CreationTimestamp
+		a.defaultObject(ki, out)
+		if err := validate(resource, out); err != nil {
+			return nil, err
+		}
+		return out, nil
+	})
+}
+
+// BatchUpdateItem describes one conditional object update inside UpdateBatch.
+type BatchUpdateItem struct {
+	Obj                     apis.Object
+	ExpectedResourceVersion uint64
+	// Check is optional extra validation run against the current stored object
+	// under the store write lock before committing the batch.
+	Check func(cur apis.Object) error
+}
+
+// UpdateBatch atomically validates and commits a set of updates for one
+// resource under a single store write lock. If any item fails existence,
+// resourceVersion, Check, or validation, zero objects are modified.
+func (a *Server) UpdateBatch(resource string, items []BatchUpdateItem) ([]apis.Object, error) {
+	ki, err := lookup(resource)
 	if err != nil {
 		return nil, err
 	}
-	out := obj.DeepCopyObject()
-	// Identity is owned by the server, never by the client.
-	out.GetObjectMeta().UID = cur.GetObjectMeta().UID
-	out.GetObjectMeta().CreationTimestamp = cur.GetObjectMeta().CreationTimestamp
-	a.defaultObject(ki, out)
-	if err := validate(resource, out); err != nil {
-		return nil, err
+	if len(items) == 0 {
+		return nil, nil
 	}
-	return a.store.Update(key, out, expectedResourceVersion)
+	ops := make([]store.BatchUpdate, len(items))
+	for i, item := range items {
+		candidate := item.Obj.DeepCopyObject()
+		check := item.Check
+		key := apis.Key(resource, candidate.GetObjectMeta().Namespace, candidate.GetObjectMeta().Name)
+		ops[i] = store.BatchUpdate{
+			Key:                     key,
+			ExpectedResourceVersion: item.ExpectedResourceVersion,
+			Transform: func(cur apis.Object) (apis.Object, error) {
+				if check != nil {
+					if err := check(cur); err != nil {
+						return nil, err
+					}
+				}
+				out := candidate.DeepCopyObject()
+				out.GetObjectMeta().UID = cur.GetObjectMeta().UID
+				out.GetObjectMeta().CreationTimestamp = cur.GetObjectMeta().CreationTimestamp
+				a.defaultObject(ki, out)
+				if err := validate(resource, out); err != nil {
+					return nil, err
+				}
+				return out, nil
+			},
+		}
+	}
+	return a.store.UpdateBatch(ops)
 }
 
 // UpdateStatus is the status-subresource write path. It takes the Spec of the
-// currently stored object and applies only the Status from the client's copy.
-// This is the mechanism that makes "users own Spec, controllers own Status"
-// enforceable rather than merely conventional.
+// currently stored object and applies only the Status from the client's copy
+// atomically under the store write lock, so users own Spec and controllers own
+// Status without clobbering concurrent writes.
 func (a *Server) UpdateStatus(resource string, obj apis.Object, expectedResourceVersion uint64) (apis.Object, error) {
 	if _, err := lookup(resource); err != nil {
 		return nil, err
 	}
 	key := apis.Key(resource, obj.GetObjectMeta().Namespace, obj.GetObjectMeta().Name)
-	cur, err := a.store.Get(key)
-	if err != nil {
-		return nil, err
-	}
-	merged := cur.DeepCopyObject()
-	if err := copyStatus(merged, obj); err != nil {
-		return nil, err
-	}
-	return a.store.Update(key, merged, expectedResourceVersion)
+	src := obj.DeepCopyObject()
+	return a.store.UpdateAtomic(key, expectedResourceVersion, func(cur apis.Object) (apis.Object, error) {
+		merged := cur.DeepCopyObject()
+		if err := copyStatus(merged, src); err != nil {
+			return nil, err
+		}
+		return merged, nil
+	})
 }
 
 // copyStatus transfers only the Status sub-struct from src into dst.
@@ -217,6 +277,28 @@ func (a *Server) List(resource, namespace string) ([]apis.Object, error) {
 	return a.store.List(prefix), nil
 }
 
+// ListSnapshot atomically lists multiple resources in one namespace at a single
+// global store revision so cross-resource checks (e.g. nodes + pods) never
+// observe torn snapshots.
+func (a *Server) ListSnapshot(namespace string, resources ...string) (map[string][]apis.Object, uint64, error) {
+	if namespace == "" {
+		namespace = "default"
+	}
+	prefixes := make([]string, len(resources))
+	for i, res := range resources {
+		if _, err := lookup(res); err != nil {
+			return nil, 0, err
+		}
+		prefixes[i] = "/" + res + "/" + namespace + "/"
+	}
+	slices, rv := a.store.ListMultiWithRevision(prefixes...)
+	out := make(map[string][]apis.Object, len(resources))
+	for i, res := range resources {
+		out[res] = slices[i]
+	}
+	return out, rv, nil
+}
+
 // Watch starts a watch on a resource's key prefix. It is a thin passthrough:
 // the informer layer builds caching on top of it.
 func (a *Server) Watch(resource string, sinceResourceVersion uint64) (<-chan store.WatchEvent, func(), error) {
@@ -265,40 +347,50 @@ func newUID() string {
 func validate(resource string, obj apis.Object) error {
 	meta := obj.GetObjectMeta()
 	if meta.Name == "" {
-		return fmt.Errorf("apiserver: %s name must not be empty", resource)
+		return fmt.Errorf("%w: %s name must not be empty", ErrInvalid, resource)
 	}
 	if err := validateName(meta.Name); err != nil {
-		return fmt.Errorf("apiserver: invalid %s name %q: %w", resource, meta.Name, err)
+		return fmt.Errorf("%w: invalid %s name %q: %w", ErrInvalid, resource, meta.Name, err)
 	}
 	switch o := obj.(type) {
 	case *apis.ReplicaSet:
 		if o.Spec.Replicas < 0 {
-			return fmt.Errorf("apiserver: replicasets %q: spec.replicas must be >= 0, got %d", meta.Name, o.Spec.Replicas)
+			return fmt.Errorf("%w: replicasets %q: spec.replicas must be >= 0, got %d", ErrInvalid, meta.Name, o.Spec.Replicas)
 		}
 		if len(o.Spec.Selector.MatchLabels) == 0 {
-			return fmt.Errorf("apiserver: replicasets %q: selector must not be empty (it would adopt every pod)", meta.Name)
+			return fmt.Errorf("%w: replicasets %q: selector must not be empty (it would adopt every pod)", ErrInvalid, meta.Name)
+		}
+		if err := validatePodSpec("replicasets", meta.Name, "spec.template.spec", o.Spec.Template.Spec); err != nil {
+			return err
 		}
 	case *apis.Pod:
-		if o.Spec.GPURequest < 0 {
-			return fmt.Errorf("apiserver: pods %q: spec.gpuRequest must be >= 0, got %d", meta.Name, o.Spec.GPURequest)
-		}
-		if o.Spec.GPUMemoryMiB < 0 {
-			return fmt.Errorf("apiserver: pods %q: spec.gpuMemoryMiB must be >= 0, got %d", meta.Name, o.Spec.GPUMemoryMiB)
-		}
-		if o.Spec.MinAvailable < 0 {
-			return fmt.Errorf("apiserver: pods %q: spec.minAvailable must be >= 0, got %d", meta.Name, o.Spec.MinAvailable)
+		if err := validatePodSpec("pods", meta.Name, "spec", o.Spec); err != nil {
+			return err
 		}
 	case *apis.Node:
 		seen := make(map[int]struct{}, len(o.Spec.GPUs))
 		for _, g := range o.Spec.GPUs {
 			if g.ID < 0 || g.MemoryMiB < 0 {
-				return fmt.Errorf("apiserver: nodes %q: invalid GPU device %+v", meta.Name, g)
+				return fmt.Errorf("%w: nodes %q: invalid GPU device %+v", ErrInvalid, meta.Name, g)
 			}
 			if _, dup := seen[g.ID]; dup {
-				return fmt.Errorf("apiserver: nodes %q: duplicate GPU ID %d", meta.Name, g.ID)
+				return fmt.Errorf("%w: nodes %q: duplicate GPU ID %d", ErrInvalid, meta.Name, g.ID)
 			}
 			seen[g.ID] = struct{}{}
 		}
+	}
+	return nil
+}
+
+func validatePodSpec(resource, name, fieldPrefix string, spec apis.PodSpec) error {
+	if spec.GPURequest < 0 {
+		return fmt.Errorf("%w: %s %q: %s.gpuRequest must be >= 0, got %d", ErrInvalid, resource, name, fieldPrefix, spec.GPURequest)
+	}
+	if spec.GPUMemoryMiB < 0 {
+		return fmt.Errorf("%w: %s %q: %s.gpuMemoryMiB must be >= 0, got %d", ErrInvalid, resource, name, fieldPrefix, spec.GPUMemoryMiB)
+	}
+	if spec.MinAvailable < 0 {
+		return fmt.Errorf("%w: %s %q: %s.minAvailable must be >= 0, got %d", ErrInvalid, resource, name, fieldPrefix, spec.MinAvailable)
 	}
 	return nil
 }

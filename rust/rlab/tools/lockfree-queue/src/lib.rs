@@ -17,7 +17,44 @@ pub mod mpmc;
 pub mod mpsc;
 
 pub use mpmc::MpmcQueue;
-pub use mpsc::MpscQueue;
+pub use mpsc::{BoundedMpscQueue, MpscQueue};
+
+/// Error returned when pushing a value into a bounded queue fails.
+///
+/// Preserves ownership of the rejected value so callers can inspect, retry, or
+/// recover it without losing non-`Copy` resources.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PushError<T> {
+    /// The queue is full; carries the rejected value back to the caller.
+    Full(T),
+}
+
+impl<T> PushError<T> {
+    /// Consume the error and return the rejected value.
+    pub fn into_inner(self) -> T {
+        match self {
+            PushError::Full(item) => item,
+        }
+    }
+}
+
+impl<T> std::fmt::Display for PushError<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PushError::Full(_) => write!(f, "Queue is full"),
+        }
+    }
+}
+
+impl<T: std::fmt::Debug> std::error::Error for PushError<T> {}
+
+impl<T> From<PushError<T>> for QueueError {
+    fn from(err: PushError<T>) -> Self {
+        match err {
+            PushError::Full(_) => QueueError::Full,
+        }
+    }
+}
 
 /// Error types for queue operations
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,12 +130,24 @@ impl QueueStats {
     }
 }
 
-/// Check if architecture supports double-word CAS (needed for some algorithms)
-#[cfg(target_arch = "x86_64")]
-pub const HAS_DW_CAS: bool = true;
-
-#[cfg(not(target_arch = "x86_64"))]
-pub const HAS_DW_CAS: bool = false;
+/// Check if the compilation target supports double-word CAS at compile time.
+///
+/// On `x86_64`, this requires `target_feature = "cmpxchg16b"` (or a target with
+/// `target_has_atomic = "128"`). On 32-bit and 16-bit targets, it checks
+/// `target_has_atomic = "64"` and `target_has_atomic = "32"` respectively.
+/// For runtime detection on baseline `x86_64` binaries, use
+/// `std::arch::is_x86_feature_detected!("cmpxchg16b")`.
+pub const HAS_DW_CAS: bool = cfg!(any(
+    all(
+        target_pointer_width = "64",
+        any(
+            target_has_atomic = "128",
+            all(target_arch = "x86_64", target_feature = "cmpxchg16b"),
+        ),
+    ),
+    all(target_pointer_width = "32", target_has_atomic = "64"),
+    all(target_pointer_width = "16", target_has_atomic = "32"),
+));
 
 #[cfg(test)]
 mod tests {
@@ -188,5 +237,41 @@ mod tests {
             count += 1;
         }
         assert_eq!(count, 400);
+    }
+
+    #[test]
+    fn test_push_error_preserves_value_and_converts_to_queue_error() {
+        let err = PushError::Full(String::from("payload"));
+        assert_eq!(err.to_string(), "Queue is full");
+        assert_eq!(err.into_inner(), "payload");
+
+        let converted: QueueError = PushError::Full(42_usize).into();
+        assert_eq!(converted, QueueError::Full);
+    }
+
+    #[test]
+    fn test_has_dw_cas_matches_target_capabilities() {
+        let expected = cfg!(any(
+            all(
+                target_pointer_width = "64",
+                any(
+                    target_has_atomic = "128",
+                    all(target_arch = "x86_64", target_feature = "cmpxchg16b"),
+                ),
+            ),
+            all(target_pointer_width = "32", target_has_atomic = "64"),
+            all(target_pointer_width = "16", target_has_atomic = "32"),
+        ));
+        assert_eq!(std::hint::black_box(HAS_DW_CAS), expected);
+
+        #[cfg(all(
+            target_arch = "x86_64",
+            not(target_feature = "cmpxchg16b"),
+            not(target_has_atomic = "128")
+        ))]
+        assert!(!std::hint::black_box(HAS_DW_CAS));
+
+        #[cfg(all(target_arch = "x86_64", target_feature = "cmpxchg16b"))]
+        assert!(std::hint::black_box(HAS_DW_CAS));
     }
 }

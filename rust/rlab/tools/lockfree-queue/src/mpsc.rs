@@ -3,7 +3,7 @@
 //! The safe API also permits multiple consumers. Value ownership and reclamation
 //! are managed by Crossbeam rather than by unchecked raw pointers.
 
-use crate::QueueError;
+use crate::{PushError, QueueError};
 use crossbeam_queue::{ArrayQueue, SegQueue};
 
 /// An unbounded queue usable by multiple producers and a single consumer.
@@ -76,12 +76,33 @@ impl<T> BoundedMpscQueue<T> {
         }
     }
 
-    /// Enqueue a value, returning Full if capacity is exhausted.
-    pub fn push(&self, item: T) -> Result<(), QueueError> {
+    /// Enqueue a value, returning [`PushError::Full`] with ownership of the
+    /// rejected value if capacity is exhausted (including when capacity is 0).
+    pub fn push(&self, item: T) -> Result<(), PushError<T>> {
         match &self.inner {
-            Some(queue) => queue.push(item).map_err(|_| QueueError::Full),
-            None => Err(QueueError::Full),
+            Some(queue) => queue.push(item).map_err(PushError::Full),
+            None => Err(PushError::Full(item)),
         }
+    }
+
+    /// Return the fixed capacity of the queue.
+    pub fn capacity(&self) -> usize {
+        self.inner.as_ref().map_or(0, ArrayQueue::capacity)
+    }
+
+    /// Return an instantaneous snapshot of the number of queued elements.
+    pub fn len(&self) -> usize {
+        self.inner.as_ref().map_or(0, ArrayQueue::len)
+    }
+
+    /// Return an instantaneous snapshot of whether the queue is empty.
+    pub fn is_empty(&self) -> bool {
+        self.inner.as_ref().is_none_or(ArrayQueue::is_empty)
+    }
+
+    /// Return an instantaneous snapshot of whether the queue is full.
+    pub fn is_full(&self) -> bool {
+        self.inner.as_ref().is_none_or(ArrayQueue::is_full)
     }
 
     /// Remove the oldest value.
@@ -167,8 +188,8 @@ mod tests {
             queue.push(i).unwrap();
         }
 
-        // Should be full now
-        assert!(matches!(queue.push(10), Err(QueueError::Full)));
+        // Should be full now and return ownership of the rejected item
+        assert_eq!(queue.push(10), Err(PushError::Full(10)));
 
         // Pop one to make room
         queue.pop().unwrap();

@@ -132,3 +132,27 @@ func TestRateLimitingQueueShutDownStopsCleanly(t *testing.T) {
 		t.Error("Get after ShutDown should report shutdown=true")
 	}
 }
+
+func TestExponentialFailureRateLimiterOddCap(t *testing.T) {
+	// Odd cap 5ns with base 2ns: 2ns -> 4ns -> 5ns (must not jump 2ns -> 5ns).
+	rl := NewExponentialFailureRateLimiter(2*time.Nanosecond, 5*time.Nanosecond)
+	want := []time.Duration{
+		2 * time.Nanosecond,
+		4 * time.Nanosecond,
+		5 * time.Nanosecond,
+		5 * time.Nanosecond,
+	}
+	for i, w := range want {
+		if got := rl.When("k"); got != w {
+			t.Fatalf("attempt %d: When = %v, want %v", i, got, w)
+		}
+	}
+
+	// Even cap & huge cap must never overflow.
+	rlHuge := NewExponentialFailureRateLimiter(time.Second, time.Duration(1<<62))
+	for range 80 {
+		if got := rlHuge.When("big"); got <= 0 || got > time.Duration(1<<62) {
+			t.Fatalf("unexpected overflowed delay: %v", got)
+		}
+	}
+}

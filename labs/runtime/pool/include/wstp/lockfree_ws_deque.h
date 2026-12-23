@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -29,8 +30,8 @@ public:
         if (initial_capacity == 0 || (initial_capacity & (initial_capacity - 1)) != 0) {
             throw std::invalid_argument("deque capacity must be a nonzero power of 2");
         }
-        auto* arr = new CircularArray(initial_capacity);
-        array_.store(arr, std::memory_order_relaxed);
+        auto arr = std::make_unique<CircularArray>(initial_capacity);
+        array_.store(arr.release(), std::memory_order_relaxed);
     }
 
     ~LockFreeWSDeque() {
@@ -52,14 +53,14 @@ public:
 
     // Owner thread only (LIFO push).
     void PushBottom(Task task) {
-        auto* ptr = new Task(std::move(task));
         int64_t b = bottom_.load(std::memory_order_relaxed);
         int64_t t = top_.load(std::memory_order_acquire);
         CircularArray* arr = array_.load(std::memory_order_relaxed);
         if (b - t >= static_cast<int64_t>(arr->capacity) - 1) {
             arr = Grow(arr, t, b);
         }
-        arr->Put(b, ptr);
+        auto ptr = std::make_unique<Task>(std::move(task));
+        arr->Put(b, ptr.release());
         bottom_.store(b + 1, std::memory_order_release);
     }
 
@@ -82,8 +83,8 @@ public:
                 bottom_.store(b + 1, std::memory_order_relaxed);
             }
             if (ptr != nullptr) {
-                result = std::move(*ptr);
-                delete ptr;
+                std::unique_ptr<Task> owned(ptr);
+                result = std::move(*owned);
             }
         } else {
             bottom_.store(b + 1, std::memory_order_relaxed);
@@ -104,22 +105,21 @@ public:
                 if (cas_failures) ++(*cas_failures);
                 return StealStatus::kAbort;
             }
-            out = std::move(*ptr);
-            delete ptr;
+            std::unique_ptr<Task> owned(ptr);
+            out = std::move(*owned);
             return StealStatus::kSuccess;
         }
         return StealStatus::kEmpty;
     }
 
-    bool Empty() const {
-        int64_t t = top_.load(std::memory_order_acquire);
-        int64_t b = bottom_.load(std::memory_order_acquire);
-        return b <= t;
-    }
+    bool Empty() const { return Size() == 0; }
 
+    // Read bottom_ before top_ separated by a seq_cst fence: because top_ only moves
+    // forward monotonically, b - t can never inflate across preemption windows.
     size_t Size() const {
-        int64_t t = top_.load(std::memory_order_acquire);
         int64_t b = bottom_.load(std::memory_order_acquire);
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+        int64_t t = top_.load(std::memory_order_acquire);
         return b > t ? static_cast<size_t>(b - t) : 0;
     }
 
@@ -148,13 +148,18 @@ private:
     };
 
     CircularArray* Grow(CircularArray* old, int64_t top, int64_t bottom) {
-        auto* grown = new CircularArray(old->capacity * 2);
+        if (old->capacity > std::numeric_limits<size_t>::max() / 2 ||
+            old->capacity > static_cast<size_t>(std::numeric_limits<int64_t>::max()) / 2) {
+            throw std::length_error("deque capacity overflow");
+        }
+        auto grown = std::make_unique<CircularArray>(old->capacity * 2);
         for (int64_t i = top; i < bottom; ++i) {
             grown->Put(i, old->Get(i));
         }
         retired_.push_back(old);
-        array_.store(grown, std::memory_order_release);
-        return grown;
+        CircularArray* raw = grown.release();
+        array_.store(raw, std::memory_order_release);
+        return raw;
     }
 
     // Separate top_ and bottom_ onto distinct cache lines to avoid owner/thief false sharing.

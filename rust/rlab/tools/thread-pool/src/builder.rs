@@ -1,8 +1,9 @@
 //! Thread pool builder for configurable pool creation
 
-use crate::{create_workers, PoolConfig, PoolError, ThreadPool};
+use crate::{create_workers, PoolConfig, PoolError, ThreadPool, MAX_THREADS};
+use std::sync::{Arc, Mutex, RwLock};
 
-/// Builder for constructing a [`ThreadPool`](crate::ThreadPool) with custom configuration
+/// Builder for constructing a [`ThreadPool`] with custom configuration
 ///
 /// # Examples
 ///
@@ -53,26 +54,46 @@ impl ThreadPoolBuilder {
         self
     }
 
-    /// Build the thread pool with the configured settings
+    /// Build the thread pool with the configured settings.
     ///
     /// # Errors
     ///
     /// Returns an error if:
-    /// - `num_threads` is 0
-    /// - A worker thread fails to spawn
+    /// - `num_threads` is 0 ([`PoolError::InvalidConfig`])
+    /// - `name_prefix` contains an interior NUL byte (`'\0'`) ([`PoolError::SpawnError`])
+    /// - `num_threads` exceeds [`MAX_THREADS`] or worker storage cannot be
+    ///   allocated ([`PoolError::SpawnError`])
+    /// - A worker thread fails to spawn ([`PoolError::SpawnError`])
     pub fn build(self) -> Result<ThreadPool, PoolError> {
         if self.config.num_threads == 0 {
+            return Err(PoolError::InvalidConfig(
+                "num_threads must be positive".to_string(),
+            ));
+        }
+
+        if self.config.name_prefix.contains('\0') {
             return Err(PoolError::SpawnError(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "num_threads must be positive",
+                "name_prefix must not contain interior null bytes",
             )));
         }
 
-        let (sender, workers) = create_workers(&self.config)?;
+        if self.config.num_threads > MAX_THREADS {
+            return Err(PoolError::SpawnError(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!(
+                    "num_threads ({}) exceeds maximum supported limit ({MAX_THREADS})",
+                    self.config.num_threads
+                ),
+            )));
+        }
+
+        let parts = create_workers(&self.config)?;
 
         Ok(ThreadPool {
-            sender: Some(sender),
-            workers,
+            sender: Arc::new(RwLock::new(Some(parts.sender))),
+            receiver: Mutex::new(Some(parts.receiver)),
+            workers: parts.workers,
             config: self.config,
         })
     }

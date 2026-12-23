@@ -21,6 +21,7 @@ package kubelet
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -45,6 +46,10 @@ type Kubelet struct {
 	// startupDelay models image pull / container start latency so observers
 	// can see the Pending phase before it flips. Zero means instant.
 	startupDelay time.Duration
+	// adoptUnscheduled allows single-node demos without a scheduler to let the
+	// kubelet bind unscheduled CPU-only Pods to itself. When an independent
+	// scheduler runs, disable this via WithAdoptUnscheduled(false).
+	adoptUnscheduled bool
 
 	mu      sync.Mutex
 	started int // count of pods transitioned to Running (for tests/telemetry)
@@ -64,14 +69,23 @@ func WithLogger(l *log.Logger) Option {
 	return func(k *Kubelet) { k.logger = l }
 }
 
-// New returns a Kubelet that adopts unscheduled Pods and runs them.
+// WithAdoptUnscheduled controls whether this kubelet may adopt unbound
+// CPU-only Pods. Set to false whenever internal/scheduler manages binding.
+// GPU and Gang Pods are never adopted by the kubelet regardless of this option.
+func WithAdoptUnscheduled(adopt bool) Option {
+	return func(k *Kubelet) { k.adoptUnscheduled = adopt }
+}
+
+// New returns a Kubelet that runs Pods bound to nodeName (and optionally adopts
+// unscheduled CPU-only Pods when no scheduler is running).
 func New(api *apiserver.Server, podInformer *informer.Informer, nodeName string, opts ...Option) *Kubelet {
 	k := &Kubelet{
-		api:      api,
-		nodeName: nodeName,
-		pods:     podInformer,
-		queue:    workqueue.New(),
-		logger:   log.New(io.Discard, "", 0),
+		api:              api,
+		nodeName:         nodeName,
+		pods:             podInformer,
+		queue:            workqueue.New(),
+		logger:           log.New(io.Discard, "", 0),
+		adoptUnscheduled: true,
 	}
 	for _, o := range opts {
 		o(k)
@@ -127,9 +141,35 @@ func (k *Kubelet) worker(ctx context.Context) {
 	}
 }
 
-// syncPod is the kubelet's reconcile for one Pod: if it is Pending, simulate
-// "starting containers" and write Running status. Idempotent: an already
-// Running Pod is a no-op.
+// canStartPhase reports whether a Pod in phase is eligible to be started by
+// kubelet. Already Running Pods and terminal Pods (Succeeded/Failed) must never
+// be restarted or revived.
+func canStartPhase(phase apis.Phase) bool {
+	return phase == "" || phase == apis.PodPending
+}
+
+// canAdopt reports whether this kubelet may bind an unscheduled Pod itself.
+// GPU and Gang Pods require the scheduler to allocate devices / enforce quorum
+// and are therefore never adopted by kubelet.
+func (k *Kubelet) canAdopt(p *apis.Pod) bool {
+	return k.adoptUnscheduled &&
+		p.Spec.GPURequest == 0 &&
+		p.Spec.PodGroup == "" &&
+		p.Spec.MinAvailable <= 1
+}
+
+// readyToStartOnNode checks that p is bound to this kubelet's node, still in a
+// startable phase, and has its requested GPU devices assigned.
+func (k *Kubelet) readyToStartOnNode(p *apis.Pod) bool {
+	return canStartPhase(p.Status.Phase) &&
+		p.Spec.NodeName == k.nodeName &&
+		len(p.Spec.AssignedGPUs) == p.Spec.GPURequest
+}
+
+// syncPod is the kubelet's reconcile for one Pod: if it is Pending and owned by
+// this node (or adoptable in single-node demo mode), simulate "starting
+// containers" and write Running status. Idempotent: Running, terminal, and
+// foreign-node Pods are no-ops.
 func (k *Kubelet) syncPod(ctx context.Context, key string) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -142,8 +182,14 @@ func (k *Kubelet) syncPod(ctx context.Context, key string) error {
 	if !ok {
 		return fmt.Errorf("kubelet: cached object for %s is %T, want *apis.Pod", key, obj)
 	}
-	if pod.Status.Phase == apis.PodRunning {
-		return nil // already synced.
+	if !canStartPhase(pod.Status.Phase) {
+		return nil // already Running or terminal (Succeeded/Failed).
+	}
+	if pod.Spec.NodeName != "" && pod.Spec.NodeName != k.nodeName {
+		return nil // bound to another node.
+	}
+	if pod.Spec.NodeName == "" && !k.canAdopt(pod) {
+		return nil // wait for scheduler to bind node and allocate GPUs.
 	}
 
 	// Model container startup latency (image pull etc.).
@@ -157,48 +203,67 @@ func (k *Kubelet) syncPod(ctx context.Context, key string) error {
 
 	ns := pod.Namespace
 	name := pod.Name
+	podUID := pod.UID
 
 	// Re-read from the apiserver to get the freshest resourceVersion; the
 	// cache may lag. A conflict just requeues.
 	cur, err := k.api.Get("pods", ns, name)
 	if err != nil {
+		if errors.Is(err, apiserver.ErrNotFound) {
+			return nil
+		}
 		return err
 	}
 	curPod, ok := cur.(*apis.Pod)
 	if !ok {
 		return fmt.Errorf("kubelet: apiserver object %s/%s is %T, want *apis.Pod", ns, name, cur)
 	}
-	if curPod.Status.Phase == apis.PodRunning {
+	if (podUID != "" && curPod.UID != podUID) || !canStartPhase(curPod.Status.Phase) {
+		return nil
+	}
+	if curPod.Spec.NodeName != "" && curPod.Spec.NodeName != k.nodeName {
 		return nil
 	}
 
-	// Simulate scheduling+binding (spec.nodeName) and startup (status).
-	update, ok := curPod.DeepCopyObject().(*apis.Pod)
-	if !ok {
-		return fmt.Errorf("kubelet: deep copy of %s/%s is not *apis.Pod", ns, name)
-	}
-	if update.Spec.NodeName == "" {
+	// Optional adoption in scheduler-less demo mode (CPU-only Pods).
+	if curPod.Spec.NodeName == "" {
+		if !k.canAdopt(curPod) {
+			return nil
+		}
+		update, ok := curPod.DeepCopyObject().(*apis.Pod)
+		if !ok {
+			return fmt.Errorf("kubelet: deep copy of %s/%s is not *apis.Pod", ns, name)
+		}
 		update.Spec.NodeName = k.nodeName
-	}
-	// Bind the node through the normal Update (spec change), then status.
-	if update.Spec.NodeName != curPod.Spec.NodeName {
 		rv, _ := strconv.ParseUint(curPod.ResourceVersion, 10, 64)
 		if _, err := k.api.Update("pods", update, rv); err != nil {
 			return err
 		}
 	}
 
-	// Status write through the subresource, re-reading for a fresh rv.
+	// Status write through the subresource, re-reading for a fresh rv and
+	// re-verifying UID, node ownership, phase, and GPU assignment on the exact
+	// snapshot we commit against.
 	latest, err := k.api.Get("pods", ns, name)
 	if err != nil {
+		if errors.Is(err, apiserver.ErrNotFound) {
+			return nil
+		}
 		return err
 	}
-	statusCopy, ok := latest.DeepCopyObject().(*apis.Pod)
+	latestPod, ok := latest.(*apis.Pod)
+	if !ok {
+		return fmt.Errorf("kubelet: status object %s/%s is %T, want *apis.Pod", ns, name, latest)
+	}
+	if (podUID != "" && latestPod.UID != podUID) || !k.readyToStartOnNode(latestPod) {
+		return nil
+	}
+	statusCopy, ok := latestPod.DeepCopyObject().(*apis.Pod)
 	if !ok {
 		return fmt.Errorf("kubelet: status copy of %s/%s is %T, want *apis.Pod", ns, name, latest)
 	}
 	statusCopy.Status.Phase = apis.PodRunning
-	rv, _ := strconv.ParseUint(latest.GetObjectMeta().ResourceVersion, 10, 64)
+	rv, _ := strconv.ParseUint(latestPod.ResourceVersion, 10, 64)
 	if _, err := k.api.UpdateStatus("pods", statusCopy, rv); err != nil {
 		return err
 	}

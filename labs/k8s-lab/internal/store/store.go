@@ -81,6 +81,7 @@ type Store struct {
 // informer to relist. This mirrors client-go's watch buffer + relist-on-lag.
 type watcher struct {
 	prefix  string
+	sinceRV uint64 // immutable lower bound: only events with rv > sinceRV are delivered
 	ch      chan WatchEvent
 	done    chan struct{} // closed on stop; unblocks the pump
 	closed  bool
@@ -115,6 +116,13 @@ func (s *Store) Revision() uint64 {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.revision
+}
+
+// Closed reports whether Close() has been called on the store.
+func (s *Store) Closed() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.closed
 }
 
 // Create inserts a new object under key. It fails with ErrAlreadyExists if the
@@ -173,6 +181,86 @@ func (s *Store) Update(key string, obj Object, expectedResourceVersion uint64) (
 	s.objects[key] = entry{obj: stamped, resourceVersion: rv}
 	s.commit(key, Modified, stamped, rv)
 	return stamped.DeepCopyObject(), nil
+}
+
+// UpdateAtomic runs fn against a deep copy of the current stored object under
+// the store write lock and commits the returned object atomically.
+//
+// If expectedResourceVersion is non-zero it must equal the current object's
+// resourceVersion, else ErrConflict is returned. Running the read-merge-validate
+// step inside s.mu eliminates TOCTOU races between Get and Update (even for
+// zero-version blind writes across delete+recreate).
+func (s *Store) UpdateAtomic(key string, expectedResourceVersion uint64, fn func(cur Object) (Object, error)) (Object, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cur, ok := s.objects[key]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if expectedResourceVersion != 0 && expectedResourceVersion != cur.resourceVersion {
+		return nil, fmt.Errorf("%w: got %d, current is %d", ErrConflict, expectedResourceVersion, cur.resourceVersion)
+	}
+	next, err := fn(cur.obj.DeepCopyObject())
+	if err != nil {
+		return nil, err
+	}
+	s.revision++
+	rv := s.revision
+	stamped := stamp(next.DeepCopyObject(), rv)
+	s.objects[key] = entry{obj: stamped, resourceVersion: rv}
+	s.commit(key, Modified, stamped, rv)
+	return stamped.DeepCopyObject(), nil
+}
+
+// BatchUpdate describes one conditional transform inside Store.UpdateBatch.
+type BatchUpdate struct {
+	Key                     string
+	ExpectedResourceVersion uint64
+	Transform               func(cur Object) (Object, error)
+}
+
+// UpdateBatch atomically validates and commits multiple updates under a single
+// write lock. Either every item passes existence, resourceVersion, and
+// Transform checks and is committed together, or zero writes occur.
+func (s *Store) UpdateBatch(ops []BatchUpdate) ([]Object, error) {
+	if len(ops) == 0 {
+		return nil, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	seen := make(map[string]struct{}, len(ops))
+	prepared := make([]Object, len(ops))
+	for i, op := range ops {
+		if _, dup := seen[op.Key]; dup {
+			return nil, fmt.Errorf("store: duplicate key %q in batch update", op.Key)
+		}
+		seen[op.Key] = struct{}{}
+		cur, ok := s.objects[op.Key]
+		if !ok {
+			return nil, ErrNotFound
+		}
+		if op.ExpectedResourceVersion != 0 && op.ExpectedResourceVersion != cur.resourceVersion {
+			return nil, fmt.Errorf("%w: key %s got %d, current is %d", ErrConflict, op.Key, op.ExpectedResourceVersion, cur.resourceVersion)
+		}
+		next, err := op.Transform(cur.obj.DeepCopyObject())
+		if err != nil {
+			return nil, err
+		}
+		prepared[i] = next.DeepCopyObject()
+	}
+
+	out := make([]Object, len(ops))
+	for i, op := range ops {
+		s.revision++
+		rv := s.revision
+		stamped := stamp(prepared[i], rv)
+		s.objects[op.Key] = entry{obj: stamped, resourceVersion: rv}
+		s.commit(op.Key, Modified, stamped, rv)
+		out[i] = stamped.DeepCopyObject()
+	}
+	return out, nil
 }
 
 // Delete removes the object at key. It returns the last state of the object
@@ -245,6 +333,31 @@ func (s *Store) ListWithRevision(prefix string) ([]Object, uint64) {
 	return out, s.revision
 }
 
+// ListMultiWithRevision atomically snapshots multiple key prefixes under one
+// read lock so callers reading related resource types (e.g. nodes + pods) see
+// a single consistent revision.
+func (s *Store) ListMultiWithRevision(prefixes ...string) ([][]Object, uint64) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	result := make([][]Object, len(prefixes))
+	for i, prefix := range prefixes {
+		var keys []string
+		for k := range s.objects {
+			if strings.HasPrefix(k, prefix) {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+		out := make([]Object, 0, len(keys))
+		for _, k := range keys {
+			out = append(out, s.objects[k].obj.DeepCopyObject())
+		}
+		result[i] = out
+	}
+	return result, s.revision
+}
+
 // commit records a change in the event log and enqueues it to every matching
 // watcher. Called with s.mu held (write-locked) from Create/Update/Delete.
 //
@@ -260,7 +373,7 @@ func (s *Store) commit(key string, typ EventType, obj Object, rv uint64) {
 	}
 	s.appendEvent(ev)
 	for id, w := range s.watchers {
-		if w.closed || !strings.HasPrefix(key, w.prefix) {
+		if w.closed || rv <= w.sinceRV || !strings.HasPrefix(key, w.prefix) {
 			continue
 		}
 		w.pending = append(w.pending, ev)
@@ -340,6 +453,13 @@ func (s *Store) forEachEvent(fn func(WatchEvent)) {
 	}
 }
 
+func (s *Store) oldestEventRV() (uint64, bool) {
+	if len(s.events) == 0 {
+		return 0, false
+	}
+	return s.events[s.eventHead].ResourceVersion, true
+}
+
 // Watch subscribes to changes on keys under prefix, starting AFTER the given
 // resourceVersion.
 //
@@ -347,8 +467,8 @@ func (s *Store) forEachEvent(fn func(WatchEvent)) {
 // sinceResourceVersion and a matching prefix is replayed first, then live
 // changes stream in. Passing 0 means "everything retained". If the requested
 // revision has already been evicted from the log, the caller cannot catch up
-// incrementally and must LIST to reseed — the informer handles that by
-// starting a fresh Watch after re-listing.
+// incrementally and must LIST to reseed — Watch immediately returns a closed
+// channel so the informer relists.
 //
 // This is the primitive an informer's Reflector uses: LIST to seed a cache,
 // record the list revision, then WATCH from that revision onward.
@@ -360,11 +480,23 @@ func (s *Store) Watch(prefix string, sinceResourceVersion uint64) (<-chan WatchE
 		close(ch)
 		return ch, func() {}
 	}
+	// Reject non-zero cursors whose history gap was already evicted from the
+	// ring buffer so informers relist instead of silently missing events.
+	if sinceResourceVersion != 0 && sinceResourceVersion < s.revision {
+		oldestRV, ok := s.oldestEventRV()
+		if !ok || (oldestRV > 0 && sinceResourceVersion < oldestRV-1) {
+			s.mu.Unlock()
+			ch := make(chan WatchEvent)
+			close(ch)
+			return ch, func() {}
+		}
+	}
 	w := &watcher{
-		prefix: prefix,
-		ch:     make(chan WatchEvent, 64),
-		done:   make(chan struct{}),
-		notify: make(chan struct{}, 1),
+		prefix:  prefix,
+		sinceRV: sinceResourceVersion,
+		ch:      make(chan WatchEvent, 64),
+		done:    make(chan struct{}),
+		notify:  make(chan struct{}, 1),
 	}
 	// Seed the replay backlog before registering, so no live event can slip
 	// in ahead of the history.
@@ -428,6 +560,12 @@ func (s *Store) pump(w *watcher) {
 			continue
 		}
 		for _, ev := range batch {
+			// Deep-copy per subscriber outside s.mu so one consumer mutating
+			// ev.Object can never corrupt other watchers, replay history, or
+			// an informer cache.
+			if ev.Object != nil {
+				ev.Object = ev.Object.DeepCopyObject()
+			}
 			select {
 			case w.ch <- ev:
 			case <-w.done:

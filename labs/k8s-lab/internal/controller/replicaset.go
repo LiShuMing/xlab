@@ -25,9 +25,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"log"
 	"math"
+	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,6 +48,7 @@ type ReplicaSetController struct {
 	api *apiserver.Server
 
 	rsInformers []*informer.Informer // one per namespace we watch; lab uses one
+	podInformer *informer.Informer   // Pods informer for sync gating & relist hooks
 	podCache    *informer.Cache      // Pods informer's cache for adoption scans
 
 	queue *workqueue.RateLimitingQueue
@@ -80,47 +85,130 @@ type ReplicaSetController struct {
 // refuses to create/delete again until expectations are SATISFIED (back to
 // zero), which by definition means the cache has caught up with what we did.
 // Only then is it safe to diff desired vs observed again.
+type expEntry struct {
+	cre      int
+	del      int
+	maxRV    uint64 // highest committed store RV for this batch
+	inFlight bool   // true while reconcile is still executing the batch loop
+}
+
 type expectations struct {
-	mu  sync.Mutex
-	cre map[string]int // pending creations per RS key
-	del map[string]int // pending deletions per RS key
+	mu      sync.Mutex
+	entries map[string]*expEntry
 }
 
 func newExpectations() *expectations {
-	return &expectations{cre: map[string]int{}, del: map[string]int{}}
+	return &expectations{entries: make(map[string]*expEntry)}
 }
 
 // expectCreations records that n Pod creations are in flight for key.
 func (e *expectations) expectCreations(key string, n int) {
+	if n <= 0 {
+		return
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.cre[key] = n
+	en := e.entries[key]
+	if en == nil {
+		en = &expEntry{}
+		e.entries[key] = en
+	}
+	en.cre = n
+	en.maxRV = 0
+	en.inFlight = true
 }
 
 // expectDeletions records that n Pod deletions are in flight for key.
 func (e *expectations) expectDeletions(key string, n int) {
+	if n <= 0 {
+		return
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.del[key] = n
+	en := e.entries[key]
+	if en == nil {
+		en = &expEntry{}
+		e.entries[key] = en
+	}
+	en.del = n
+	en.maxRV = 0
+	en.inFlight = true
+}
+
+// recordCommit updates the highest committed resourceVersion for key's active
+// batch so a later relist at rv >= maxRV knows all committed operations are
+// reflected in the new cache snapshot.
+func (e *expectations) recordCommit(key string, rv uint64) {
+	if rv == 0 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if en := e.entries[key]; en != nil && rv > en.maxRV {
+		en.maxRV = rv
+	}
+}
+
+// finishBatch marks the active create/delete loop complete and prunes the map
+// entry if all expectations were already satisfied while the loop ran.
+func (e *expectations) finishBatch(key string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	en := e.entries[key]
+	if en == nil {
+		return
+	}
+	en.inFlight = false
+	if en.cre <= 0 && en.del <= 0 {
+		delete(e.entries, key)
+	}
+}
+
+// lowerCreations decrements pending creations by delta (floored at zero) and
+// removes the map entry once satisfied and no batch is in flight.
+func (e *expectations) lowerCreations(key string, delta int) {
+	if delta <= 0 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	en := e.entries[key]
+	if en == nil {
+		return
+	}
+	en.cre = max(0, en.cre-delta)
+	if !en.inFlight && en.cre <= 0 && en.del <= 0 {
+		delete(e.entries, key)
+	}
+}
+
+// lowerDeletions decrements pending deletions by delta (floored at zero) and
+// removes the map entry once satisfied and no batch is in flight.
+func (e *expectations) lowerDeletions(key string, delta int) {
+	if delta <= 0 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	en := e.entries[key]
+	if en == nil {
+		return
+	}
+	en.del = max(0, en.del-delta)
+	if !en.inFlight && en.cre <= 0 && en.del <= 0 {
+		delete(e.entries, key)
+	}
 }
 
 // creationObserved notes one Pod Add for key (floored at zero so a stray Add
 // cannot drive the counter negative).
 func (e *expectations) creationObserved(key string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.cre[key] > 0 {
-		e.cre[key]--
-	}
+	e.lowerCreations(key, 1)
 }
 
 // deletionObserved notes one Pod Delete for key (floored at zero).
 func (e *expectations) deletionObserved(key string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.del[key] > 0 {
-		e.del[key]--
-	}
+	e.lowerDeletions(key, 1)
 }
 
 // satisfied reports whether all in-flight actions for key have been observed,
@@ -128,7 +216,32 @@ func (e *expectations) deletionObserved(key string) {
 func (e *expectations) satisfied(key string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.cre[key] <= 0 && e.del[key] <= 0
+	en := e.entries[key]
+	return en == nil || (en.cre <= 0 && en.del <= 0)
+}
+
+// delete drops any expectation state for a deleted ReplicaSet.
+func (e *expectations) delete(key string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.entries, key)
+}
+
+// clearCoveredByRelist clears expectations for every finished batch whose
+// committed operations are all at or before the relisted snapshot revision rv,
+// returning the affected keys so the controller re-enqueues them.
+func (e *expectations) clearCoveredByRelist(rv uint64) []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var cleared []string
+	for key, en := range e.entries {
+		if !en.inFlight && en.maxRV > 0 && rv >= en.maxRV {
+			delete(e.entries, key)
+			cleared = append(cleared, key)
+		}
+	}
+	sort.Strings(cleared)
+	return cleared
 }
 
 // NewReplicaSetController wires a controller over an apiserver. The caller
@@ -142,6 +255,7 @@ func NewReplicaSetController(api *apiserver.Server, rsInformer, podInformer *inf
 	c := &ReplicaSetController{
 		api:         api,
 		rsInformers: []*informer.Informer{rsInformer},
+		podInformer: podInformer,
 		podCache:    podInformer.Store(),
 		queue: workqueue.NewRateLimitingQueue(
 			workqueue.NewExponentialFailureRateLimiter(5*time.Millisecond, time.Second),
@@ -163,7 +277,10 @@ func NewReplicaSetController(api *apiserver.Server, rsInformer, podInformer *inf
 	rsHandlers := informer.HandlerFuncs{
 		AddFunc:    func(key string, _ apis.Object) { enqueue(key) },
 		UpdateFunc: func(key string, _, _ apis.Object) { enqueue(key) },
-		DeleteFunc: func(key string, _ apis.Object) { enqueue(key) },
+		DeleteFunc: func(key string, _ apis.Object) {
+			c.cleanupRS(key)
+			enqueue(key)
+		},
 	}
 	rsInformer.AddHandler(rsHandlers)
 
@@ -180,8 +297,14 @@ func NewReplicaSetController(api *apiserver.Server, rsInformer, podInformer *inf
 				enqueue(key)
 			}
 		},
-		UpdateFunc: func(_ string, _, newObj apis.Object) {
-			if owner := newObj.GetObjectMeta().Labels[OwnerLabel]; owner != "" {
+		UpdateFunc: func(_ string, oldObj, newObj apis.Object) {
+			newOwner := newObj.GetObjectMeta().Labels[OwnerLabel]
+			if oldObj != nil {
+				if oldOwner := oldObj.GetObjectMeta().Labels[OwnerLabel]; oldOwner != "" && oldOwner != newOwner {
+					enqueue(ownerKeyOf(oldObj))
+				}
+			}
+			if newOwner != "" {
 				enqueue(ownerKeyOf(newObj))
 			}
 		},
@@ -194,8 +317,22 @@ func NewReplicaSetController(api *apiserver.Server, rsInformer, podInformer *inf
 		},
 	}
 	podInformer.AddHandler(podHandlers)
+	podInformer.AddRelistHandler(func(rv uint64) {
+		for _, key := range c.exp.clearCoveredByRelist(rv) {
+			enqueue(key)
+		}
+	})
 
 	return c
+}
+
+// cleanupRS releases per-ReplicaSet bookkeeping once an RS is deleted so
+// churn across many distinct RS names never leaks heap memory.
+func (c *ReplicaSetController) cleanupRS(key string) {
+	c.exp.delete(key)
+	c.mu.Lock()
+	delete(c.podSeq, key)
+	c.mu.Unlock()
 }
 
 // Metrics returns the controller's live telemetry counters and histograms.
@@ -226,12 +363,22 @@ func ownerKeyOf(pod apis.Object) string {
 	return pod.GetObjectMeta().Namespace + "/" + owner
 }
 
-// Run blocks until ctx is cancelled, processing the work queue with the given
-// number of workers. One worker is the canonical setup; more is safe because
-// the workqueue guarantees a key is never processed twice concurrently.
+// Run blocks until ctx is cancelled, waiting for both ReplicaSet and Pod
+// informer caches to complete their initial LIST before starting workers so
+// the controller never reconciles against an empty unprimed Pod cache.
 func (c *ReplicaSetController) Run(ctx context.Context, workers int) {
 	if workers < 1 {
 		workers = 1
+	}
+	for _, inf := range c.rsInformers {
+		if inf != nil && !inf.WaitForSync(ctx) {
+			c.queue.ShutDown()
+			return
+		}
+	}
+	if c.podInformer != nil && !c.podInformer.WaitForSync(ctx) {
+		c.queue.ShutDown()
+		return
 	}
 	var wg sync.WaitGroup
 	for range workers {
@@ -242,36 +389,55 @@ func (c *ReplicaSetController) Run(ctx context.Context, workers int) {
 	wg.Wait()
 }
 
-// worker is the reconcile pump: Get a key, reconcile, Done; rate-limited requeue on error.
+// worker is the reconcile pump: Get a key, reconcile, update backoff/forget,
+// and only then release the key via Done so multi-worker retry accounting is
+// serialized per key.
 func (c *ReplicaSetController) worker(ctx context.Context) {
-	for {
-		key, shutdown := c.queue.Get()
-		if shutdown {
-			return
-		}
-		start := time.Now()
-		err := c.reconcile(ctx, key)
-		c.metrics.ReconcileDuration.ObserveDuration(time.Since(start))
-		c.queue.Done(key)
-		if err != nil {
-			// Per-key exponential backoff via RateLimitingQueue: failing keys
-			// wait in the delaying heap without blocking this worker from
-			// serving healthy keys.
-			c.metrics.ReconcileErrors.Inc()
-			if errors.Is(err, apiserver.ErrConflict) {
-				c.metrics.ReconcileConflicts.Inc()
-			}
-			c.logger.Printf("reconcile %s failed: %v (rate-limited requeue)", key, err)
-			if ctx.Err() == nil {
-				c.queue.AddRateLimited(key)
-				c.metrics.WorkqueueRequeues.Inc()
-			}
-		} else {
-			c.metrics.ReconcileTotal.Inc()
-			c.queue.Forget(key)
-		}
-		c.metrics.WorkqueueDepth.Set(int64(c.queue.Len()))
+	for c.processNext(ctx) {
 	}
+}
+
+func (c *ReplicaSetController) processNext(ctx context.Context) bool {
+	key, shutdown := c.queue.Get()
+	if shutdown {
+		return false
+	}
+	defer func() {
+		c.queue.Done(key)
+		c.metrics.WorkqueueDepth.Set(int64(c.queue.Len()))
+	}()
+
+	start := time.Now()
+	err := c.reconcile(ctx, key)
+	c.metrics.ReconcileDuration.ObserveDuration(time.Since(start))
+	if err != nil {
+		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			return false
+		}
+		c.metrics.ReconcileErrors.Inc()
+		if errors.Is(err, apiserver.ErrConflict) {
+			c.metrics.ReconcileConflicts.Inc()
+		}
+		if errors.Is(err, apiserver.ErrInvalid) {
+			// Deterministic validation error: spinning on the same spec cannot
+			// succeed; drop backoff and wait for an RS update event.
+			c.logger.Printf("reconcile %s rejected with invalid spec: %v (not requeuing)", key, err)
+			c.queue.Forget(key)
+			return true
+		}
+		// Per-key exponential backoff via RateLimitingQueue: failing keys
+		// wait in the delaying heap without blocking this worker from
+		// serving healthy keys.
+		c.logger.Printf("reconcile %s failed: %v (rate-limited requeue)", key, err)
+		if ctx.Err() == nil {
+			c.queue.AddRateLimited(key)
+			c.metrics.WorkqueueRequeues.Inc()
+		}
+	} else {
+		c.metrics.ReconcileTotal.Inc()
+		c.queue.Forget(key)
+	}
+	return true
 }
 
 // reconcile drives ONE ReplicaSet toward its desired replica count.
@@ -300,10 +466,9 @@ func (c *ReplicaSetController) reconcile(ctx context.Context, key string) error 
 	// also work but costs a server round-trip — informers exist to avoid it.
 	rsObj := c.rsInformers[0].Store().Get(key)
 	if rsObj == nil {
-		// The RS is gone; its Pods will be garbage-collected by the Pod
-		// handlers (each orphan Pod delete/add requeues this key, which now
-		// finds nothing and stops). Real k8s relies on ownerReference GC;
-		// the lab lets orphan Pods be cleaned by kubelet simulation end.
+		// The RS is gone; release its per-key bookkeeping so churn across many
+		// RS names cannot retain stale expectations or pod sequence entries.
+		c.cleanupRS(key)
 		return nil
 	}
 	rs, ok := rsObj.(*apis.ReplicaSet)
@@ -332,28 +497,39 @@ func (c *ReplicaSetController) reconcile(ctx context.Context, key string) error 
 	case len(owned) < desired:
 		n := desired - len(owned)
 		c.exp.expectCreations(key, n)
-		for range n {
-			if err := c.createPod(ctx, ns, name, rs); err != nil {
-				// Creation failed; the pending count would never clear, so
-				// mark this one observed and let the requeue retry the rest.
-				c.exp.creationObserved(key)
+		for i := range n {
+			rv, err := c.createPod(ctx, ns, name, rs, owned)
+			if err != nil {
+				// Roll back this failed item AND all unattempted tail items so
+				// expectations only retain already-committed creations.
+				c.exp.lowerCreations(key, n-i)
+				c.exp.finishBatch(key)
 				return err
 			}
+			c.exp.recordCommit(key, rv)
 		}
+		c.exp.finishBatch(key)
 	case len(owned) > desired:
 		n := len(owned) - desired
 		c.exp.expectDeletions(key, n)
-		// Delete newest-first, like the real controller's getPodsToDelete
-		// ordering (unscheduled/not-ready pods go first there).
-		for i := len(owned) - 1; i >= desired; i-- {
-			podName := owned[i].GetObjectMeta().Name
-			if _, err := c.api.Delete("pods", ns, podName); err != nil {
-				c.exp.deletionObserved(key)
+		// Order newest-last (oldest survivors first) by CreationTimestamp, then
+		// numeric ordinal suffix, then name — never lexicographic web-10 < web-9.
+		sortPodsForScaleDown(owned)
+		for k := range n {
+			idx := len(owned) - 1 - k
+			podName := owned[idx].GetObjectMeta().Name
+			deleted, err := c.api.Delete("pods", ns, podName)
+			if err != nil {
+				// Roll back this failed delete AND all unattempted tail deletes.
+				c.exp.lowerDeletions(key, n-k)
+				c.exp.finishBatch(key)
 				return err
 			}
+			c.exp.recordCommit(key, parseRV(deleted.GetObjectMeta().ResourceVersion))
 			c.metrics.PodsDeleted.Inc()
 			c.logger.Printf("rs %s: deleted surplus pod %s", key, podName)
 		}
+		c.exp.finishBatch(key)
 	}
 
 	// 5. Status — recomputed from the cache and written through the status
@@ -389,7 +565,20 @@ func (c *ReplicaSetController) reconcile(ctx context.Context, key string) error 
 	if err != nil {
 		return err
 	}
-	rv := parseRV(cur.GetObjectMeta().ResourceVersion)
+	curRS, ok := cur.(*apis.ReplicaSet)
+	if !ok {
+		return fmt.Errorf("controller: apiserver object %s is %T, want *apis.ReplicaSet", key, cur)
+	}
+	if curRS.UID != rs.UID {
+		// RS was recreated with the same name; let the new RS reconcile.
+		return nil
+	}
+	if curRS.Status.Replicas == ownedCount && curRS.Status.ReadyReplicas == ready {
+		// Server status already matches our computation (cache lagged); skip
+		// redundant write to avoid extra watch notifications and RV conflicts.
+		return nil
+	}
+	rv := parseRV(curRS.ResourceVersion)
 	if _, err := c.api.UpdateStatus("replicasets", statusCopy, rv); err != nil {
 		// A conflict here is fine: someone else moved the object. Requeue.
 		return err
@@ -410,15 +599,21 @@ func (c *ReplicaSetController) ownedPods(ns, rsName string) []apis.Object {
 }
 
 // createPod materialises spec.template into a real Pod through the apiserver.
-// The generated name is <rs>-<ordinal>, with the ordinal advancing per RS so
-// retries after partial failure never collide.
-func (c *ReplicaSetController) createPod(ctx context.Context, ns, rsName string, rs *apis.ReplicaSet) error {
+// The generated name is <rs>-<ordinal> (or a hash-shortened DNS-1123 name when
+// rsName is near the 253-byte limit), with the ordinal advancing per RS so
+// retries after partial failure never collide. Returns the created Pod's
+// resourceVersion for expectation relist tracking.
+func (c *ReplicaSetController) createPod(ctx context.Context, ns, rsName string, rs *apis.ReplicaSet, owned []apis.Object) (uint64, error) {
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return 0, ctx.Err()
 	}
+	rsKey := ns + "/" + rsName
 	c.mu.Lock()
-	seq := c.podSeq[ns+"/"+rsName]
-	c.podSeq[ns+"/"+rsName] = seq + 1
+	seq, ok := c.podSeq[rsKey]
+	if !ok {
+		seq = nextOrdinalFromOwned(owned)
+	}
+	c.podSeq[rsKey] = seq + 1
 	c.mu.Unlock()
 
 	tmpl := rs.Spec.Template.DeepCopy()
@@ -430,20 +625,93 @@ func (c *ReplicaSetController) createPod(ctx context.Context, ns, rsName string,
 
 	pod := &apis.Pod{
 		ObjectMeta: apis.ObjectMeta{
-			Name:      fmt.Sprintf("%s-%d", rsName, seq),
+			Name:      generatePodName(rsName, seq),
 			Namespace: ns,
 			Labels:    labels,
 		},
-		Spec: rs.Spec.Template.Spec,
+		Spec: tmpl.Spec,
 		// Status deliberately zero: the kubelet simulator owns it. A Pod is
 		// born Pending in real Kubernetes too.
 	}
-	if _, err := c.api.Create("pods", pod); err != nil {
-		return fmt.Errorf("create pod %s: %w", pod.Name, err)
+	created, err := c.api.Create("pods", pod)
+	if err != nil {
+		return 0, fmt.Errorf("create pod %s: %w", pod.Name, err)
 	}
 	c.metrics.PodsCreated.Inc()
 	c.logger.Printf("rs %s/%s: created pod %s", ns, rsName, pod.Name)
-	return nil
+	return parseRV(created.GetObjectMeta().ResourceVersion), nil
+}
+
+const maxPodNameLen = 253
+
+// generatePodName builds a DNS-1123 compliant Pod name within 253 bytes. Normal
+// names keep the readable "<rsName>-<seq>" form; long names near 253 bytes are
+// truncated with an 8-hex-char hash tag of the full rsName so distinct long
+// ReplicaSets never collide.
+func generatePodName(rsName string, seq int) string {
+	suffix := fmt.Sprintf("-%d", seq)
+	if len(rsName)+len(suffix) <= maxPodNameLen {
+		return rsName + suffix
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(rsName))
+	tag := fmt.Sprintf("-%08x%s", h.Sum32(), suffix)
+	maxPrefix := maxPodNameLen - len(tag)
+	prefix := rsName
+	if len(prefix) > maxPrefix {
+		prefix = prefix[:maxPrefix]
+	}
+	prefix = strings.TrimRight(prefix, "-.")
+	if prefix == "" {
+		prefix = "p"
+	}
+	return prefix + tag
+}
+
+// nextOrdinalFromOwned returns one past the largest trailing numeric ordinal
+// among existing owned Pods so a recreated RS after cleanup never collides with
+// surviving orphan Pods.
+func nextOrdinalFromOwned(owned []apis.Object) int {
+	next := 0
+	for _, obj := range owned {
+		if ord, ok := parseTrailingOrdinal(obj.GetObjectMeta().Name); ok && ord+1 > next {
+			next = ord + 1
+		}
+	}
+	return next
+}
+
+// parseTrailingOrdinal extracts the non-negative decimal integer after the
+// final '-' in name (e.g. "web-10" -> 10, true).
+func parseTrailingOrdinal(name string) (int, bool) {
+	idx := strings.LastIndexByte(name, '-')
+	if idx < 0 || idx+1 >= len(name) {
+		return 0, false
+	}
+	n, err := strconv.Atoi(name[idx+1:])
+	if err != nil || n < 0 {
+		return 0, false
+	}
+	return n, true
+}
+
+// sortPodsForScaleDown orders owned Pods from oldest survivor (index 0) to
+// newest victim (last index): CreationTimestamp ascending, then trailing
+// numeric ordinal ascending, then name ascending.
+func sortPodsForScaleDown(pods []apis.Object) {
+	sort.Slice(pods, func(i, j int) bool {
+		mi := pods[i].GetObjectMeta()
+		mj := pods[j].GetObjectMeta()
+		if !mi.CreationTimestamp.Equal(mj.CreationTimestamp) {
+			return mi.CreationTimestamp.Before(mj.CreationTimestamp)
+		}
+		oi, oki := parseTrailingOrdinal(mi.Name)
+		oj, okj := parseTrailingOrdinal(mj.Name)
+		if oki && okj && oi != oj {
+			return oi < oj
+		}
+		return mi.Name < mj.Name
+	})
 }
 
 // splitKey parses "namespace/name" cache keys.

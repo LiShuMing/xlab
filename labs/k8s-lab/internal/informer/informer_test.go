@@ -171,18 +171,15 @@ func TestWatchEventsUpdateCache(t *testing.T) {
 	waitFor(t, "add applied", func() bool { return in.Store().Get("default/web-0") != nil })
 
 	send(store.WatchEvent{Type: store.Modified, Key: "default/web-0", Object: fakePod("default", "web-0"), ResourceVersion: 6})
-	waitFor(t, "update applied", func() bool {
+	waitFor(t, "update applied and lastRV advanced", func() bool {
 		kinds := 0
 		for _, e := range rec.snapshot() {
 			if e.kind == "update" {
 				kinds++
 			}
 		}
-		return kinds == 1
+		return kinds == 1 && in.LastResourceVersion() == 6
 	})
-	if in.LastResourceVersion() != 6 {
-		t.Errorf("LastResourceVersion = %d, want 6", in.LastResourceVersion())
-	}
 
 	send(store.WatchEvent{Type: store.Deleted, Key: "default/web-0", Object: fakePod("default", "web-0"), ResourceVersion: 7})
 	waitFor(t, "delete applied", func() bool { return in.Store().Get("default/web-0") == nil })
@@ -381,5 +378,169 @@ func TestServerListWatchUnknownResourceClosesWatch(t *testing.T) {
 	defer stop()
 	if _, ok := <-ch; ok {
 		t.Error("watch on unknown resource should be a closed channel")
+	}
+}
+
+func TestInformerStopsOnClosedStoreAndUnknownResource(t *testing.T) {
+	st := store.New()
+	srv := apiserver.New(st)
+	if _, err := srv.Create("pods", fakePod("default", "p-0")); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	in := New(NewServerListWatch(srv, "pods"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	done := make(chan struct{})
+	go func() {
+		in.Run(ctx)
+		close(done)
+	}()
+	if !in.WaitForSync(ctx) {
+		t.Fatal("informer failed to sync")
+	}
+
+	// Closing the backing store must cause Informer.Run to exit cleanly even
+	// while ctx is still live (no infinite relist spin).
+	st.Close()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Informer.Run kept spinning after Store.Close()")
+	}
+
+	// Unknown resource must also exit cleanly instead of spinning.
+	bad := New(NewServerListWatch(apiserver.New(store.New()), "deployments"))
+	badDone := make(chan struct{})
+	go func() {
+		bad.Run(ctx)
+		close(badDone)
+	}()
+	select {
+	case <-badDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Informer.Run kept spinning on unknown resource")
+	}
+}
+
+func TestInformerLateAddHandlerSeedsCachedObjects(t *testing.T) {
+	st := store.New()
+	defer st.Close()
+	srv := apiserver.New(st)
+	if _, err := srv.Create("pods", fakePod("default", "existing-0")); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	early := &recorder{}
+	in := New(NewServerListWatch(srv, "pods"), early)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go in.Run(ctx)
+	if !in.WaitForSync(ctx) {
+		t.Fatal("informer failed to sync")
+	}
+	waitFor(t, "early handler saw existing pod", func() bool { return len(early.snapshot()) == 1 })
+
+	// Register a second handler AFTER initial LIST completed.
+	late := &recorder{}
+	in.AddHandler(late)
+
+	waitFor(t, "late handler seeded with cached pod", func() bool { return len(late.snapshot()) == 1 })
+	if got := len(early.snapshot()); got != 1 {
+		t.Errorf("early handler received duplicate notifications: %d, want 1", got)
+	}
+}
+
+func TestInformerRelistDispatchesDeletesForVanishedObjects(t *testing.T) {
+	first := []apis.Object{fakePod("default", "web-0"), fakePod("default", "web-1")}
+	second := []apis.Object{fakePod("default", "web-0")}
+	f := &fakeListWatch{snapshots: [][]apis.Object{first, second}}
+	rec := &recorder{}
+	in := New(f, rec)
+
+	var relistRVs []uint64
+	var rmu sync.Mutex
+	in.AddRelistHandler(func(rv uint64) {
+		rmu.Lock()
+		relistRVs = append(relistRVs, rv)
+		rmu.Unlock()
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go in.Run(ctx)
+	in.WaitForSync(ctx)
+	waitFor(t, "watch established", func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return len(f.watches) > 0
+	})
+
+	f.breakLatestWatch()
+
+	waitFor(t, "delete dispatched for vanished web-1 on relist", func() bool {
+		for _, ev := range rec.snapshot() {
+			if ev.kind == "delete" && ev.key == "default/web-1" {
+				return true
+			}
+		}
+		return false
+	})
+	rmu.Lock()
+	nRelist := len(relistRVs)
+	rmu.Unlock()
+	if nRelist < 2 {
+		t.Errorf("relist hook called %d times, want >= 2", nRelist)
+	}
+}
+
+func TestInformerHandlerMutationIsolatedFromCacheAndPeers(t *testing.T) {
+	st := store.New()
+	defer st.Close()
+	srv := apiserver.New(st)
+	p := fakePod("default", "web-0")
+	p.Labels = map[string]string{"app": "web"}
+	if _, err := srv.Create("pods", p); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	mutator := HandlerFuncs{
+		AddFunc: func(_ string, obj apis.Object) {
+			obj.GetObjectMeta().Labels["app"] = "corrupted"
+		},
+	}
+	var peerLabel string
+	var pmu sync.Mutex
+	peer := HandlerFuncs{
+		AddFunc: func(_ string, obj apis.Object) {
+			pmu.Lock()
+			peerLabel = obj.GetObjectMeta().Labels["app"]
+			pmu.Unlock()
+		},
+	}
+
+	in := New(NewServerListWatch(srv, "pods"), mutator, peer)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go in.Run(ctx)
+	if !in.WaitForSync(ctx) {
+		t.Fatal("informer failed to sync")
+	}
+	waitFor(t, "peer handler ran", func() bool {
+		pmu.Lock()
+		defer pmu.Unlock()
+		return peerLabel != ""
+	})
+
+	pmu.Lock()
+	gotPeer := peerLabel
+	pmu.Unlock()
+	if gotPeer != "web" {
+		t.Errorf("peer handler observed mutated label %q, want web", gotPeer)
+	}
+	cached := in.Store().Get("default/web-0")
+	if got := cached.GetObjectMeta().Labels["app"]; got != "web" {
+		t.Errorf("cache observed mutated label %q, want web", got)
 	}
 }

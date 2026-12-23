@@ -34,6 +34,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -100,26 +101,57 @@ func New(api *apiserver.Server, podInf, nodeInf *informer.Informer, opts ...Opti
 		s.logger = log.New(io.Discard, "", 0)
 	}
 
-	trigger := func(_ string, _ apis.Object) { s.queue.Add("reschedule") }
+	enqueueObj := func(key string, obj apis.Object) {
+		s.queue.Add(eventNamespace(key, obj))
+	}
+	enqueueUpdate := func(key string, oldObj, newObj apis.Object) {
+		newNS := eventNamespace(key, newObj)
+		s.queue.Add(newNS)
+		if oldObj != nil {
+			if oldNS := eventNamespace(key, oldObj); oldNS != newNS {
+				s.queue.Add(oldNS)
+			}
+		}
+	}
 	if podInf != nil {
 		podInf.AddHandler(informer.HandlerFuncs{
-			AddFunc:    trigger,
-			UpdateFunc: func(key string, _, _ apis.Object) { s.queue.Add("reschedule") },
-			DeleteFunc: trigger,
+			AddFunc:    enqueueObj,
+			UpdateFunc: enqueueUpdate,
+			DeleteFunc: enqueueObj,
 		})
 	}
 	if nodeInf != nil {
 		nodeInf.AddHandler(informer.HandlerFuncs{
-			AddFunc:    trigger,
-			UpdateFunc: func(key string, _, _ apis.Object) { s.queue.Add("reschedule") },
-			DeleteFunc: trigger,
+			AddFunc:    enqueueObj,
+			UpdateFunc: enqueueUpdate,
+			DeleteFunc: enqueueObj,
 		})
 	}
 	return s
 }
 
-// Run processes scheduling triggers until ctx is cancelled.
+func eventNamespace(key string, obj apis.Object) string {
+	if obj != nil {
+		if meta := obj.GetObjectMeta(); meta != nil && meta.Namespace != "" {
+			return meta.Namespace
+		}
+	}
+	if ns, _, ok := strings.Cut(key, "/"); ok && ns != "" {
+		return ns
+	}
+	return "default"
+}
+
+// Run processes per-namespace scheduling triggers until ctx is cancelled.
 func (s *Scheduler) Run(ctx context.Context) {
+	if s.pods != nil && !s.pods.WaitForSync(ctx) {
+		s.queue.ShutDown()
+		return
+	}
+	if s.nodes != nil && !s.nodes.WaitForSync(ctx) {
+		s.queue.ShutDown()
+		return
+	}
 	var wg sync.WaitGroup
 	wg.Go(func() { s.worker(ctx) })
 	<-ctx.Done()
@@ -129,16 +161,16 @@ func (s *Scheduler) Run(ctx context.Context) {
 
 func (s *Scheduler) worker(ctx context.Context) {
 	for {
-		key, shutdown := s.queue.Get()
+		ns, shutdown := s.queue.Get()
 		if shutdown {
 			return
 		}
-		_, err := s.ScheduleOnce(ctx, "default")
-		s.queue.Done(key)
+		_, err := s.ScheduleOnce(ctx, ns)
+		s.queue.Done(ns)
 		if err != nil && !errors.Is(err, context.Canceled) {
-			s.logger.Printf("scheduler cycle error: %v", err)
+			s.logger.Printf("scheduler cycle (%s) error: %v", ns, err)
 			if ctx.Err() == nil {
-				s.queue.Add(key)
+				s.queue.Add(ns)
 			}
 			select {
 			case <-ctx.Done():
@@ -170,14 +202,12 @@ func (s *Scheduler) ScheduleOnce(ctx context.Context, namespace string) (int, er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	nodeObjs, err := s.api.List("nodes", namespace)
+	snap, _, err := s.api.ListSnapshot(namespace, "nodes", "pods")
 	if err != nil {
 		return 0, err
 	}
-	podObjs, err := s.api.List("pods", namespace)
-	if err != nil {
-		return 0, err
-	}
+	nodeObjs := snap["nodes"]
+	podObjs := snap["pods"]
 
 	cluster := make(map[string]*nodeState, len(nodeObjs))
 	for _, obj := range nodeObjs {
@@ -193,12 +223,33 @@ func (s *Scheduler) ScheduleOnce(ctx context.Context, namespace string) (int, er
 	}
 
 	var unscheduled []*apis.Pod
+	boundByGroup := make(map[string]int)
+	groupMin := make(map[string]int)
+	groupInvalid := make(map[string]bool)
+
+	recordGroupMin := func(p *apis.Pod) {
+		if p.Spec.PodGroup == "" {
+			return
+		}
+		if prev, seen := groupMin[p.Spec.PodGroup]; seen {
+			if prev != p.Spec.MinAvailable {
+				groupInvalid[p.Spec.PodGroup] = true
+			}
+		} else {
+			groupMin[p.Spec.PodGroup] = p.Spec.MinAvailable
+		}
+	}
+
 	for _, obj := range podObjs {
 		p := obj.(*apis.Pod)
 		if p.Status.Phase == apis.PodSucceeded || p.Status.Phase == apis.PodFailed {
 			continue
 		}
+		recordGroupMin(p)
 		if p.Spec.NodeName != "" {
+			if p.Spec.PodGroup != "" {
+				boundByGroup[p.Spec.PodGroup]++
+			}
 			if ns, ok := cluster[p.Spec.NodeName]; ok {
 				for _, gid := range p.Spec.AssignedGPUs {
 					delete(ns.freeGPUs, gid)
@@ -225,60 +276,147 @@ func (s *Scheduler) ScheduleOnce(ctx context.Context, namespace string) (int, er
 	var units []*schedUnit
 	groupIdx := make(map[string]int)
 	for _, p := range unscheduled {
-		if p.Spec.PodGroup == "" || p.Spec.MinAvailable <= 1 {
+		if p.Spec.PodGroup == "" {
 			units = append(units, &schedUnit{minAvailable: 1, pods: []*apis.Pod{p}})
 			continue
 		}
+		if groupInvalid[p.Spec.PodGroup] {
+			continue
+		}
+		minAvail := max(1, groupMin[p.Spec.PodGroup])
 		if idx, ok := groupIdx[p.Spec.PodGroup]; ok {
 			units[idx].pods = append(units[idx].pods, p)
 		} else {
 			groupIdx[p.Spec.PodGroup] = len(units)
 			units = append(units, &schedUnit{
 				groupName:    p.Spec.PodGroup,
-				minAvailable: p.Spec.MinAvailable,
+				minAvailable: minAvail,
 				pods:         []*apis.Pod{p},
 			})
 		}
 	}
+	for grp := range groupInvalid {
+		s.logger.Printf("scheduler: skipping podGroup %q in %s due to inconsistent minAvailable across members", grp, namespace)
+	}
 
-	var commits []placement
+	var unitCommits [][]placement
 	for _, u := range units {
-		if len(u.pods) < u.minAvailable {
+		if u.groupName == "" || u.minAvailable <= 1 {
+			for _, p := range u.pods {
+				if planned, ok := s.planUnitAtomic(cluster, []*apis.Pod{p}); ok {
+					unitCommits = append(unitCommits, planned)
+				}
+			}
 			continue
 		}
-		planned, ok := s.planUnitAtomic(cluster, u.pods[:u.minAvailable])
-		if !ok {
+		alreadyBound := boundByGroup[u.groupName]
+		if alreadyBound+len(u.pods) < u.minAvailable {
 			continue
 		}
-		commits = append(commits, planned...)
+		rest := u.pods
+		if alreadyBound < u.minAvailable {
+			needed := u.minAvailable - alreadyBound
+			planned, ok := s.planUnitAtomic(cluster, u.pods[:needed])
+			if !ok {
+				continue
+			}
+			unitCommits = append(unitCommits, planned)
+			rest = u.pods[needed:]
+		}
+		// Once the gang's MinAvailable quorum is admitted, allow additional
+		// members beyond MinAvailable to bind individually as GPUs permit.
+		for _, extra := range rest {
+			if planned, ok := s.planUnitAtomic(cluster, []*apis.Pod{extra}); ok {
+				unitCommits = append(unitCommits, planned)
+			}
+		}
 	}
 
 	bound := 0
-	for _, pl := range commits {
+	for _, unit := range unitCommits {
 		if ctx.Err() != nil {
 			return bound, ctx.Err()
 		}
-		updated := pl.pod.DeepCopyObject().(*apis.Pod)
-		updated.Spec.NodeName = pl.nodeName
-		updated.Spec.AssignedGPUs = append([]int(nil), pl.gpuIDs...)
-		rv, _ := strconv.ParseUint(pl.pod.ResourceVersion, 10, 64)
-		if _, err := s.api.Update("pods", updated, rv); err != nil {
+		items := make([]apiserver.BatchUpdateItem, len(unit))
+		for i, pl := range unit {
+			updated := pl.pod.DeepCopyObject().(*apis.Pod)
+			updated.Spec.NodeName = pl.nodeName
+			updated.Spec.AssignedGPUs = append([]int(nil), pl.gpuIDs...)
+			rv, _ := strconv.ParseUint(pl.pod.ResourceVersion, 10, 64)
+			origUID := pl.pod.UID
+			items[i] = apiserver.BatchUpdateItem{
+				Obj:                     updated,
+				ExpectedResourceVersion: rv,
+				Check: func(cur apis.Object) error {
+					curPod, ok := cur.(*apis.Pod)
+					if !ok {
+						return fmt.Errorf("scheduler: stored object is %T, want *apis.Pod", cur)
+					}
+					if origUID != "" && curPod.UID != origUID {
+						return fmt.Errorf("%w: pod %s recreated", apiserver.ErrConflict, curPod.Name)
+					}
+					if curPod.Spec.NodeName != "" {
+						return fmt.Errorf("%w: pod %s already bound to %s", apiserver.ErrConflict, curPod.Name, curPod.Spec.NodeName)
+					}
+					if curPod.Status.Phase == apis.PodSucceeded || curPod.Status.Phase == apis.PodFailed {
+						return fmt.Errorf("%w: pod %s is terminal (%s)", apiserver.ErrConflict, curPod.Name, curPod.Status.Phase)
+					}
+					return nil
+				},
+			}
+		}
+		if _, err := s.api.UpdateBatch("pods", items); err != nil {
 			return bound, err
 		}
-		bound++
+		bound += len(unit)
 	}
 	return bound, nil
 }
 
 func (s *Scheduler) planUnitAtomic(cluster map[string]*nodeState, pods []*apis.Pod) ([]placement, bool) {
-	planned := make([]placement, 0, len(pods))
+	// Plan most-constrained Pods first (more GPUs, then higher VRAM) so a
+	// smaller request never greedily claims the only large-VRAM GPU needed by
+	// a sibling in the same gang, while preserving original order in the result.
+	order := make([]int, len(pods))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		pa, pb := pods[order[a]], pods[order[b]]
+		if pa.Spec.GPURequest != pb.Spec.GPURequest {
+			return pa.Spec.GPURequest > pb.Spec.GPURequest
+		}
+		if pa.Spec.GPUMemoryMiB != pb.Spec.GPUMemoryMiB {
+			return pa.Spec.GPUMemoryMiB > pb.Spec.GPUMemoryMiB
+		}
+		return order[a] < order[b]
+	})
+
+	if planned, ok := s.planUnitGreedy(cluster, pods, order); ok {
+		return planned, true
+	}
+	if len(pods) <= 1 {
+		return nil, false
+	}
+	// Fallback bounded backtracking for heterogeneous multi-node/GPU gangs.
+	out := make([]placement, len(pods))
+	budget := 256
+	if s.planUnitBacktrack(cluster, pods, order, 0, out, &budget) {
+		return out, true
+	}
+	return nil, false
+}
+
+func (s *Scheduler) planUnitGreedy(cluster map[string]*nodeState, pods []*apis.Pod, order []int) ([]placement, bool) {
+	planned := make([]placement, len(pods))
 	type reserved struct {
 		nodeName string
 		devs     []apis.GPUDevice
 	}
 	var undo []reserved
 
-	for _, p := range pods {
+	for _, origIdx := range order {
+		p := pods[origIdx]
 		nodeName, devs, ok := s.selectNodeAndGPUs(cluster, p)
 		if !ok {
 			for i := len(undo) - 1; i >= 0; i-- {
@@ -297,12 +435,50 @@ func (s *Scheduler) planUnitAtomic(cluster map[string]*nodeState, pods []*apis.P
 		}
 		sort.Ints(gpuIDs)
 		undo = append(undo, reserved{nodeName: nodeName, devs: devs})
-		planned = append(planned, placement{pod: p, nodeName: nodeName, gpuIDs: gpuIDs})
+		planned[origIdx] = placement{pod: p, nodeName: nodeName, gpuIDs: gpuIDs}
 	}
 	return planned, true
 }
 
-func (s *Scheduler) selectNodeAndGPUs(cluster map[string]*nodeState, pod *apis.Pod) (string, []apis.GPUDevice, bool) {
+func (s *Scheduler) planUnitBacktrack(cluster map[string]*nodeState, pods []*apis.Pod, order []int, depth int, out []placement, budget *int) bool {
+	if depth == len(order) {
+		return true
+	}
+	if *budget <= 0 {
+		return false
+	}
+	*budget--
+
+	origIdx := order[depth]
+	p := pods[origIdx]
+	candidates := s.rankedNodeCandidates(cluster, p)
+	for _, cand := range candidates {
+		ns := cluster[cand.nodeName]
+		gpuIDs := make([]int, 0, len(cand.devs))
+		for _, d := range cand.devs {
+			delete(ns.freeGPUs, d.ID)
+			gpuIDs = append(gpuIDs, d.ID)
+		}
+		sort.Ints(gpuIDs)
+		out[origIdx] = placement{pod: p, nodeName: cand.nodeName, gpuIDs: gpuIDs}
+
+		if s.planUnitBacktrack(cluster, pods, order, depth+1, out, budget) {
+			return true
+		}
+		for _, d := range cand.devs {
+			ns.freeGPUs[d.ID] = d
+		}
+	}
+	return false
+}
+
+type nodeCandidate struct {
+	nodeName string
+	devs     []apis.GPUDevice
+	score    int
+}
+
+func (s *Scheduler) rankedNodeCandidates(cluster map[string]*nodeState, pod *apis.Pod) []nodeCandidate {
 	reqGPUs := pod.Spec.GPURequest
 	reqMem := pod.Spec.GPUMemoryMiB
 
@@ -312,10 +488,7 @@ func (s *Scheduler) selectNodeAndGPUs(cluster map[string]*nodeState, pod *apis.P
 	}
 	sort.Strings(nodeNames)
 
-	bestScore := -1
-	bestNode := ""
-	var bestDevs []apis.GPUDevice
-
+	var cands []nodeCandidate
 	for _, name := range nodeNames {
 		ns := cluster[name]
 		if reqGPUs == 0 {
@@ -323,11 +496,7 @@ func (s *Scheduler) selectNodeAndGPUs(cluster map[string]*nodeState, pod *apis.P
 			if s.policy == PolicySpread {
 				score += len(ns.freeGPUs)
 			}
-			if score > bestScore {
-				bestScore = score
-				bestNode = name
-				bestDevs = nil
-			}
+			cands = append(cands, nodeCandidate{nodeName: name, score: score})
 			continue
 		}
 
@@ -340,7 +509,6 @@ func (s *Scheduler) selectNodeAndGPUs(cluster map[string]*nodeState, pod *apis.P
 		if len(eligible) < reqGPUs {
 			continue
 		}
-
 		chosen, sameNVLink := pickBestGPUs(eligible, reqGPUs)
 		remainingFree := len(ns.freeGPUs) - reqGPUs
 		totalGPUs := max(1, len(ns.node.Spec.GPUs))
@@ -354,21 +522,35 @@ func (s *Scheduler) selectNodeAndGPUs(cluster map[string]*nodeState, pod *apis.P
 		if reqGPUs >= 2 && sameNVLink {
 			score += 200
 		}
-
-		if score > bestScore {
-			bestScore = score
-			bestNode = name
-			bestDevs = chosen
-		}
+		cands = append(cands, nodeCandidate{nodeName: name, devs: chosen, score: score})
 	}
+	sort.SliceStable(cands, func(i, j int) bool {
+		if cands[i].score != cands[j].score {
+			return cands[i].score > cands[j].score
+		}
+		return cands[i].nodeName < cands[j].nodeName
+	})
+	return cands
+}
 
-	if bestNode == "" {
+func (s *Scheduler) selectNodeAndGPUs(cluster map[string]*nodeState, pod *apis.Pod) (string, []apis.GPUDevice, bool) {
+	cands := s.rankedNodeCandidates(cluster, pod)
+	if len(cands) == 0 {
 		return "", nil, false
 	}
-	return bestNode, bestDevs, true
+	return cands[0].nodeName, cands[0].devs, true
 }
 
 func pickBestGPUs(eligible []apis.GPUDevice, k int) ([]apis.GPUDevice, bool) {
+	// Best-fit VRAM ordering (smallest sufficient MemoryMiB first, then ID
+	// ascending) preserves high-VRAM GPUs for Pods that actually require them.
+	lessDevice := func(a, b apis.GPUDevice) bool {
+		if a.MemoryMiB != b.MemoryMiB {
+			return a.MemoryMiB < b.MemoryMiB
+		}
+		return a.ID < b.ID
+	}
+
 	byGroup := make(map[string][]apis.GPUDevice)
 	for _, d := range eligible {
 		byGroup[d.NVLinkGroup] = append(byGroup[d.NVLinkGroup], d)
@@ -386,7 +568,7 @@ func pickBestGPUs(eligible []apis.GPUDevice, k int) ([]apis.GPUDevice, bool) {
 		if g == "" || len(devs) < k {
 			continue
 		}
-		sort.Slice(devs, func(i, j int) bool { return devs[i].ID < devs[j].ID })
+		sort.Slice(devs, func(i, j int) bool { return lessDevice(devs[i], devs[j]) })
 		if bestIsland == nil || len(devs) < len(bestIsland) {
 			bestIsland = devs
 		}
@@ -396,7 +578,7 @@ func pickBestGPUs(eligible []apis.GPUDevice, k int) ([]apis.GPUDevice, bool) {
 	}
 
 	sorted := append([]apis.GPUDevice(nil), eligible...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
+	sort.Slice(sorted, func(i, j int) bool { return lessDevice(sorted[i], sorted[j]) })
 	return sorted[:k], false
 }
 
@@ -411,14 +593,12 @@ type ClusterMetrics struct {
 
 // ComputeClusterMetrics calculates utilization and fragmentation for a target large job size.
 func ComputeClusterMetrics(api *apiserver.Server, namespace string, targetJobGPUs int) (ClusterMetrics, error) {
-	nodeObjs, err := api.List("nodes", namespace)
+	snap, _, err := api.ListSnapshot(namespace, "nodes", "pods")
 	if err != nil {
 		return ClusterMetrics{}, err
 	}
-	podObjs, err := api.List("pods", namespace)
-	if err != nil {
-		return ClusterMetrics{}, err
-	}
+	nodeObjs := snap["nodes"]
+	podObjs := snap["pods"]
 
 	usedByNode := make(map[string]map[int]struct{})
 	for _, obj := range podObjs {
@@ -457,16 +637,15 @@ func ComputeClusterMetrics(api *apiserver.Server, namespace string, targetJobGPU
 	return m, nil
 }
 
-// VerifyClusterInvariants checks strict GPU conservation across the cluster.
+// VerifyClusterInvariants checks strict GPU conservation across an atomic
+// single-revision cluster snapshot of nodes and pods.
 func VerifyClusterInvariants(api *apiserver.Server, namespace string) error {
-	nodeObjs, err := api.List("nodes", namespace)
+	snap, _, err := api.ListSnapshot(namespace, "nodes", "pods")
 	if err != nil {
 		return err
 	}
-	podObjs, err := api.List("pods", namespace)
-	if err != nil {
-		return err
-	}
+	nodeObjs := snap["nodes"]
+	podObjs := snap["pods"]
 
 	nodeGPUs := make(map[string]map[int]apis.GPUDevice, len(nodeObjs))
 	for _, obj := range nodeObjs {

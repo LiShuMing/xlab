@@ -91,6 +91,7 @@
 #include <process.h>
 #include <windows.h>
 #else
+#include <errno.h>
 #include <pthread.h>
 #include <sched.h>
 #include <time.h>
@@ -170,15 +171,20 @@ static inline uint64_t os_monotonic_ns(void) {
 #endif
 }
 
-/* 阻塞当前线程约 ms 毫秒，用于压测预热与采样窗口控制。 */
+/* 阻塞当前线程约 ms 毫秒，用于压测预热与采样窗口控制；POSIX 下自动续睡被信号打断的剩余时长。 */
 static inline void os_sleep_ms(uint32_t ms) {
 #if OS_WINDOWS
     Sleep(ms);
 #else
     struct timespec req;
+    struct timespec rem;
     req.tv_sec = (time_t)(ms / 1000U);
     req.tv_nsec = (long)((ms % 1000U) * 1000000UL);
-    nanosleep(&req, NULL);
+    int saved_errno = errno;
+    while (nanosleep(&req, &rem) == -1 && errno == EINTR) {
+        req = rem;
+    }
+    errno = saved_errno;
 #endif
 }
 
@@ -344,3 +350,13 @@ static inline int os_thread_join(os_thread_t t) {
     return pthread_join(t, NULL);
 }
 #endif
+
+/* 返回当前线程的非零不透明标识，用于槽位归属校验（不访问 TLS，POSIX 下可用于信号上下文）。 */
+static inline uintptr_t os_current_thread_token(void) {
+#if OS_WINDOWS
+    uintptr_t id = (uintptr_t)GetCurrentThreadId();
+#else
+    uintptr_t id = (uintptr_t)pthread_self();
+#endif
+    return (id == 0) ? (uintptr_t)1 : id;
+}

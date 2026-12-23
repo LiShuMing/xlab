@@ -15,6 +15,7 @@ proposed tokens in a SINGLE batched forward pass of the Target model.
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass
 
@@ -50,10 +51,23 @@ def sample_residual_distribution(
     return int(torch.multinomial(probs, num_samples=1, generator=generator).item())
 
 
+def _temperature_softmax(logits_f32: torch.Tensor, temperature: float) -> torch.Tensor:
+    """Overflow-safe FP32 softmax over shifted logits for any finite `temperature > 0`."""
+    logits = logits_f32.float()
+    max_val = logits.max(dim=-1, keepdim=True).values
+    if temperature <= torch.finfo(torch.float32).tiny:
+        # Subnormal/tiny temperature collapses onto argmax (uniform over exact ties) without NaN.
+        is_max = (logits == max_val).float()
+        return is_max / is_max.sum(dim=-1, keepdim=True)
+    shifted = logits - max_val
+    return F.softmax(shifted / temperature, dim=-1)
+
+
 def _token_entropy(logits_f32: torch.Tensor, temperature: float) -> float:
     """Compute Shannon entropy H(p) = -sum(p * log(p + eps)) for a 1-D logit vector."""
-    probs = F.softmax(logits_f32 / max(temperature, 1.0), dim=-1)
-    return float(-(probs * torch.log(probs + 1e-12)).sum().item())
+    eff_temp = temperature if temperature > 0.0 else 1.0
+    probs = _temperature_softmax(logits_f32, eff_temp)
+    return max(0.0, float(-(probs * torch.log(probs + 1e-12)).sum().item()))
 
 
 @torch.no_grad()
@@ -77,13 +91,36 @@ def speculative_generate(
         raise ValueError("prompt_ids must be non-empty and max_new_tokens >= 1")
     if gamma < 1 or min_gamma < 1 or max_gamma < min_gamma:
         raise ValueError("Invalid gamma / min_gamma / max_gamma configuration")
+    if not (math.isfinite(temperature) and temperature >= 0.0):
+        raise ValueError("temperature must be finite and >= 0")
+    if target_model.cfg.vocab_size != draft_model.cfg.vocab_size:
+        raise ValueError(
+            "target_model and draft_model must have matching vocab_size "
+            f"({target_model.cfg.vocab_size} != {draft_model.cfg.vocab_size})"
+        )
+    max_cached_tokens = len(prompt_ids) + max_new_tokens - 1
+    max_supported_len = min(target_model.cfg.max_seq_len, draft_model.cfg.max_seq_len)
+    if max_cached_tokens > max_supported_len:
+        raise ValueError(
+            f"Prompt + max_new_tokens - 1 ({max_cached_tokens}) exceeds model "
+            f"max_seq_len ({max_supported_len})"
+        )
 
     stop_threshold = 0.672 if entropy_stop_threshold is None else entropy_stop_threshold
     extend_threshold = 0.1 if entropy_extend_threshold is None else entropy_extend_threshold
-    effective_max_gamma = max(gamma, max_gamma) if dynamic_gamma else gamma
+    base_gamma = min(max(gamma, min_gamma), max_gamma) if dynamic_gamma else gamma
+    effective_max_gamma = max_gamma if dynamic_gamma else gamma
 
-    device = next(target_model.parameters()).device
-    dtype = next(target_model.parameters()).dtype
+    target_param = next(target_model.parameters())
+    draft_param = next(draft_model.parameters())
+    device = target_param.device
+    if draft_param.device != device:
+        raise ValueError(
+            f"target_model ({device}) and draft_model ({draft_param.device}) "
+            "must reside on the same device"
+        )
+    target_dtype = target_param.dtype
+    draft_dtype = draft_param.dtype
     max_len = len(prompt_ids) + max_new_tokens + effective_max_gamma + 4
 
     target_kv = StaticKVCache(
@@ -93,7 +130,7 @@ def speculative_generate(
         max_len,
         target_model.cfg.head_dim,
         device=device,
-        dtype=dtype,
+        dtype=target_dtype,
     )
     draft_kv = StaticKVCache(
         draft_model.cfg.num_layers,
@@ -102,7 +139,7 @@ def speculative_generate(
         max_len,
         draft_model.cfg.head_dim,
         device=device,
-        dtype=dtype,
+        dtype=draft_dtype,
     )
 
     gen = torch.Generator(device=device)
@@ -122,7 +159,7 @@ def speculative_generate(
     if temperature <= 0.0:
         first_tok = int(torch.argmax(target_logits[0, -1]).item())
     else:
-        probs = F.softmax(target_logits[0, -1].float() / temperature, dim=-1)
+        probs = _temperature_softmax(target_logits[0, -1], temperature)
         first_tok = int(torch.multinomial(probs, num_samples=1, generator=gen).item())
 
     generated: list[int] = [first_tok]
@@ -159,7 +196,7 @@ def speculative_generate(
                     torch.tensor(next_d, device=device), num_classes=d_logits.shape[-1]
                 ).float()
             else:
-                d_prob = F.softmax(d_logits / temperature, dim=-1)
+                d_prob = _temperature_softmax(d_logits, temperature)
                 next_d = int(torch.multinomial(d_prob, num_samples=1, generator=gen).item())
             draft_tokens.append(next_d)
             draft_probs_list.append(d_prob)
@@ -170,14 +207,16 @@ def speculative_generate(
                 entropy = _token_entropy(d_logits, temperature)
                 if proposed >= min_gamma and entropy > stop_threshold:
                     break
-                if proposed >= gamma and entropy >= extend_threshold:
+                if proposed >= base_gamma and entropy >= extend_threshold:
                     break
 
         k_steps = len(draft_tokens)
         total_draft += k_steps
 
-        # 2. Target verifies `[last_accepted_tok, draft_0, ..., draft_{k-1}]` in ONE batched pass.
-        verify_ids = [generated[-1]] + draft_tokens
+        # 2. Target verifies proposed draft tokens in ONE batched pass. Omit the trailing draft
+        # token when k_steps == remaining because no bonus token is needed after full acceptance,
+        # keeping positions <= max_seq_len - 1 at the exact context boundary.
+        verify_ids = [generated[-1]] + (draft_tokens[:-1] if k_steps == remaining else draft_tokens)
         verify_tensor = torch.tensor([verify_ids], device=device, dtype=torch.long)
         t_logits_all = target_model.forward_dense(verify_tensor, target_kv, start_pos=target_pos)[
             0
@@ -198,11 +237,14 @@ def speculative_generate(
                     bonus_token = t_best
                     break
             else:
-                p_t = F.softmax(t_logits / temperature, dim=-1)
+                p_t = _temperature_softmax(t_logits, temperature)
+                if not torch.isfinite(p_t).all():
+                    raise RuntimeError("Non-finite target probability distribution in verification")
                 p_d = draft_probs_list[i]
-                accept_prob = min(1.0, (p_t[cand] / torch.clamp(p_d[cand], min=1e-12)).item())
+                pt_c = float(p_t[cand].item())
+                pd_c = float(p_d[cand].item())
                 u = float(torch.rand((), device=device, generator=gen).item())
-                if u <= accept_prob:
+                if pt_c > 0.0 and (pt_c >= pd_c or u * pd_c < pt_c):
                     accepted += 1
                 else:
                     bonus_token = sample_residual_distribution(p_t, p_d, generator=gen)
@@ -217,7 +259,7 @@ def speculative_generate(
             if temperature <= 0.0:
                 bonus_token = int(torch.argmax(last_t_logits).item())
             else:
-                p_last = F.softmax(last_t_logits / temperature, dim=-1)
+                p_last = _temperature_softmax(last_t_logits, temperature)
                 bonus_token = int(torch.multinomial(p_last, num_samples=1, generator=gen).item())
             generated.append(bonus_token)
             # target_kv now contains up through draft_tokens[-1] (target_pos + k_steps).

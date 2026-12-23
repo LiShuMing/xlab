@@ -327,6 +327,181 @@ func TestValidateNameTooLong(t *testing.T) {
 	}
 }
 
+func TestCreateDiscardsClientForgedUIDAndCreationTimestamp(t *testing.T) {
+	a := newTestServer()
+	forgedTime := time.Date(1999, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	p1 := newPod("p1")
+	p1.UID = "forged-uid"
+	p1.CreationTimestamp = forgedTime
+	g1, err := a.Create("pods", p1)
+	if err != nil {
+		t.Fatalf("Create p1: %v", err)
+	}
+
+	p2 := newPod("p2")
+	p2.UID = "forged-uid"
+	p2.CreationTimestamp = forgedTime
+	g2, err := a.Create("pods", p2)
+	if err != nil {
+		t.Fatalf("Create p2: %v", err)
+	}
+
+	if g1.GetObjectMeta().UID == "forged-uid" || g2.GetObjectMeta().UID == "forged-uid" {
+		t.Errorf("Create must discard client-supplied UID: g1=%q g2=%q", g1.GetObjectMeta().UID, g2.GetObjectMeta().UID)
+	}
+	if g1.GetObjectMeta().UID == g2.GetObjectMeta().UID {
+		t.Errorf("two Pods must not share a UID: %q", g1.GetObjectMeta().UID)
+	}
+	if g1.GetObjectMeta().CreationTimestamp.Equal(forgedTime) {
+		t.Errorf("Create must discard client-supplied CreationTimestamp: got %v", g1.GetObjectMeta().CreationTimestamp)
+	}
+}
+
+func TestReplicaSetTemplateNegativeFieldsRejected(t *testing.T) {
+	a := newTestServer()
+	badCases := []struct {
+		name string
+		spec apis.PodSpec
+	}{
+		{"neg-gpu", apis.PodSpec{Image: "img", GPURequest: -1}},
+		{"neg-mem", apis.PodSpec{Image: "img", GPUMemoryMiB: -1}},
+		{"neg-min", apis.PodSpec{Image: "img", MinAvailable: -1}},
+	}
+	for _, tc := range badCases {
+		rs := newRS(tc.name, 1, map[string]string{"app": "web"})
+		rs.Spec.Template.Spec = tc.spec
+		if _, err := a.Create("replicasets", rs); !errors.Is(err, ErrInvalid) {
+			t.Errorf("Create %s: err = %v, want ErrInvalid", tc.name, err)
+		}
+	}
+
+	// Valid RS with zero GPU fields succeeds, and invalid Update must fail while
+	// leaving the stored RS intact.
+	validRS := newRS("good", 1, map[string]string{"app": "web"})
+	created, err := a.Create("replicasets", validRS)
+	if err != nil {
+		t.Fatalf("Create valid RS: %v", err)
+	}
+	badUpdate := created.DeepCopyObject().(*apis.ReplicaSet)
+	badUpdate.Spec.Template.Spec.GPURequest = -2
+	if _, err := a.Update("replicasets", badUpdate, mustParseRV(t, created)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Update with negative template GPURequest: err = %v, want ErrInvalid", err)
+	}
+	after, _ := a.Get("replicasets", "default", "good")
+	if after.(*apis.ReplicaSet).Spec.Template.Spec.GPURequest != 0 {
+		t.Errorf("failed Update mutated stored RS")
+	}
+}
+
+func TestUpdateZeroRVAtomicIdentityProtection(t *testing.T) {
+	a := newTestServer()
+	t1 := time.Date(2026, 9, 19, 12, 0, 0, 0, time.UTC)
+	t2 := t1.Add(10 * time.Second)
+	a.now = func() time.Time { return t1 }
+
+	orig, err := a.Create("pods", newPod("web-0"))
+	if err != nil {
+		t.Fatalf("Create orig: %v", err)
+	}
+	if _, err := a.Delete("pods", "default", "web-0"); err != nil {
+		t.Fatalf("Delete orig: %v", err)
+	}
+
+	a.now = func() time.Time { return t2 }
+	recreated, err := a.Create("pods", newPod("web-0"))
+	if err != nil {
+		t.Fatalf("Create recreated: %v", err)
+	}
+
+	// Stale copy carrying old UID/CreationTimestamp issues zero-RV Update:
+	// server must keep the recreated object's UID & CreationTimestamp.
+	stale := orig.DeepCopyObject().(*apis.Pod)
+	stale.Spec.Image = "redis"
+	updated, err := a.Update("pods", stale, 0)
+	if err != nil {
+		t.Fatalf("Update rv=0: %v", err)
+	}
+	if updated.GetObjectMeta().UID != recreated.GetObjectMeta().UID {
+		t.Errorf("UID = %q, want recreated UID %q", updated.GetObjectMeta().UID, recreated.GetObjectMeta().UID)
+	}
+	if !updated.GetObjectMeta().CreationTimestamp.Equal(t2) {
+		t.Errorf("CreationTimestamp = %v, want %v", updated.GetObjectMeta().CreationTimestamp, t2)
+	}
+}
+
+func TestUpdateBatchListSnapshotAndKnownResource(t *testing.T) {
+	a := newTestServer()
+	if !a.IsKnownResource("pods") || a.IsKnownResource("deployments") {
+		t.Fatal("IsKnownResource returned unexpected result")
+	}
+	if _, err := a.UpdateBatch("deployments", nil); err == nil {
+		t.Fatal("UpdateBatch on unknown resource should fail")
+	}
+	if res, err := a.UpdateBatch("pods", nil); err != nil || res != nil {
+		t.Fatalf("empty UpdateBatch = (%v, %v), want (nil, nil)", res, err)
+	}
+
+	p1, err := a.Create("pods", newPod("p1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := a.Create("pods", newPod("p2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Create("nodes", &apis.Node{
+		ObjectMeta: apis.ObjectMeta{Name: "n1"},
+		Status:     apis.NodeStatus{Ready: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Failing Check aborts batch with zero mutations.
+	u1 := p1.DeepCopyObject().(*apis.Pod)
+	u1.Spec.NodeName = "n1"
+	u2 := p2.DeepCopyObject().(*apis.Pod)
+	u2.Spec.NodeName = "n1"
+	if _, err := a.UpdateBatch("pods", []BatchUpdateItem{
+		{Obj: u1, ExpectedResourceVersion: mustParseRV(t, p1)},
+		{Obj: u2, ExpectedResourceVersion: mustParseRV(t, p2), Check: func(apis.Object) error { return ErrConflict }},
+	}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("UpdateBatch check failure = %v, want ErrConflict", err)
+	}
+	got1, _ := a.Get("pods", "default", "p1")
+	if got1.(*apis.Pod).Spec.NodeName != "" {
+		t.Fatal("p1 mutated despite failed batch check")
+	}
+
+	// Failing validation aborts batch.
+	bad := p2.DeepCopyObject().(*apis.Pod)
+	bad.Spec.GPURequest = -1
+	if _, err := a.UpdateBatch("pods", []BatchUpdateItem{
+		{Obj: u1, ExpectedResourceVersion: mustParseRV(t, p1)},
+		{Obj: bad, ExpectedResourceVersion: mustParseRV(t, p2)},
+	}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("UpdateBatch invalid = %v, want ErrInvalid", err)
+	}
+
+	// Valid batch commits both pods.
+	committed, err := a.UpdateBatch("pods", []BatchUpdateItem{
+		{Obj: u1, ExpectedResourceVersion: mustParseRV(t, p1)},
+		{Obj: u2, ExpectedResourceVersion: mustParseRV(t, p2)},
+	})
+	if err != nil || len(committed) != 2 {
+		t.Fatalf("valid UpdateBatch = (%d, %v), want (2, nil)", len(committed), err)
+	}
+
+	// ListSnapshot returns consistent multi-resource view and rejects unknown resources.
+	snap, rv, err := a.ListSnapshot("", "nodes", "pods")
+	if err != nil || rv == 0 || len(snap["nodes"]) != 1 || len(snap["pods"]) != 2 {
+		t.Fatalf("ListSnapshot = (nodes=%d, pods=%d, rv=%d, err=%v)", len(snap["nodes"]), len(snap["pods"]), rv, err)
+	}
+	if _, _, err := a.ListSnapshot("default", "pods", "deployments"); err == nil {
+		t.Fatal("ListSnapshot with unknown resource should fail")
+	}
+}
+
 // mustParseRV converts an object's resourceVersion string to uint64.
 func mustParseRV(t *testing.T, obj apis.Object) uint64 {
 	t.Helper()

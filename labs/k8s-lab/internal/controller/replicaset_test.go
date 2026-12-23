@@ -2,7 +2,11 @@ package controller
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,7 +33,8 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 		o(&cfg)
 	}
 
-	api := apiserver.New(store.New())
+	st := store.New()
+	api := apiserver.New(st)
 
 	rsLW := informer.NewServerListWatch(api, "replicasets")
 	podLW := informer.NewServerListWatch(api, "pods")
@@ -39,16 +44,21 @@ func newTestEnv(t *testing.T, opts ...envOption) *testEnv {
 	ctrl := NewReplicaSetController(api, rsInf, podInf, log.New(testWriter{t}, "", 0))
 
 	ctx, cancel := context.WithCancel(context.Background())
-	go rsInf.Run(ctx)
-	go podInf.Run(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() { rsInf.Run(ctx) })
+	wg.Go(func() { podInf.Run(ctx) })
 	if cfg.workers > 0 {
-		go ctrl.Run(ctx, cfg.workers)
+		wg.Go(func() { ctrl.Run(ctx, cfg.workers) })
 	}
 
 	rsInf.WaitForSync(ctx)
 	podInf.WaitForSync(ctx)
 
-	t.Cleanup(func() { cancel() })
+	t.Cleanup(func() {
+		cancel()
+		wg.Wait()
+		st.Close()
+	})
 	return &testEnv{api: api, rsInformer: rsInf, podInformer: podInf, ctrl: ctrl, cancel: cancel}
 }
 
@@ -163,9 +173,17 @@ func TestScaleDown(t *testing.T) {
 		_, err = env.api.Update("replicasets", updated, rv)
 		return err
 	}
-	if err := scaleDown(); err != nil {
+	waitFor(t, "scale down accepted without conflict", func() bool {
+		err := scaleDown()
+		if err == nil {
+			return true
+		}
+		if errors.Is(err, apiserver.ErrConflict) {
+			return false
+		}
 		t.Fatalf("scale down: %v", err)
-	}
+		return false
+	})
 	waitFor(t, "2 pods after scale-down", func() bool { return podCount(env) == 2 })
 
 	// The survivors must be the oldest ordinals (delete newest-first).
@@ -536,4 +554,381 @@ func TestControllerMetricsAndRateLimitedRequeue(t *testing.T) {
 	waitFor(t, "rate-limited requeue recorded", func() bool {
 		return m.ReconcileErrors.Value() >= 1 && m.WorkqueueRequeues.Value() >= 1
 	})
+}
+
+func TestBatchCreateAndDeletePartialFailureReleasesTailExpectations(t *testing.T) {
+	// Part A: Create 3 Pods where the 2nd name ("web-1") already exists ->
+	// web-0 succeeds, web-1 fails ErrAlreadyExists, tail (web-2) is unattempted.
+	// Expectations must roll back 2 (failed + unattempted) leaving only 1 for web-0.
+	env := newTestEnv(t, withoutWorkers())
+	if _, err := env.api.Create("pods", &apis.Pod{
+		ObjectMeta: apis.ObjectMeta{Name: "web-1", Namespace: "default"},
+		Spec:       apis.PodSpec{Image: "blocker"},
+	}); err != nil {
+		t.Fatalf("Create blocker pod: %v", err)
+	}
+	if _, err := env.api.Create("replicasets", makeRS("web", 3, "nginx")); err != nil {
+		t.Fatalf("Create RS: %v", err)
+	}
+	waitFor(t, "RS in cache", func() bool { return env.rsInformer.Store().Get("default/web") != nil })
+
+	if err := env.ctrl.reconcile(context.Background(), "default/web"); err == nil {
+		t.Fatal("expected partial create failure due to colliding web-1")
+	}
+	waitFor(t, "expectations clear once web-0 Add arrives", func() bool {
+		return env.ctrl.exp.satisfied("default/web")
+	})
+
+	// Next reconcile must now proceed and create the remaining 2 owned Pods.
+	if err := env.ctrl.reconcile(context.Background(), "default/web"); err != nil {
+		t.Fatalf("follow-up reconcile: %v", err)
+	}
+	waitFor(t, "3 owned pods exist", func() bool {
+		return len(env.ctrl.ownedPods("default", "web")) == 3
+	})
+
+	// Part B: Scale 3 -> 0 when the 2nd victim in delete order was already
+	// deleted externally (without Pod cache yet knowing).
+	st := store.New()
+	defer st.Close()
+	api := apiserver.New(st)
+	rsInf := informer.New(informer.NewServerListWatch(api, "replicasets"))
+	podInf := informer.New(informer.NewServerListWatch(api, "pods"))
+	ctrl := NewReplicaSetController(api, rsInf, podInf, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go rsInf.Run(ctx)
+	go podInf.Run(ctx)
+	rsInf.WaitForSync(ctx)
+	podInf.WaitForSync(ctx)
+
+	if _, err := api.Create("replicasets", makeRS("shrink", 4, "nginx")); err != nil {
+		t.Fatalf("Create shrink RS: %v", err)
+	}
+	waitFor(t, "shrink RS cached", func() bool { return rsInf.Store().Get("default/shrink") != nil })
+	if err := ctrl.reconcile(ctx, "default/shrink"); err != nil {
+		t.Fatalf("create 4 pods: %v", err)
+	}
+	waitFor(t, "4 pods cached", func() bool {
+		return len(ctrl.ownedPods("default", "shrink")) == 4 && ctrl.exp.satisfied("default/shrink")
+	})
+
+	// Update RS to replicas=0.
+	curRS, _ := api.Get("replicasets", "default", "shrink")
+	upd := curRS.DeepCopyObject().(*apis.ReplicaSet)
+	upd.Spec.Replicas = 0
+	if _, err := api.Update("replicasets", upd, parseRV(curRS.GetObjectMeta().ResourceVersion)); err != nil {
+		t.Fatalf("Update shrink to 0: %v", err)
+	}
+	waitFor(t, "RS replicas=0 cached", func() bool {
+		o := rsInf.Store().Get("default/shrink")
+		return o != nil && o.(*apis.ReplicaSet).Spec.Replicas == 0
+	})
+
+	// Stop podInf so deleting shrink-2 externally is invisible to podCache during
+	// the delete loop, triggering ErrNotFound on the 2nd iteration (shrink-3 ok,
+	// shrink-2 missing, shrink-1/shrink-0 unattempted).
+	cancel()
+	if _, err := api.Delete("pods", "default", "shrink-2"); err != nil {
+		t.Fatalf("external delete shrink-2: %v", err)
+	}
+	if err := ctrl.reconcile(context.Background(), "default/shrink"); !errors.Is(err, apiserver.ErrNotFound) {
+		t.Fatalf("partial delete err = %v, want ErrNotFound", err)
+	}
+	// Simulate the single in-flight delete notification (shrink-3) arriving.
+	ctrl.exp.deletionObserved("default/shrink")
+	if !ctrl.exp.satisfied("default/shrink") {
+		t.Fatal("expectations must be satisfied after single succeeded delete is observed; tail was leaked")
+	}
+}
+
+func TestRelistClearsExpectationsForShortLivedAndDeletedPods(t *testing.T) {
+	st := store.New()
+	defer st.Close()
+	api := apiserver.New(st)
+
+	// Use a controllable watch wrapper that lets us break the Pod watch cleanly.
+	rsInf := informer.New(informer.NewServerListWatch(api, "replicasets"))
+	basePodLW := informer.NewServerListWatch(api, "pods")
+	podInf := informer.New(basePodLW)
+	ctrl := NewReplicaSetController(api, rsInf, podInf, nil)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go rsInf.Run(ctx)
+	// Do NOT start podInf yet so created Pod can be created and externally
+	// deleted before podInf ever sees it (short-lived Pod across relist).
+	rsInf.WaitForSync(ctx)
+
+	if _, err := api.Create("replicasets", makeRS("web", 1, "nginx")); err != nil {
+		t.Fatalf("Create RS: %v", err)
+	}
+	waitFor(t, "RS cached", func() bool { return rsInf.Store().Get("default/web") != nil })
+
+	// Controller creates web-0 -> expectations has cre=1, maxRV=rv(web-0).
+	if err := ctrl.reconcile(ctx, "default/web"); err != nil {
+		t.Fatalf("reconcile create: %v", err)
+	}
+	if ctrl.exp.satisfied("default/web") {
+		t.Fatal("expected pending creation expectation")
+	}
+
+	// Externally delete web-0 before podInf starts, so podInf's LIST snapshot
+	// is empty at rv > maxRV(web-0).
+	if _, err := api.Delete("pods", "default", "web-0"); err != nil {
+		t.Fatalf("delete short-lived pod: %v", err)
+	}
+
+	go podInf.Run(ctx)
+	go ctrl.Run(ctx, 1)
+
+	// Relist at rv >= maxRV must clear the stale expectation and re-enqueue web,
+	// so controller creates web-1 and converges back to 1 pod.
+	waitFor(t, "controller recovers after short-lived pod missed by relist", func() bool {
+		list, err := api.List("pods", "default")
+		return err == nil && len(list) == 1 && ctrl.exp.satisfied("default/web")
+	})
+}
+
+func TestStartupWaitsForPodInformerSyncBeforeReconciling(t *testing.T) {
+	st := store.New()
+	defer st.Close()
+	api := apiserver.New(st)
+
+	// Pre-populate RS(1) and an already Running owned Pod BEFORE informers start.
+	if _, err := api.Create("replicasets", makeRS("web", 1, "nginx")); err != nil {
+		t.Fatalf("Create RS: %v", err)
+	}
+	existing, err := api.Create("pods", &apis.Pod{
+		ObjectMeta: apis.ObjectMeta{
+			Name:      "web-existing",
+			Namespace: "default",
+			Labels:    map[string]string{"app": "web", OwnerLabel: "web"},
+		},
+		Spec: apis.PodSpec{Image: "nginx"},
+	})
+	if err != nil {
+		t.Fatalf("Create existing pod: %v", err)
+	}
+	origUID := existing.GetObjectMeta().UID
+	runningCopy := existing.DeepCopyObject().(*apis.Pod)
+	runningCopy.Status.Phase = apis.PodRunning
+	if _, err := api.UpdateStatus("pods", runningCopy, parseRV(existing.GetObjectMeta().ResourceVersion)); err != nil {
+		t.Fatalf("UpdateStatus: %v", err)
+	}
+
+	rsInf := informer.New(informer.NewServerListWatch(api, "replicasets"))
+	podInf := informer.New(informer.NewServerListWatch(api, "pods"))
+	ctrl := NewReplicaSetController(api, rsInf, podInf, nil)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Start rsInf and ctrl.Run BEFORE podInf starts!
+	go rsInf.Run(ctx)
+	go ctrl.Run(ctx, 1)
+	rsInf.WaitForSync(ctx)
+	time.Sleep(40 * time.Millisecond)
+
+	// Controller must not have created any duplicate Pod before podInf synced.
+	if ctrl.Metrics().PodsCreated.Value() != 0 {
+		t.Fatalf("PodsCreated = %d before podInf synced, want 0", ctrl.Metrics().PodsCreated.Value())
+	}
+
+	// Now start podInf; controller syncs status without creating or deleting pods.
+	go podInf.Run(ctx)
+	waitFor(t, "RS status converged to 1/1", func() bool {
+		obj, err := api.Get("replicasets", "default", "web")
+		if err != nil {
+			return false
+		}
+		st := obj.(*apis.ReplicaSet).Status
+		return st.Replicas == 1 && st.ReadyReplicas == 1
+	})
+	if ctrl.Metrics().PodsCreated.Value() != 0 || ctrl.Metrics().PodsDeleted.Value() != 0 {
+		t.Errorf("unexpected pod churn: created=%d deleted=%d", ctrl.Metrics().PodsCreated.Value(), ctrl.Metrics().PodsDeleted.Value())
+	}
+	gotPod, err := api.Get("pods", "default", "web-existing")
+	if err != nil || gotPod.GetObjectMeta().UID != origUID {
+		t.Errorf("existing running pod was replaced or deleted: err=%v", err)
+	}
+}
+
+func TestStaleRSCacheDoesNotWriteRedundantStatus(t *testing.T) {
+	st := store.New()
+	defer st.Close()
+	api := apiserver.New(st)
+
+	rsInf := informer.New(informer.NewServerListWatch(api, "replicasets"))
+	podInf := informer.New(informer.NewServerListWatch(api, "pods"))
+	ctrl := NewReplicaSetController(api, rsInf, podInf, nil)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go rsInf.Run(ctx)
+	go podInf.Run(ctx)
+	rsInf.WaitForSync(ctx)
+	podInf.WaitForSync(ctx)
+
+	created, err := api.Create("replicasets", makeRS("web", 2, "nginx"))
+	if err != nil {
+		t.Fatalf("Create RS: %v", err)
+	}
+	waitFor(t, "RS cached", func() bool { return rsInf.Store().Get("default/web") != nil })
+	if err := ctrl.reconcile(ctx, "default/web"); err != nil {
+		t.Fatalf("reconcile 1: %v", err)
+	}
+	waitFor(t, "2 pods cached", func() bool { return len(ctrl.ownedPods("default", "web")) == 2 && ctrl.exp.satisfied("default/web") })
+
+	// Stop rsInf so its cached RS still has Status.Replicas=0, while updating
+	// the server RS Status.Replicas=2 out-of-band.
+	cancel()
+	upd := created.DeepCopyObject().(*apis.ReplicaSet)
+	upd.Status.Replicas = 2
+	afterStatus, err := api.UpdateStatus("replicasets", upd, parseRV(created.GetObjectMeta().ResourceVersion))
+	if err != nil {
+		t.Fatalf("UpdateStatus: %v", err)
+	}
+	rvBefore := afterStatus.GetObjectMeta().ResourceVersion
+
+	// Reconcile sees stale cache (0 != 2) but fresh server Get already has 2 == 2:
+	// must NOT perform a redundant UpdateStatus write.
+	if err := ctrl.reconcile(context.Background(), "default/web"); err != nil {
+		t.Fatalf("reconcile with stale cache: %v", err)
+	}
+	afterReconcile, _ := api.Get("replicasets", "default", "web")
+	if gotRV := afterReconcile.GetObjectMeta().ResourceVersion; gotRV != rvBefore {
+		t.Errorf("server RV moved %s -> %s on redundant status write", rvBefore, gotRV)
+	}
+}
+
+func TestPodOwnerLabelRemovedRequeuesOldReplicaSet(t *testing.T) {
+	env := newTestEnv(t)
+	if _, err := env.api.Create("replicasets", makeRS("web", 2, "nginx")); err != nil {
+		t.Fatalf("Create RS: %v", err)
+	}
+	waitFor(t, "2 pods created", func() bool { return podCount(env) == 2 })
+
+	// Strip OwnerLabel from one owned Pod (orphaning it).
+	list, _ := env.api.List("pods", "default")
+	orphan := list[0].DeepCopyObject().(*apis.Pod)
+	delete(orphan.Labels, OwnerLabel)
+	if _, err := env.api.Update("pods", orphan, parseRV(orphan.ResourceVersion)); err != nil {
+		t.Fatalf("Update pod to drop owner label: %v", err)
+	}
+
+	// Old RS must be re-enqueued and create a replacement Pod (total 3 in store:
+	// 1 orphan + 2 owned).
+	waitFor(t, "RS replaces disowned pod", func() bool {
+		return len(env.ctrl.ownedPods("default", "web")) == 2 && podCount(env) == 3
+	})
+}
+
+func TestScaleDown11To10DeletesNewestOrdinalNotLexicographic(t *testing.T) {
+	env := newTestEnv(t)
+	if _, err := env.api.Create("replicasets", makeRS("web", 11, "nginx")); err != nil {
+		t.Fatalf("Create RS(11): %v", err)
+	}
+	waitFor(t, "11 pods created", func() bool { return podCount(env) == 11 })
+
+	waitFor(t, "scale 11 -> 10 accepted", func() bool {
+		cur, err := env.api.Get("replicasets", "default", "web")
+		if err != nil {
+			return false
+		}
+		upd := cur.DeepCopyObject().(*apis.ReplicaSet)
+		upd.Spec.Replicas = 10
+		_, err = env.api.Update("replicasets", upd, parseRV(cur.GetObjectMeta().ResourceVersion))
+		if err == nil {
+			return true
+		}
+		if errors.Is(err, apiserver.ErrConflict) {
+			return false
+		}
+		t.Fatalf("scale 11 -> 10: %v", err)
+		return false
+	})
+
+	waitFor(t, "10 pods remaining", func() bool { return podCount(env) == 10 })
+
+	if _, err := env.api.Get("pods", "default", "web-10"); !errors.Is(err, apiserver.ErrNotFound) {
+		t.Errorf("expected web-10 to be deleted first, got err=%v", err)
+	}
+	if _, err := env.api.Get("pods", "default", "web-9"); err != nil {
+		t.Errorf("expected web-9 to survive scale-down 11->10, got err=%v", err)
+	}
+}
+
+func TestLongReplicaSetNameCreatesValidPods(t *testing.T) {
+	env := newTestEnv(t)
+	for _, length := range []int{251, 252, 253} {
+		rsName := strings.Repeat("a", length-1) + fmt.Sprintf("%d", length%10)
+		if _, err := env.api.Create("replicasets", makeRS(rsName, 2, "nginx")); err != nil {
+			t.Fatalf("Create %d-byte RS: %v", length, err)
+		}
+		waitFor(t, fmt.Sprintf("2 pods for %d-byte RS", length), func() bool {
+			return len(env.ctrl.ownedPods("default", rsName)) == 2
+		})
+		for _, obj := range env.ctrl.ownedPods("default", rsName) {
+			if len(obj.GetObjectMeta().Name) > 253 {
+				t.Errorf("generated pod name exceeds 253 bytes: %d", len(obj.GetObjectMeta().Name))
+			}
+			if obj.GetObjectMeta().Labels[OwnerLabel] != rsName {
+				t.Errorf("owner label mismatch for %d-byte RS", length)
+			}
+		}
+	}
+	// Verify two distinct 253-byte RS names with identical 240-byte prefix do not collide.
+	n1 := generatePodName(strings.Repeat("b", 252)+"1", 0)
+	n2 := generatePodName(strings.Repeat("b", 252)+"2", 0)
+	if n1 == n2 || len(n1) > 253 || len(n2) > 253 {
+		t.Errorf("hash disambiguation failed: n1=%q (%d) n2=%q (%d)", n1, len(n1), n2, len(n2))
+	}
+}
+
+func TestRSChurnDoesNotLeakExpectationsOrPodSeq(t *testing.T) {
+	env := newTestEnv(t)
+	for i := range 30 {
+		name := fmt.Sprintf("ephemeral-%d", i)
+		if _, err := env.api.Create("replicasets", makeRS(name, 1, "nginx")); err != nil {
+			t.Fatalf("Create %s: %v", name, err)
+		}
+		waitFor(t, "pod created for "+name, func() bool {
+			return len(env.ctrl.ownedPods("default", name)) == 1
+		})
+		if _, err := env.api.Delete("replicasets", "default", name); err != nil {
+			t.Fatalf("Delete %s: %v", name, err)
+		}
+		waitFor(t, "RS deleted from cache "+name, func() bool {
+			return env.rsInformer.Store().Get("default/"+name) == nil
+		})
+	}
+
+	waitFor(t, "bookkeeping maps cleaned after RS churn", func() bool {
+		env.ctrl.exp.mu.Lock()
+		expLen := len(env.ctrl.exp.entries)
+		env.ctrl.exp.mu.Unlock()
+		env.ctrl.mu.Lock()
+		seqLen := len(env.ctrl.podSeq)
+		env.ctrl.mu.Unlock()
+		return expLen == 0 && seqLen == 0
+	})
+}
+
+func TestMultiWorkerBackoffAndDoneSerialization(t *testing.T) {
+	env := newTestEnv(t, func(c *envConfig) { c.workers = 4 })
+	for i := range 5 {
+		name := fmt.Sprintf("mw-%d", i)
+		if _, err := env.api.Create("replicasets", makeRS(name, 2, "nginx")); err != nil {
+			t.Fatalf("Create %s: %v", name, err)
+		}
+	}
+	waitFor(t, "all 5 RS converged with 4 workers", func() bool {
+		return podCount(env) == 10
+	})
+	for i := range 5 {
+		key := fmt.Sprintf("default/mw-%d", i)
+		if rq := env.ctrl.queue.NumRequeues(key); rq != 0 {
+			t.Errorf("NumRequeues(%s) = %d after convergence, want 0", key, rq)
+		}
+	}
 }

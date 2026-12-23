@@ -23,6 +23,7 @@
 /* 每线程将 (counter, countermax) 合并进单字 cm，使远端线程可原子整字窃取归零。 */
 typedef struct {
     ALIGN_CACHE _Atomic uint64_t cm;
+    uintptr_t owner_id;
     bool active;
 } lim_atomic_slot_t;
 
@@ -32,7 +33,9 @@ static uint64_t g_globalcountmax = (1ULL << 60);
 static uint64_t g_globalcount = 0;
 static uint64_t g_globalreserve = 0;
 static uint64_t g_batch_max = 1024;
+static OS_ALIGNAS(64) _Atomic uint64_t g_init_epoch = 1;
 static OS_TLS int tl_tid = -1;
+static OS_TLS uint64_t tl_epoch = 0;
 
 /* 将 32 位 (counter, countermax) 打包为低 32 位 / 高 32 位，避免字节序与严格别名问题。 */
 static inline uint64_t pack_cm(uint32_t c, uint32_t cmax) {
@@ -116,29 +119,71 @@ void counter_global_init(uint64_t limit, uint64_t batch_size) {
     g_globalreserve = 0;
     for (int i = 0; i < MAX_THREADS; i++) {
         atomic_store_explicit(&g_slots[i].cm, 0, memory_order_relaxed);
+        g_slots[i].owner_id = 0;
+        g_slots[i].active = false;
+    }
+    atomic_fetch_add_explicit(&g_init_epoch, 1, memory_order_release);
+    os_mutex_unlock(&g_gblcnt_mutex);
+    tl_tid = -1;
+    tl_epoch = 0;
+}
+
+void counter_global_destroy(void) {
+    os_mutex_lock(&g_gblcnt_mutex);
+    atomic_fetch_add_explicit(&g_init_epoch, 1, memory_order_release);
+    for (int i = 0; i < MAX_THREADS; i++) {
+        g_slots[i].owner_id = 0;
         g_slots[i].active = false;
     }
     os_mutex_unlock(&g_gblcnt_mutex);
+    tl_tid = -1;
+    tl_epoch = 0;
 }
 
-void counter_global_destroy(void) {}
-
 void counter_thread_register(int tid) {
+    if (tid < 0 || tid >= MAX_THREADS) {
+        return;
+    }
+    uintptr_t self = os_current_thread_token();
     os_mutex_lock(&g_gblcnt_mutex);
+    uint64_t epoch = atomic_load_explicit(&g_init_epoch, memory_order_relaxed);
+    if (tl_epoch == epoch && tl_tid == tid && g_slots[tid].active &&
+        g_slots[tid].owner_id == self) {
+        os_mutex_unlock(&g_gblcnt_mutex);
+        return;
+    }
+    if ((tl_epoch == epoch && tl_tid >= 0 && tl_tid < MAX_THREADS && tl_tid != tid) ||
+        g_slots[tid].active) {
+        os_mutex_unlock(&g_gblcnt_mutex);
+        return;
+    }
     atomic_store_explicit(&g_slots[tid].cm, 0, memory_order_relaxed);
+    g_slots[tid].owner_id = self;
     g_slots[tid].active = true;
     os_mutex_unlock(&g_gblcnt_mutex);
     tl_tid = tid;
+    tl_epoch = epoch;
 }
 
 void counter_thread_unregister(int tid) {
+    if (tid < 0 || tid >= MAX_THREADS) {
+        return;
+    }
+    uintptr_t self = os_current_thread_token();
     os_mutex_lock(&g_gblcnt_mutex);
-    if (g_slots[tid].active) {
+    uint64_t epoch = atomic_load_explicit(&g_init_epoch, memory_order_relaxed);
+    if (tl_epoch != epoch || tl_tid != tid) {
+        os_mutex_unlock(&g_gblcnt_mutex);
+        return;
+    }
+    if (g_slots[tid].active && g_slots[tid].owner_id == self) {
         globalize_count_locked(tid);
         g_slots[tid].active = false;
+        g_slots[tid].owner_id = 0;
     }
     os_mutex_unlock(&g_gblcnt_mutex);
     tl_tid = -1;
+    tl_epoch = 0;
 }
 
 /*
@@ -147,12 +192,17 @@ void counter_thread_unregister(int tid) {
  */
 bool counter_add(uint64_t delta) {
     int tid = tl_tid;
+    uint64_t epoch = tl_epoch;
+    if (tid < 0 || tid >= MAX_THREADS ||
+        epoch != atomic_load_explicit(&g_init_epoch, memory_order_relaxed)) {
+        return false;
+    }
     if (delta <= MAX_LOCAL_PACKED) {
         uint64_t old = atomic_load_explicit(&g_slots[tid].cm, memory_order_relaxed);
         for (;;) {
             uint32_t c, cmax;
             unpack_cm(old, &c, &cmax);
-            if ((uint64_t)(cmax - c) < delta) {
+            if (cmax < c || (uint64_t)(cmax - c) < delta) {
                 break;
             }
             uint64_t next = pack_cm(c + (uint32_t)delta, cmax);
@@ -163,7 +213,13 @@ bool counter_add(uint64_t delta) {
         }
     }
 
+    uintptr_t self = os_current_thread_token();
     os_mutex_lock(&g_gblcnt_mutex);
+    if (epoch != atomic_load_explicit(&g_init_epoch, memory_order_relaxed) ||
+        !g_slots[tid].active || g_slots[tid].owner_id != self) {
+        os_mutex_unlock(&g_gblcnt_mutex);
+        return false;
+    }
     globalize_count_locked(tid);
     if (g_globalcountmax - g_globalcount - g_globalreserve < delta) {
         flush_local_count_locked();
@@ -181,6 +237,11 @@ bool counter_add(uint64_t delta) {
 /* 与 counter_add 对称：本地余额不足时进入慢路径，必要时回收全部线程计数以保证精确下界 0。 */
 bool counter_sub(uint64_t delta) {
     int tid = tl_tid;
+    uint64_t epoch = tl_epoch;
+    if (tid < 0 || tid >= MAX_THREADS ||
+        epoch != atomic_load_explicit(&g_init_epoch, memory_order_relaxed)) {
+        return false;
+    }
     if (delta <= MAX_LOCAL_PACKED) {
         uint64_t old = atomic_load_explicit(&g_slots[tid].cm, memory_order_relaxed);
         for (;;) {
@@ -197,7 +258,13 @@ bool counter_sub(uint64_t delta) {
         }
     }
 
+    uintptr_t self = os_current_thread_token();
     os_mutex_lock(&g_gblcnt_mutex);
+    if (epoch != atomic_load_explicit(&g_init_epoch, memory_order_relaxed) ||
+        !g_slots[tid].active || g_slots[tid].owner_id != self) {
+        os_mutex_unlock(&g_gblcnt_mutex);
+        return false;
+    }
     globalize_count_locked(tid);
     if (g_globalcount < delta) {
         flush_local_count_locked();

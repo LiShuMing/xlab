@@ -63,7 +63,7 @@ func (r *ExponentialFailureRateLimiter) When(key string) time.Duration {
 
 	delay := r.baseDelay
 	for range exp {
-		if delay >= r.maxDelay/2 {
+		if delay > r.maxDelay/2 {
 			return r.maxDelay
 		}
 		delay *= 2

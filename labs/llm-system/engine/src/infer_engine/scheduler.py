@@ -12,6 +12,7 @@ Models a vLLM-style iteration-level serving loop upgraded for Reasoning & RLVR w
 
 from __future__ import annotations
 
+import math
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -79,7 +80,10 @@ class SequenceRequest:
 
     @property
     def remaining_tokens(self) -> int:
-        return max(0, (len(self.prompt_ids) + self.max_new_tokens) - self.total_len)
+        if self.is_finished:
+            return 0
+        total_forward_tokens = len(self.prompt_ids) + self.max_new_tokens - 1
+        return max(0, total_forward_tokens - self.num_computed_tokens)
 
     @property
     def is_finished(self) -> bool:
@@ -168,24 +172,61 @@ class ContinuousBatchingEngine:
         self.peak_used_blocks = 0
         self.step_latencies_ms: list[float] = []
 
-    def _validate_request(self, req: SequenceRequest) -> None:
+    def _active_seq_ids(self) -> set[int]:
+        """Collect all sequence IDs currently tracked across queues, pending groups, and KV tables."""
+        active: set[int] = set(self.manager.page_tables.keys())
+        for req in self.waiting:
+            active.add(req.seq_id)
+            for child in req.group_children:
+                active.add(child.seq_id)
+        for req in self.running:
+            active.add(req.seq_id)
+            for child in req.group_children:
+                active.add(child.seq_id)
+        for req, _ in self.swapped:
+            active.add(req.seq_id)
+            for child in req.group_children:
+                active.add(child.seq_id)
+        return active
+
+    def _req_seq_slots(self, req: SequenceRequest) -> int:
+        """Return running sequence slots needed by `req` and any co-forked group children."""
+        return min(1 + len(req.group_children), self.max_running_seqs)
+
+    def _in_flight_seq_slots(self) -> int:
+        return sum(self._req_seq_slots(r) for r in self.running)
+
+    def _validate_request(
+        self, req: SequenceRequest, *, active_ids: set[int] | None = None
+    ) -> None:
         if not req.prompt_ids or req.max_new_tokens < 1:
             raise ValueError("Requests require a nonempty prompt and a positive output budget")
         if req.conf_top_k < 1 or req.conf_window_size < 1:
             raise ValueError("conf_top_k and conf_window_size must be positive")
-        if req.temperature < 0.0 or not (0.0 < req.top_p <= 1.0):
-            raise ValueError("temperature must be >= 0 and top_p in (0, 1]")
+        if not (math.isfinite(req.temperature) and req.temperature >= 0.0) or not (
+            0.0 < req.top_p <= 1.0
+        ):
+            raise ValueError("temperature must be finite and >= 0, and top_p in (0, 1]")
         # The last output token is returned to the caller without being cached.
         max_cached_tokens = len(req.prompt_ids) + req.max_new_tokens - 1
         if max_cached_tokens > self.model.cfg.max_seq_len:
             raise ValueError(f"Sequence {req.seq_id} exceeds the model context length")
         if max_cached_tokens > self.manager.num_blocks * self.manager.block_size:
             raise MemoryError(f"Sequence {req.seq_id} exceeds the entire KV block pool")
+        existing = self._active_seq_ids() if active_ids is None else active_ids
+        if req.seq_id in existing:
+            raise ValueError(f"Sequence {req.seq_id} is already active")
+        seen_children: set[int] = {req.seq_id}
+        for child in req.group_children:
+            if child.seq_id in existing or child.seq_id in seen_children:
+                raise ValueError(f"Sequence {child.seq_id} is already active")
+            seen_children.add(child.seq_id)
 
     def add_request(self, req: SequenceRequest) -> None:
         self._validate_request(req)
         req.arrival_time_s = time.perf_counter()
-        self._next_seq_id = max(self._next_seq_id, req.seq_id + 1)
+        max_id = max([req.seq_id, *(c.seq_id for c in req.group_children)])
+        self._next_seq_id = max(self._next_seq_id, max_id + 1)
         self.waiting.append(req)
 
     def add_group_request(
@@ -207,18 +248,17 @@ class ContinuousBatchingEngine:
         """Enqueue a shared-prefill group of `n` rollouts (Pass@k / GRPO).
 
         Only the leader request executes prompt prefill; at the exact step prefill finishes,
-        the `n - 1` sibling requests fork its page table via COW `fork_sequence`, sharing
-        all prompt KV blocks with zero redundant prefill compute.
+        sibling requests fork its page table via COW `fork_sequence` (respecting
+        `max_running_seqs`), sharing prompt KV blocks with zero redundant prefill compute.
         """
         if n < 1:
             raise ValueError("Group size n must be >= 1")
         if seeds is not None and len(seeds) != n:
             raise ValueError("seeds length must equal group size n")
         start_id = self._next_seq_id if base_seq_id is None else base_seq_id
-        self._next_seq_id = max(self._next_seq_id, start_id + n)
         gid = self._next_group_id
-        self._next_group_id += 1
         now = time.perf_counter()
+        active_ids = self._active_seq_ids()
 
         reqs: list[SequenceRequest] = []
         for idx in range(n):
@@ -238,9 +278,12 @@ class ContinuousBatchingEngine:
                 arrival_time_s=now,
                 group_id=gid,
             )
-            self._validate_request(req)
+            self._validate_request(req, active_ids=active_ids)
+            active_ids.add(req.seq_id)
             reqs.append(req)
 
+        self._next_seq_id = max(self._next_seq_id, start_id + n)
+        self._next_group_id += 1
         leader = reqs[0]
         leader.group_children = reqs[1:]
         self.waiting.append(leader)
@@ -257,11 +300,14 @@ class ContinuousBatchingEngine:
         return gen
 
     def _ensure_free_blocks(self, needed: int) -> bool:
-        """Try to secure `needed` free GPU blocks, evicting unpinned prefix cache first."""
+        """Try to secure `needed` free GPU blocks, evicting unpinned prefix cache only if sufficient."""
         if self.manager.num_free_blocks >= needed:
             return True
         if self.prefix_cache is not None:
             deficit = needed - self.manager.num_free_blocks
+            # Avoid destructive partial eviction when even full cache eviction cannot satisfy `needed`.
+            if self.prefix_cache.num_evictable_blocks() < deficit:
+                return False
             self.prefix_cache.evict(deficit)
         return self.manager.num_free_blocks >= needed
 
@@ -274,7 +320,7 @@ class ContinuousBatchingEngine:
             rec = self.paged_kv.swap_out_sequence(victim.seq_id)
             synchronize(self.paged_kv.device)
             self.total_swap_out_ms += (time.perf_counter() - t0) * 1000.0
-            self.swapped.appendleft((victim, rec))
+            self.swapped.append((victim, rec))
         else:
             self.total_recomputed_tokens += victim.num_computed_tokens
             self.manager.free_sequence(victim.seq_id)
@@ -309,18 +355,71 @@ class ContinuousBatchingEngine:
         del self.waiting[idx]
         return item
 
+    def _blocks_needed_for_running(
+        self,
+        req: SequenceRequest,
+        chunk_len: int,
+        planned_cow_dec: dict[int, int],
+    ) -> tuple[int, int | None]:
+        """Return `(blocks_needed, cow_tail_bid)` accounting for planned Phase-4 COW decrements."""
+        if chunk_len <= 0:
+            return 0, None
+        cur_len = self.manager.seq_lens.get(req.seq_id, 0)
+        table = self.manager.page_tables.get(req.seq_id, [])
+        cur_blocks = len(table)
+        tail_bid: int | None = (
+            table[-1] if (cur_len % self.manager.block_size != 0 and cur_blocks > 0) else None
+        )
+        adj = planned_cow_dec.get(tail_bid, 0) if tail_bid is not None else 0
+        needed = self.manager.blocks_needed_for_append(
+            req.seq_id, chunk_len, tail_refcount_adjustment=adj
+        )
+        cow_tail = (
+            tail_bid
+            if (tail_bid is not None and (self.manager.refcounts[tail_bid] - adj) > 1)
+            else None
+        )
+        return needed, cow_tail
+
+    def _recompute_scheduled_reservations(
+        self,
+        scheduled: list[tuple[SequenceRequest, list[int], int]],
+    ) -> tuple[int, dict[int, int]]:
+        """Recompute `(reserved_blocks, planned_cow_dec)` after preemption mutates refcounts."""
+        reserved = 0
+        planned_cow_dec: dict[int, int] = {}
+        for s_req, s_toks, _ in scheduled:
+            need, cow_bid = self._blocks_needed_for_running(s_req, len(s_toks), planned_cow_dec)
+            reserved += need
+            if cow_bid is not None:
+                planned_cow_dec[cow_bid] = planned_cow_dec.get(cow_bid, 0) + 1
+        return reserved, planned_cow_dec
+
     def _compute_step_outputs(
         self,
         last_logits: torch.Tensor,
         scheduled: list[tuple[SequenceRequest, list[int], int]],
         device: torch.device,
     ) -> tuple[list[int], list[float] | None, list[float] | None, list[float] | None]:
-        """Compute next tokens and optional fused GPU telemetry with one host sync."""
+        """Compute next tokens and optional fused GPU telemetry with one host sync.
+
+        Non-emitting intermediate chunks (`past_len + len(new_tokens) < req.total_len`)
+        never sample or advance per-sequence PRNG state.
+        """
+        will_emit = [
+            past_len + len(new_tokens) == req.total_len for req, new_tokens, past_len in scheduled
+        ]
+        if not any(will_emit):
+            return [0] * len(scheduled), None, None, None
+
         needs_telemetry = any(
-            req.record_token_metrics or req.min_step_conf_threshold is not None
-            for req, _, _ in scheduled
+            emit and (req.record_token_metrics or req.min_step_conf_threshold is not None)
+            for emit, (req, _, _) in zip(will_emit, scheduled, strict=True)
         )
-        all_greedy = all(req.temperature <= 0.0 for req, _, _ in scheduled)
+        all_greedy = all(
+            (not emit) or req.temperature <= 0.0
+            for emit, (req, _, _) in zip(will_emit, scheduled, strict=True)
+        )
 
         if not needs_telemetry and all_greedy:
             next_tokens = torch.argmax(last_logits, dim=-1).tolist()
@@ -331,17 +430,23 @@ class ContinuousBatchingEngine:
             device=device,
             dtype=torch.float32,
         ).unsqueeze(-1)
-        log_probs = F.log_softmax(last_logits.float() / temps, dim=-1)
+        logits_f32 = last_logits.float()
+        shifted = logits_f32 - logits_f32.max(dim=-1, keepdim=True).values
+        log_probs = F.log_softmax(shifted / temps, dim=-1)
 
         if all_greedy:
             next_tokens_gpu = torch.argmax(last_logits, dim=-1)
         else:
             picked = [
-                _sample_single_from_log_probs(
-                    log_probs[idx],
-                    req.temperature,
-                    req.top_p,
-                    self._get_generator(req, device),
+                (
+                    _sample_single_from_log_probs(
+                        log_probs[idx],
+                        req.temperature,
+                        req.top_p,
+                        self._get_generator(req, device),
+                    )
+                    if will_emit[idx]
+                    else torch.zeros((), device=device, dtype=torch.long)
                 )
                 for idx, (req, _, _) in enumerate(scheduled)
             ]
@@ -369,6 +474,17 @@ class ContinuousBatchingEngine:
         next_tokens = [int(v) for v in packed[0]]
         return next_tokens, packed[1], packed[2], packed[3]
 
+    def _finalize_finished_request(self, req: SequenceRequest) -> None:
+        """Cache deferred prefix blocks (if non-aborted), free KV blocks, and record completion."""
+        if self.prefix_cache is not None and not req.prefix_cached and req.aborted_reason is None:
+            self.prefix_cache.insert_sequence_blocks(
+                req.prompt_ids, self.manager.page_tables[req.seq_id], seq_id=req.seq_id
+            )
+            req.prefix_cached = True
+        self.manager.free_sequence(req.seq_id)
+        self._generators.pop(req.seq_id, None)
+        self.finished.append(req)
+
     def _emit_and_maybe_abort(
         self,
         req: SequenceRequest,
@@ -377,6 +493,8 @@ class ContinuousBatchingEngine:
         sel_lp: float | None,
         ent: float | None,
         topk_lp: float | None,
+        *,
+        defer_free: bool = False,
     ) -> bool:
         """Append emitted token + metrics; returns True if request finished or aborted."""
         req.generated_ids.append(int(next_tok))
@@ -412,26 +530,15 @@ class ContinuousBatchingEngine:
                 req.aborted_reason = "low_confidence"
                 req.finish_reason = "low_confidence"
                 req.finish_time_s = now_s
-                self.manager.free_sequence(req.seq_id)
-                self._generators.pop(req.seq_id, None)
-                self.finished.append(req)
                 self.total_aborted_low_conf += 1
+                if not defer_free:
+                    self._finalize_finished_request(req)
                 return True
 
         if req.is_finished:
             req.finish_time_s = now_s
-            if (
-                self.prefix_cache is not None
-                and not req.prefix_cached
-                and req.aborted_reason is None
-            ):
-                self.prefix_cache.insert_sequence_blocks(
-                    req.prompt_ids, self.manager.page_tables[req.seq_id]
-                )
-                req.prefix_cached = True
-            self.manager.free_sequence(req.seq_id)
-            self._generators.pop(req.seq_id, None)
-            self.finished.append(req)
+            if not defer_free:
+                self._finalize_finished_request(req)
             return True
         return False
 
@@ -441,6 +548,8 @@ class ContinuousBatchingEngine:
         self.step_count += 1
         token_budget = self.max_num_batched_tokens
         reserved_blocks = 0
+        planned_cow_dec: dict[int, int] = {}
+        preempted_in_phase1 = False
         scheduled: list[tuple[SequenceRequest, list[int], int]] = []  # (req, new_tokens, past_len)
 
         # 1. Schedule already-running sequences first (decode or continuing chunked prefill).
@@ -450,10 +559,15 @@ class ContinuousBatchingEngine:
             req = self.running[i]
             all_toks = req.all_tokens
             remaining = len(all_toks) - req.num_computed_tokens
-            assert remaining > 0
+            if remaining <= 0:
+                raise RuntimeError(
+                    f"Running sequence seq_id={req.seq_id} has no remaining tokens to compute"
+                )
             chunk_len = min(remaining, token_budget)
 
-            needed_blocks = self.manager.blocks_needed_for_append(req.seq_id, chunk_len)
+            needed_blocks, cow_tail_bid = self._blocks_needed_for_running(
+                req, chunk_len, planned_cow_dec
+            )
             while not self._ensure_free_blocks(reserved_blocks + needed_blocks):
                 # Preempt lowest-priority running request (tail under current policy) for progress.
                 if len(self.running) <= 1:
@@ -465,16 +579,19 @@ class ContinuousBatchingEngine:
                     new_sched = []
                     for s_req, s_toks, s_past in scheduled:
                         if s_req.seq_id == victim.seq_id:
-                            reserved_blocks -= self.manager.blocks_needed_for_append(
-                                s_req.seq_id, len(s_toks)
-                            )
                             token_budget += len(s_toks)
                         else:
                             new_sched.append((s_req, s_toks, s_past))
                     scheduled = new_sched
                 self._preempt_one(victim)
+                preempted_in_phase1 = True
+                # Refresh scheduled COW reservations and current demand after refcounts drop.
+                reserved_blocks, planned_cow_dec = self._recompute_scheduled_reservations(scheduled)
                 if i >= len(self.running):
                     break
+                needed_blocks, cow_tail_bid = self._blocks_needed_for_running(
+                    req, chunk_len, planned_cow_dec
+                )
             if i >= len(self.running):
                 break
 
@@ -482,69 +599,96 @@ class ContinuousBatchingEngine:
             new_tokens = all_toks[past_len : past_len + chunk_len]
             scheduled.append((req, new_tokens, past_len))
             reserved_blocks += needed_blocks
+            if cow_tail_bid is not None:
+                planned_cow_dec[cow_tail_bid] = planned_cow_dec.get(cow_tail_bid, 0) + 1
             token_budget -= chunk_len
             i += 1
 
-        # 2. Swap back in preempted sequences if blocks and slots allow (priority over new waiting).
-        while self.swapped and len(self.running) < self.max_running_seqs and token_budget > 0:
-            req, rec = self.swapped[0]
-            blocks_for_swap = len(rec.layers_kv[0][0])
-            all_toks = req.all_tokens
-            remaining = len(all_toks) - req.num_computed_tokens
-            chunk_len = min(remaining, token_budget)
-            cur_cap_tokens = blocks_for_swap * self.manager.block_size
-            extra_blocks = max(
-                0,
-                (req.num_computed_tokens + chunk_len - cur_cap_tokens + self.manager.block_size - 1)
-                // self.manager.block_size,
-            )
-            if not self._ensure_free_blocks(reserved_blocks + blocks_for_swap + extra_blocks):
-                break
-            self.swapped.popleft()
-            t0 = time.perf_counter()
-            self.paged_kv.swap_in_sequence(req.seq_id, rec)
-            synchronize(self.paged_kv.device)
-            self.total_swap_in_ms += (time.perf_counter() - t0) * 1000.0
-            self.running.append(req)
-            past_len = req.num_computed_tokens
-            new_tokens = all_toks[past_len : past_len + chunk_len]
-            scheduled.append((req, new_tokens, past_len))
-            reserved_blocks += extra_blocks
-            token_budget -= chunk_len
+        # Skip swap-in and new admissions on steps that performed Phase-1 preemption to prevent
+        # same-step recompute thrashing and respect memory pressure.
+        if not preempted_in_phase1:
+            # 2. Swap back in preempted sequences if blocks and slots allow (priority over waiting).
+            while self.swapped and token_budget > 0:
+                req, rec = self.swapped[0]
+                if self._in_flight_seq_slots() + self._req_seq_slots(req) > self.max_running_seqs:
+                    break
+                blocks_for_swap = len(rec.layers_kv[0][0])
+                all_toks = req.all_tokens
+                remaining = len(all_toks) - req.num_computed_tokens
+                chunk_len = min(remaining, token_budget)
+                cur_cap_tokens = blocks_for_swap * self.manager.block_size
+                extra_blocks = max(
+                    0,
+                    (
+                        req.num_computed_tokens
+                        + chunk_len
+                        - cur_cap_tokens
+                        + self.manager.block_size
+                        - 1
+                    )
+                    // self.manager.block_size,
+                )
+                if not self._ensure_free_blocks(reserved_blocks + blocks_for_swap + extra_blocks):
+                    break
+                t0 = time.perf_counter()
+                self.paged_kv.swap_in_sequence(req.seq_id, rec)
+                synchronize(self.paged_kv.device)
+                self.total_swap_in_ms += (time.perf_counter() - t0) * 1000.0
+                self.swapped.popleft()
+                self.running.append(req)
+                past_len = req.num_computed_tokens
+                new_tokens = all_toks[past_len : past_len + chunk_len]
+                scheduled.append((req, new_tokens, past_len))
+                reserved_blocks += extra_blocks
+                token_budget -= chunk_len
 
-        # 3. Admit waiting requests (with optional Radix Prefix Cache lookup).
-        while self.waiting and len(self.running) < self.max_running_seqs and token_budget > 0:
-            wait_idx = self._pick_waiting_index()
-            req = self.waiting[wait_idx]
-            all_toks = req.all_tokens
+            # 3. Admit waiting requests (blocked while swapped sequences are pending).
+            while not self.swapped and self.waiting and token_budget > 0:
+                wait_idx = self._pick_waiting_index()
+                req = self.waiting[wait_idx]
+                if self._in_flight_seq_slots() + self._req_seq_slots(req) > self.max_running_seqs:
+                    break
+                all_toks = req.all_tokens
 
-            matched_blocks: list[int] = []
-            matched_len = 0
-            if self.prefix_cache is not None and req.num_computed_tokens == 0:
-                matched_blocks, matched_len = self.prefix_cache.match_prefix(all_toks)
+                matched_blocks: list[int] = []
+                matched_len = 0
+                probed_prefix = self.prefix_cache is not None and req.num_computed_tokens == 0
+                if probed_prefix and self.prefix_cache is not None:
+                    matched_blocks, matched_len = self.prefix_cache.match_prefix(
+                        all_toks, record_stats=False
+                    )
 
-            remaining = len(all_toks) - matched_len
-            chunk_len = min(remaining, token_budget)
-            needed_blocks = (chunk_len + self.manager.block_size - 1) // self.manager.block_size
-            # Reserve matched pages before eviction can reclaim them.
-            if matched_blocks:
-                self.manager.attach_prefix_blocks(req.seq_id, matched_blocks, matched_len)
-            if not self._ensure_free_blocks(reserved_blocks + needed_blocks):
+                remaining = len(all_toks) - matched_len
+                chunk_len = min(remaining, token_budget)
+                chunk_blocks = (chunk_len + self.manager.block_size - 1) // self.manager.block_size
+                # Require full replay blocks for previously recompute-preempted requests while
+                # other sequences are running so they do not alternate-step thrash on partial chunks.
+                admit_blocks = (
+                    (remaining + self.manager.block_size - 1) // self.manager.block_size
+                    if (req.preempt_count > 0 and self.running)
+                    else chunk_blocks
+                )
+                # Reserve matched pages before eviction can reclaim them.
                 if matched_blocks:
-                    self.manager.free_sequence(req.seq_id)
-                break
+                    self.manager.attach_prefix_blocks(req.seq_id, matched_blocks, matched_len)
+                if not self._ensure_free_blocks(reserved_blocks + admit_blocks):
+                    if matched_blocks:
+                        self.manager.free_sequence(req.seq_id)
+                    break
 
-            self._pop_waiting_at(wait_idx)
-            if matched_blocks:
-                req.num_computed_tokens = matched_len
-                req.prefix_hit_tokens = matched_len
+                self._pop_waiting_at(wait_idx)
+                if probed_prefix and self.prefix_cache is not None:
+                    self.prefix_cache.record_prefix_match(all_toks, len(matched_blocks))
+                if matched_blocks:
+                    req.num_computed_tokens = matched_len
+                    req.prefix_hit_tokens = matched_len
 
-            self.running.append(req)
-            past_len = req.num_computed_tokens
-            new_tokens = all_toks[past_len : past_len + chunk_len]
-            scheduled.append((req, new_tokens, past_len))
-            reserved_blocks += needed_blocks
-            token_budget -= chunk_len
+                self.running.append(req)
+                past_len = req.num_computed_tokens
+                new_tokens = all_toks[past_len : past_len + chunk_len]
+                scheduled.append((req, new_tokens, past_len))
+                reserved_blocks += chunk_blocks
+                token_budget -= chunk_len
 
         if not scheduled:
             return 0
@@ -600,9 +744,10 @@ class ContinuousBatchingEngine:
         self.step_latencies_ms.append((now_s - t_step0) * 1000.0)
 
         # 5. Advance sequence states, insert full prefix blocks immediately on prefill completion,
-        # fork shared-prefill group children, and release finished/aborted requests.
+        # fork shared-prefill group children (within `max_running_seqs`), and release finished reqs.
         still_running: list[SequenceRequest] = []
         scheduled_ids = {req.seq_id for req, _, _ in scheduled}
+        unscheduled_running_count = sum(1 for r in self.running if r.seq_id not in scheduled_ids)
         for idx, ((req, new_tokens, _), next_tok) in enumerate(
             zip(scheduled, next_tokens, strict=True)
         ):
@@ -617,7 +762,7 @@ class ContinuousBatchingEngine:
                 and req.min_step_conf_threshold is None
             ):
                 self.prefix_cache.insert_sequence_blocks(
-                    req.prompt_ids, self.manager.page_tables[req.seq_id]
+                    req.prompt_ids, self.manager.page_tables[req.seq_id], seq_id=req.seq_id
                 )
                 req.prefix_cached = True
 
@@ -625,26 +770,67 @@ class ContinuousBatchingEngine:
             if req.is_prefill_done and req.group_children:
                 children = req.group_children
                 req.group_children = []
-                child_logits = last_logits[idx].unsqueeze(0).expand(len(children), -1)
-                child_sched = [(child, [], req.num_computed_tokens) for child in children]
-                c_toks, c_lps, c_ents, c_topks = self._compute_step_outputs(
-                    child_logits, child_sched, device
-                )
-                for c_idx, child in enumerate(children):
-                    self.paged_kv.fork_sequence(req.seq_id, child.seq_id)
-                    child.num_computed_tokens = req.num_computed_tokens
-                    child.prefix_hit_tokens = len(req.prompt_ids)
-                    child.prefix_cached = req.prefix_cached
-                    c_done = self._emit_and_maybe_abort(
-                        child,
-                        c_toks[c_idx],
+                # Emit leader first with deferred KV release so children can fork if leader
+                # finishes on token 1 while exact remaining running slots are known.
+                leader_done = False
+                if req.num_computed_tokens == req.total_len:
+                    leader_done = self._emit_and_maybe_abort(
+                        req,
+                        next_tok,
                         now_s,
-                        None if c_lps is None else c_lps[c_idx],
-                        None if c_ents is None else c_ents[c_idx],
-                        None if c_topks is None else c_topks[c_idx],
+                        None if sel_lps is None else sel_lps[idx],
+                        None if entropies is None else entropies[idx],
+                        None if topk_lps is None else topk_lps[idx],
+                        defer_free=True,
                     )
-                    if not c_done:
-                        still_running.append(child)
+                    if not leader_done:
+                        still_running.append(req)
+                else:
+                    still_running.append(req)
+
+                remaining_scheduled = len(scheduled) - 1 - idx
+                avail_slots = max(
+                    0,
+                    self.max_running_seqs
+                    - (len(still_running) + remaining_scheduled + unscheduled_running_count),
+                )
+                if all(child.max_new_tokens == 1 for child in children):
+                    fork_limit = len(children)
+                else:
+                    fork_limit = avail_slots
+                to_fork = children[:fork_limit]
+                overflow = children[fork_limit:]
+
+                if to_fork:
+                    child_logits = last_logits[idx].unsqueeze(0).expand(len(to_fork), -1)
+                    child_sched = [(child, [], req.num_computed_tokens) for child in to_fork]
+                    c_toks, c_lps, c_ents, c_topks = self._compute_step_outputs(
+                        child_logits, child_sched, device
+                    )
+                    for c_idx, child in enumerate(to_fork):
+                        self.paged_kv.fork_sequence(req.seq_id, child.seq_id)
+                        child.num_computed_tokens = req.num_computed_tokens
+                        child.prefix_hit_tokens = len(req.prompt_ids)
+                        child.prefix_cached = req.prefix_cached
+                        c_done = self._emit_and_maybe_abort(
+                            child,
+                            c_toks[c_idx],
+                            now_s,
+                            None if c_lps is None else c_lps[c_idx],
+                            None if c_ents is None else c_ents[c_idx],
+                            None if c_topks is None else c_topks[c_idx],
+                        )
+                        if not c_done:
+                            still_running.append(child)
+
+                if overflow:
+                    overflow_leader = overflow[0]
+                    overflow_leader.group_children = overflow[1:]
+                    self.waiting.appendleft(overflow_leader)
+
+                if leader_done:
+                    self._finalize_finished_request(req)
+                continue
 
             # Recompute can replay already-emitted tokens as well as the prompt.
             if req.num_computed_tokens == req.total_len:

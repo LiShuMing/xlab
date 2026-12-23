@@ -227,6 +227,17 @@ class ThreadPool {
   template <typename F, typename... Args>
   std::future<std::invoke_result_t<F, Args...>> Submit(F&& f, Args&&... args);
 
+  // Wait for a future, helping execute queued pool tasks if called on a worker thread
+  // to prevent fork-join starvation deadlock.
+  template <typename T>
+  T Wait(std::future<T>& future);
+
+  template <typename T>
+  T Wait(std::future<T>&& future);
+
+  // Execute at most one pending task on the calling thread; returns true if a task ran
+  bool RunOnePendingTask();
+
   // Graceful stop - waits for all submitted tasks to complete
   // Idempotent (safe to call multiple times)
   void Stop();
@@ -314,7 +325,9 @@ std::function<int(int, int)> parallel_sum = [&](int begin, int end) -> int {
   int mid = begin + size / 2;
   auto left = pool.Submit(parallel_sum, begin, mid);
   int right = parallel_sum(mid, end);  // Continue recursively
-  return left.get() + right;
+  // Use pool.Wait() instead of raw left.get() inside worker tasks so waiting
+  // workers help drain queued subtasks instead of starving the pool.
+  return pool.Wait(left) + right;
 };
 
 auto future = pool.Submit(parallel_sum, 0, N);
@@ -571,6 +584,7 @@ This spreads initial work evenly.
 3. **No priority levels** - All tasks have equal priority
 4. **No work affinity** - Tasks can migrate between workers
 5. **std::function overhead** - Small allocations for non-capturing lambdas
+6. **Raw `std::future::get()` inside worker tasks** - `Submit()` returns standard `std::future<T>` for API compatibility, so blocking directly on `future.get()` inside a worker task cannot be intercepted and may deadlock when all workers block on queued subtasks; use `pool.Wait(future)` (or `pool.RunOnePendingTask()`) inside recursive tasks instead
 
 ---
 

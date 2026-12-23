@@ -268,7 +268,7 @@ class MoEFFN(nn.Module):
         self.routing_mode: str = "learned"
         self.last_active_experts: int = 0
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, routing_keys: torch.Tensor | None = None) -> torch.Tensor:
         orig_shape = x.shape
         x_flat = x.reshape(-1, orig_shape[-1])
         num_tokens = x_flat.shape[0]
@@ -291,8 +291,12 @@ class MoEFFN(nn.Module):
                 dtype=x_flat.dtype,
             )
         elif self.routing_mode == "uniform":
-            # Simulate balanced global-LBL routing spread evenly across all experts.
-            base = torch.arange(num_tokens, device=x_flat.device, dtype=torch.long)
+            # Batch-invariant balanced routing keyed by per-token (token_id + position) so
+            # expert selection matches across no-cache, KV decode, speculative verify, and paging.
+            if routing_keys is not None:
+                base = routing_keys.reshape(-1).to(device=x_flat.device, dtype=torch.long)
+            else:
+                base = torch.arange(num_tokens, device=x_flat.device, dtype=torch.long)
             cols = [(base * self.top_k + slot) % self.num_experts for slot in range(self.top_k)]
             topk_idx = torch.stack(cols, dim=-1)
             weights = torch.full(
@@ -349,12 +353,11 @@ class DecoderLayer(nn.Module):
             self.up_proj = nn.Linear(cfg.hidden_size, cfg.intermediate_size, bias=False)
             self.down_proj = nn.Linear(cfg.intermediate_size, cfg.hidden_size, bias=False)
 
-    def _ffn(self, h2: torch.Tensor) -> torch.Tensor:
+    def _ffn(self, h2: torch.Tensor, routing_keys: torch.Tensor | None = None) -> torch.Tensor:
         if self.moe is not None:
-            return self.moe(h2)
-        assert (
-            self.gate_proj is not None and self.up_proj is not None and self.down_proj is not None
-        )
+            return self.moe(h2, routing_keys=routing_keys)
+        if self.gate_proj is None or self.up_proj is None or self.down_proj is None:
+            raise RuntimeError("Dense FFN projections are uninitialized")
         return self.down_proj(F.silu(self.gate_proj(h2)) * self.up_proj(h2))
 
     def _sdpa(
@@ -386,6 +389,8 @@ class DecoderLayer(nn.Module):
         layer_idx: int,
         kv_cache: ConcatKVCache | StaticKVCache | None,
         start_pos: int,
+        *,
+        routing_keys: torch.Tensor | None = None,
     ) -> torch.Tensor:
         bsz, seq_len, _ = x.shape
         h = F.rms_norm(x, (self.cfg.hidden_size,), self.input_norm_w, self.cfg.rms_norm_eps)
@@ -412,7 +417,7 @@ class DecoderLayer(nn.Module):
         x = x + self.o_proj(attn)
 
         h2 = F.rms_norm(x, (self.cfg.hidden_size,), self.post_norm_w, self.cfg.rms_norm_eps)
-        return x + self._ffn(h2)
+        return x + self._ffn(h2, routing_keys=routing_keys)
 
     def forward_decode_static(
         self,
@@ -423,6 +428,8 @@ class DecoderLayer(nn.Module):
         kv_cache: StaticKVCache,
         pos_tensor: torch.Tensor,
         valid_mask: torch.Tensor,
+        *,
+        routing_keys: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """M3.3: Constant-shape 1-token decode layer compatible with CUDA Graph & torch.compile."""
         bsz, seq_len, _ = x.shape
@@ -445,7 +452,7 @@ class DecoderLayer(nn.Module):
         x = x + self.o_proj(attn)
 
         h2 = F.rms_norm(x, (self.cfg.hidden_size,), self.post_norm_w, self.cfg.rms_norm_eps)
-        return x + self._ffn(h2)
+        return x + self._ffn(h2, routing_keys=routing_keys)
 
     def forward_paged(
         self,
@@ -462,6 +469,7 @@ class DecoderLayer(nn.Module):
         decode_block_tables: torch.Tensor | None = None,
         decode_context_lens: torch.Tensor | None = None,
         prefill_items: list[PagedSequenceBatchItem] | None = None,
+        routing_keys: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Flattened-token forward pass for Continuous Batching + Chunked Prefill + Paged KV.
 
@@ -519,7 +527,7 @@ class DecoderLayer(nn.Module):
 
         x_flat = x_flat + self.o_proj(attn_out_flat)
         h2 = F.rms_norm(x_flat, (self.cfg.hidden_size,), self.post_norm_w, self.cfg.rms_norm_eps)
-        return x_flat + self._ffn(h2)
+        return x_flat + self._ffn(h2, routing_keys=routing_keys)
 
 
 class MiniLLM(nn.Module):
@@ -558,6 +566,8 @@ class MiniLLM(nn.Module):
 
     def set_moe_routing_mode(self, mode: str) -> None:
         """Configure MoE routing mode (`learned`, `uniform`, `skewed`) across all layers."""
+        if mode not in ("learned", "uniform", "skewed"):
+            raise ValueError(f"Unsupported routing_mode: {mode}")
         for layer in self.layers:
             if layer.moe is not None:
                 layer.moe.routing_mode = mode
@@ -583,13 +593,24 @@ class MiniLLM(nn.Module):
     ) -> torch.Tensor:
         """Forward pass for [B, S] input_ids with no cache, ConcatKVCache, or StaticKVCache."""
         _, seq_len = input_ids.shape
+        if start_pos < 0 or start_pos + seq_len > self.cfg.max_seq_len:
+            raise ValueError(
+                f"Sequence positions [{start_pos}, {start_pos + seq_len}) exceed "
+                f"max_seq_len={self.cfg.max_seq_len}"
+            )
         x = self.embed_tokens(input_ids)
         cos_all, sin_all = self._get_rope(x.device)
         cos = cos_all[start_pos : start_pos + seq_len]
         sin = sin_all[start_pos : start_pos + seq_len]
+        routing_keys: torch.Tensor | None = None
+        if self.cfg.num_experts > 0:
+            pos_1d = torch.arange(start_pos, start_pos + seq_len, device=x.device, dtype=torch.long)
+            routing_keys = input_ids + pos_1d.unsqueeze(0)
 
         for idx, layer in enumerate(self.layers):
-            x = layer.forward_dense(x, cos, sin, idx, kv_cache, start_pos)
+            x = layer.forward_dense(
+                x, cos, sin, idx, kv_cache, start_pos, routing_keys=routing_keys
+            )
         x = F.rms_norm(x, (self.cfg.hidden_size,), self.final_norm_w, self.cfg.rms_norm_eps)
         return self.lm_head(x)
 
@@ -607,9 +628,12 @@ class MiniLLM(nn.Module):
         sin = sin_all.index_select(0, pos_tensor)
         # Valid attention mask [1, 1, 1, max_seq_len]: attends to positions <= pos_tensor[0].
         valid_mask = (kv_cache.pos_indices <= pos_tensor[0]).view(1, 1, 1, kv_cache.max_seq_len)
+        routing_keys = (input_ids + pos_tensor.view(1, 1)) if self.cfg.num_experts > 0 else None
 
         for idx, layer in enumerate(self.layers):
-            x = layer.forward_decode_static(x, cos, sin, idx, kv_cache, pos_tensor, valid_mask)
+            x = layer.forward_decode_static(
+                x, cos, sin, idx, kv_cache, pos_tensor, valid_mask, routing_keys=routing_keys
+            )
         x = F.rms_norm(x, (self.cfg.hidden_size,), self.final_norm_w, self.cfg.rms_norm_eps)
         return self.lm_head(x)
 
@@ -630,6 +654,7 @@ class MiniLLM(nn.Module):
         cos_all, sin_all = self._get_rope(x.device)
         cos = cos_all.index_select(0, positions_flat)
         sin = sin_all.index_select(0, positions_flat)
+        routing_keys = (input_ids_flat + positions_flat) if self.cfg.num_experts > 0 else None
 
         decode_token_indices: torch.Tensor | None = None
         decode_block_tables: torch.Tensor | None = None
@@ -663,6 +688,7 @@ class MiniLLM(nn.Module):
                 decode_block_tables=decode_block_tables,
                 decode_context_lens=decode_context_lens,
                 prefill_items=prefill_items,
+                routing_keys=routing_keys,
             )
         if last_token_indices is not None:
             x = x[last_token_indices]

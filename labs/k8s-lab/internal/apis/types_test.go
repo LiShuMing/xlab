@@ -223,3 +223,40 @@ func TestNodeDeepCopyIsolation(t *testing.T) {
 		t.Errorf("Node DeletionTimestamp mutated: %v", n.DeletionTimestamp)
 	}
 }
+
+func TestReplicaSetTemplateDeepCopyIsolation(t *testing.T) {
+	delTime := time.Date(2026, 9, 19, 12, 0, 0, 0, time.UTC)
+	rs := &ReplicaSet{
+		ObjectMeta: ObjectMeta{Name: "web", Namespace: "default"},
+		Spec: ReplicaSetSpec{
+			Replicas: 1,
+			Selector: LabelSelector{MatchLabels: map[string]string{"app": "web"}},
+			Template: PodTemplateSpec{
+				ObjectMeta: ObjectMeta{
+					Labels:            map[string]string{"app": "web"},
+					DeletionTimestamp: &delTime,
+				},
+				Spec: PodSpec{
+					Image:        "vllm",
+					GPURequest:   2,
+					AssignedGPUs: []int{0, 1},
+				},
+			},
+		},
+	}
+
+	cp := rs.DeepCopyObject().(*ReplicaSet)
+	cp.Spec.Template.Labels["app"] = "mutated"
+	cp.Spec.Template.Spec.AssignedGPUs[0] = 9
+	*cp.Spec.Template.DeletionTimestamp = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	if rs.Spec.Template.Labels["app"] != "web" {
+		t.Errorf("template labels mutated: %v", rs.Spec.Template.Labels)
+	}
+	if rs.Spec.Template.Spec.AssignedGPUs[0] != 0 {
+		t.Errorf("template AssignedGPUs mutated through copy: %v", rs.Spec.Template.Spec.AssignedGPUs)
+	}
+	if !rs.Spec.Template.DeletionTimestamp.Equal(delTime) {
+		t.Errorf("template DeletionTimestamp mutated through copy: %v", rs.Spec.Template.DeletionTimestamp)
+	}
+}

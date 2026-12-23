@@ -102,6 +102,15 @@ type PodSpec struct {
 	MinAvailable int    `json:"minAvailable,omitempty"`
 }
 
+// DeepCopy returns a deep copy of PodSpec, isolating AssignedGPUs.
+func (s PodSpec) DeepCopy() PodSpec {
+	out := s
+	if s.AssignedGPUs != nil {
+		out.AssignedGPUs = append([]int(nil), s.AssignedGPUs...)
+	}
+	return out
+}
+
 // PodStatus is the observed state of a Pod (subset).
 type PodStatus struct {
 	Phase Phase `json:"phase"`
@@ -125,13 +134,8 @@ func (p *Pod) DeepCopyObject() Object {
 	}
 	out := *p
 	out.Labels = copyLabels(p.Labels)
-	if p.Spec.AssignedGPUs != nil {
-		out.Spec.AssignedGPUs = append([]int(nil), p.Spec.AssignedGPUs...)
-	}
-	if p.DeletionTimestamp != nil {
-		t := *p.DeletionTimestamp
-		out.DeletionTimestamp = &t
-	}
+	out.Spec = p.Spec.DeepCopy()
+	out.DeletionTimestamp = copyTimePtr(p.DeletionTimestamp)
 	return &out
 }
 
@@ -180,10 +184,7 @@ func (n *Node) DeepCopyObject() Object {
 	if n.Spec.GPUs != nil {
 		out.Spec.GPUs = append([]GPUDevice(nil), n.Spec.GPUs...)
 	}
-	if n.DeletionTimestamp != nil {
-		t := *n.DeletionTimestamp
-		out.DeletionTimestamp = &t
-	}
+	out.DeletionTimestamp = copyTimePtr(n.DeletionTimestamp)
 	return &out
 }
 
@@ -221,10 +222,13 @@ type PodTemplateSpec struct {
 	Spec       PodSpec `json:"spec"`
 }
 
-// DeepCopy returns a deep copy of the template.
+// DeepCopy returns a deep copy of the template, isolating Labels,
+// DeletionTimestamp, and Spec.AssignedGPUs.
 func (t PodTemplateSpec) DeepCopy() PodTemplateSpec {
 	out := t
 	out.Labels = copyLabels(t.Labels)
+	out.DeletionTimestamp = copyTimePtr(t.DeletionTimestamp)
+	out.Spec = t.Spec.DeepCopy()
 	return out
 }
 
@@ -254,11 +258,16 @@ func (r *ReplicaSet) DeepCopyObject() Object {
 	out.Labels = copyLabels(r.Labels)
 	out.Spec.Selector.MatchLabels = copyLabels(r.Spec.Selector.MatchLabels)
 	out.Spec.Template = r.Spec.Template.DeepCopy()
-	if r.DeletionTimestamp != nil {
-		t := *r.DeletionTimestamp
-		out.DeletionTimestamp = &t
-	}
+	out.DeletionTimestamp = copyTimePtr(r.DeletionTimestamp)
 	return &out
+}
+
+func copyTimePtr(in *time.Time) *time.Time {
+	if in == nil {
+		return nil
+	}
+	t := *in
+	return &t
 }
 
 // copyLabels deep-copies a label map, tolerating nil.

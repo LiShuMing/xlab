@@ -23,6 +23,13 @@ impl Worker {
         name_prefix: &str,
         stack_size: usize,
     ) -> Result<Self, PoolError> {
+        if name_prefix.contains('\0') {
+            return Err(PoolError::SpawnError(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "name_prefix must not contain interior null bytes",
+            )));
+        }
+
         let name = format!("{name_prefix}-{id}");
 
         let mut builder = thread::Builder::new().name(name);
@@ -48,7 +55,7 @@ impl Worker {
             match message {
                 Message::Work(task) => {
                     if let Err(err) = panic::catch_unwind(AssertUnwindSafe(task)) {
-                        eprintln!("Worker {id}: task panicked ({err:?}); continuing");
+                        crate::report_worker_task_panic(id, err);
                     }
                 }
             }

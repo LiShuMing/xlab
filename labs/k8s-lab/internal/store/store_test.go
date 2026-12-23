@@ -390,34 +390,35 @@ func TestWatchEventLogEviction(t *testing.T) {
 			t.Fatalf("Create %s: %v", name, err)
 		}
 	}
-	// Resume from revision 1: only the last 8 events survive in the ring.
-	ch, stop := s.Watch("/pods/", 1)
-	defer stop()
-
+	// Passing 0 replays all 8 retained events (the ring evicted the oldest 2).
+	ch0, stop0 := s.Watch("/pods/", 0)
+	defer stop0()
 	count := 0
-	for {
-		select {
-		case ev := <-ch:
-			count++
-			_ = ev
-		case <-time.After(200 * time.Millisecond):
-		}
-		if count > 0 {
-			break
-		}
-	}
-	// Drain any remaining replayed events.
-	for {
-		select {
-		case <-ch:
-			count++
-			continue
-		case <-time.After(200 * time.Millisecond):
-		}
-		break
+	for range 8 {
+		_ = recv(t, ch0)
+		count++
 	}
 	if count != 8 {
-		t.Errorf("replayed %d events, want 8 (ring must evict oldest)", count)
+		t.Errorf("replayed %d events for sinceRV=0, want 8", count)
+	}
+
+	// Non-zero cursor 1 predates oldest retained event (rv=4, gap at rv=2,3):
+	// Watch must immediately close so the informer relists rather than silently
+	// losing evicted events.
+	chGap, stopGap := s.Watch("/pods/", 1)
+	defer stopGap()
+	expectClosed(t, chGap)
+
+	// Cursor at oldestRetainedRV-1 (rv=3) has no gap and replays all 8 retained
+	// events (rv 4..11).
+	chExact, stopExact := s.Watch("/pods/", 3)
+	defer stopExact()
+	for i := range 8 {
+		ev := recv(t, chExact)
+		wantRV := uint64(4 + i)
+		if ev.ResourceVersion != wantRV {
+			t.Errorf("event %d rv = %d, want %d", i, ev.ResourceVersion, wantRV)
+		}
 	}
 }
 
@@ -428,9 +429,11 @@ func TestWatchSlowConsumerForceClosed(t *testing.T) {
 	s := New()
 	defer s.Close()
 	ch, _ := s.Watch("/pods/", 0)
-	// Never read from ch. Flood writes: ch holds 64, pump holds the batch,
-	// pending overflows at maxPending+1 and the watcher is force-closed.
-	for i := range maxPending + 200 {
+	// Never read from ch. Worst-case in-flight capacity before eviction is
+	// cap(ch) + maxPending (pump's drained batch) + maxPending (shared pending),
+	// so writing 2*maxPending + cap(ch) + 1 guarantees overflow regardless of
+	// pump scheduling.
+	for i := range 2*maxPending + cap(ch) + 1 {
 		name := fmt.Sprintf("p-%05d", i)
 		if _, err := s.Create(podKey(name), newPod(name)); err != nil {
 			t.Fatalf("Create %s: %v", name, err)
@@ -531,5 +534,181 @@ func TestCloseWaitsForPumpsAndRejectsNewWatches(t *testing.T) {
 	defer stop2()
 	if _, ok := <-ch2; ok {
 		t.Fatal("expected Watch on closed store to return a closed channel")
+	}
+}
+
+func TestWatchFutureSinceRVSkipsOlderEvents(t *testing.T) {
+	s := New()
+	defer s.Close()
+
+	// Subscribe starting strictly after future revision 3 (store is currently at 1).
+	ch, stop := s.Watch("/pods/", 3)
+	defer stop()
+
+	// rv 2 and rv 3 must NOT be delivered.
+	if _, err := s.Create(podKey("p2"), newPod("p2")); err != nil {
+		t.Fatalf("Create p2: %v", err)
+	}
+	if _, err := s.Create(podKey("p3"), newPod("p3")); err != nil {
+		t.Fatalf("Create p3: %v", err)
+	}
+	// rv 4 is the first event strictly > 3 and must be delivered first.
+	if _, err := s.Create(podKey("p4"), newPod("p4")); err != nil {
+		t.Fatalf("Create p4: %v", err)
+	}
+
+	ev := recv(t, ch)
+	if ev.ResourceVersion != 4 || ev.Key != podKey("p4") {
+		t.Fatalf("first delivered event = (rv=%d, key=%s), want (rv=4, key=%s)", ev.ResourceVersion, ev.Key, podKey("p4"))
+	}
+}
+
+func TestWatchEventObjectIsolationAcrossWatchersAndReplay(t *testing.T) {
+	s := New()
+	defer s.Close()
+
+	ch1, stop1 := s.Watch("/pods/", 0)
+	defer stop1()
+	ch2, stop2 := s.Watch("/pods/", 0)
+	defer stop2()
+
+	p := newPod("web-0")
+	p.Labels = map[string]string{"app": "web"}
+	if _, err := s.Create(podKey("web-0"), p); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	ev1 := recv(t, ch1)
+	ev1.Object.(*apis.Pod).Labels["app"] = "corrupted"
+	ev1.Object.(*apis.Pod).Spec.Image = "hacked"
+
+	ev2 := recv(t, ch2)
+	if got := ev2.Object.(*apis.Pod).Labels["app"]; got != "web" {
+		t.Errorf("peer watcher observed mutated label %q, want web", got)
+	}
+	if got := ev2.Object.(*apis.Pod).Spec.Image; got != "nginx" {
+		t.Errorf("peer watcher observed mutated image %q, want nginx", got)
+	}
+
+	// Historical replay for a later watcher must also stay clean.
+	ch3, stop3 := s.Watch("/pods/", 0)
+	defer stop3()
+	ev3 := recv(t, ch3)
+	if got := ev3.Object.(*apis.Pod).Labels["app"]; got != "web" {
+		t.Errorf("replayed event observed mutated label %q, want web", got)
+	}
+}
+
+func TestUpdateBatchAtomicity(t *testing.T) {
+	s := New()
+	defer s.Close()
+
+	p1, err := s.Create(podKey("p1"), newPod("p1"))
+	if err != nil {
+		t.Fatalf("Create p1: %v", err)
+	}
+	p2, err := s.Create(podKey("p2"), newPod("p2"))
+	if err != nil {
+		t.Fatalf("Create p2: %v", err)
+	}
+	var rv1, rv2 uint64
+	fmt.Sscanf(p1.GetObjectMeta().ResourceVersion, "%d", &rv1)
+	fmt.Sscanf(p2.GetObjectMeta().ResourceVersion, "%d", &rv2)
+
+	// Second item has a stale expected RV -> entire batch must fail with zero writes.
+	_, err = s.UpdateBatch([]BatchUpdate{
+		{
+			Key:                     podKey("p1"),
+			ExpectedResourceVersion: rv1,
+			Transform: func(cur Object) (Object, error) {
+				cp := cur.(*apis.Pod)
+				cp.Spec.NodeName = "node-a"
+				return cp, nil
+			},
+		},
+		{
+			Key:                     podKey("p2"),
+			ExpectedResourceVersion: rv2 + 99,
+			Transform: func(cur Object) (Object, error) {
+				cp := cur.(*apis.Pod)
+				cp.Spec.NodeName = "node-a"
+				return cp, nil
+			},
+		},
+	})
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("UpdateBatch err = %v, want ErrConflict", err)
+	}
+	got1, _ := s.Get(podKey("p1"))
+	if got1.(*apis.Pod).Spec.NodeName != "" {
+		t.Fatalf("p1 was partially modified on failed batch: nodeName=%q", got1.(*apis.Pod).Spec.NodeName)
+	}
+
+	// Duplicate key, missing key, transform error, and empty batch error paths.
+	if res, err := s.UpdateBatch(nil); err != nil || res != nil {
+		t.Fatalf("empty UpdateBatch = (%v, %v), want (nil, nil)", res, err)
+	}
+	if _, err := s.UpdateBatch([]BatchUpdate{
+		{Key: podKey("p1"), Transform: func(c Object) (Object, error) { return c, nil }},
+		{Key: podKey("p1"), Transform: func(c Object) (Object, error) { return c, nil }},
+	}); err == nil {
+		t.Fatal("duplicate key in UpdateBatch should fail")
+	}
+	if _, err := s.UpdateBatch([]BatchUpdate{
+		{Key: podKey("missing"), Transform: func(c Object) (Object, error) { return c, nil }},
+	}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing key in UpdateBatch = %v, want ErrNotFound", err)
+	}
+	if _, err := s.UpdateBatch([]BatchUpdate{
+		{Key: podKey("p1"), Transform: func(Object) (Object, error) { return nil, errors.New("boom") }},
+	}); err == nil {
+		t.Fatal("transform error in UpdateBatch should fail")
+	}
+
+	// Valid batch commits both items atomically.
+	committed, err := s.UpdateBatch([]BatchUpdate{
+		{
+			Key:                     podKey("p1"),
+			ExpectedResourceVersion: rv1,
+			Transform: func(cur Object) (Object, error) {
+				cp := cur.(*apis.Pod)
+				cp.Spec.NodeName = "node-a"
+				return cp, nil
+			},
+		},
+		{
+			Key:                     podKey("p2"),
+			ExpectedResourceVersion: rv2,
+			Transform: func(cur Object) (Object, error) {
+				cp := cur.(*apis.Pod)
+				cp.Spec.NodeName = "node-a"
+				return cp, nil
+			},
+		},
+	})
+	if err != nil || len(committed) != 2 {
+		t.Fatalf("valid UpdateBatch = (len=%d, err=%v), want (2, nil)", len(committed), err)
+	}
+
+	// Exercise UpdateAtomic error paths and ListMultiWithRevision + Closed.
+	if _, err := s.UpdateAtomic(podKey("missing"), 0, func(c Object) (Object, error) { return c, nil }); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("UpdateAtomic missing = %v, want ErrNotFound", err)
+	}
+	if _, err := s.UpdateAtomic(podKey("p1"), 1, func(c Object) (Object, error) { return c, nil }); !errors.Is(err, ErrConflict) {
+		t.Fatalf("UpdateAtomic stale RV = %v, want ErrConflict", err)
+	}
+	if _, err := s.UpdateAtomic(podKey("p1"), 0, func(Object) (Object, error) { return nil, errors.New("reject") }); err == nil {
+		t.Fatal("UpdateAtomic transform error should propagate")
+	}
+	slices, rev := s.ListMultiWithRevision("/pods/default/", "/nodes/default/")
+	if len(slices) != 2 || len(slices[0]) != 2 || len(slices[1]) != 0 || rev != s.Revision() {
+		t.Fatalf("ListMultiWithRevision = (pods=%d, nodes=%d, rev=%d), want (2, 0, %d)", len(slices[0]), len(slices[1]), rev, s.Revision())
+	}
+	if s.Closed() {
+		t.Fatal("open store reported Closed() == true")
+	}
+	s.Close()
+	if !s.Closed() {
+		t.Fatal("closed store reported Closed() == false")
 	}
 }
