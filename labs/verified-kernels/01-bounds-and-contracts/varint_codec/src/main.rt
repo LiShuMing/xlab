@@ -1,0 +1,75 @@
+//! Phase 1 Rust-dialect Rattle example: LEB128 unsigned Varint codec kernel.
+
+#![dialect(Rust)]
+
+#[derive(Debug, PartialEq, Eq)]
+enum DecodeError {
+    Truncated,
+    Overflow,
+}
+
+fn encode_u64(mut value: u64, out: &mut Vec<u8>) {
+    loop {
+        let mut byte = (value & 0x7f) as u8;
+        value >>= 7;
+        if value != 0 {
+            byte |= 0x80;
+            out.push(byte);
+        } else {
+            out.push(byte);
+            break;
+        }
+    }
+}
+
+fn decode_u64(input: &[u8]) -> Result<(u64, usize), DecodeError> {
+    let mut result: u64 = 0;
+    let mut shift: u32 = 0;
+    let mut i: usize = 0;
+    while i < input.len() {
+        let byte = input[i];
+        if shift >= 64 || (shift == 63 && byte > 1) {
+            return Err(DecodeError::Overflow);
+        }
+        result |= ((byte & 0x7f) as u64) << shift;
+        i += 1;
+        if (byte & 0x80) == 0 {
+            return Ok((result, i));
+        }
+        shift += 7;
+    }
+    Err(DecodeError::Truncated)
+}
+
+fn main() {
+    let vectors: [u64; 7] = [
+        0,
+        1,
+        127,
+        128,
+        16_384,
+        1_000_000,
+        u64::MAX,
+    ];
+
+    let mut total_encoded_bytes: usize = 0;
+    for &expected in &vectors {
+        let mut buf = Vec::new();
+        encode_u64(expected, &mut buf);
+        total_encoded_bytes += buf.len();
+        let (decoded, consumed) = decode_u64(&buf).expect("valid varint must decode");
+        assert_eq!(decoded, expected);
+        assert_eq!(consumed, buf.len());
+    }
+
+    // Continuation bit set with no terminating byte must fail cleanly.
+    let truncated = [0x80u8, 0x81u8];
+    assert_eq!(decode_u64(&truncated), Err(DecodeError::Truncated));
+
+    println!(
+        "varint_codec: roundtrip {} vectors ok (encoded_bytes={})",
+        vectors.len(),
+        total_encoded_bytes
+    );
+    println!("varint_codec: truncated_err=ok");
+}

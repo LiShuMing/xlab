@@ -1,0 +1,301 @@
+//! Phase 2/3 open-addressing LinearMap (power-of-two capacity, tombstones, SplitMix64 mix)
+//! matching `labs/hashmap/maps/maps.h`, with bounds-eliminated slot access in the probe loop.
+
+#![dialect(Rust)]
+
+use std::time::Instant;
+
+const EMPTY: u8 = 0;
+const OCCUPIED: u8 = 1;
+const DELETED: u8 = 2;
+
+#[derive(Clone, Copy)]
+struct Slot {
+    state: u8,
+    key: u64,
+    value: u32,
+}
+
+#[inline]
+fn mix(mut value: u64) -> u64 {
+    value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    value ^ (value >> 31)
+}
+
+#[inline]
+fn xorshift64(state: &mut u64) -> u64 {
+    let mut x = *state;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    *state = x;
+    x
+}
+
+struct LinearMap {
+    slots: Vec<Slot>,
+    size: usize,
+    occupied: usize,
+}
+
+impl LinearMap {
+    fn with_expected(expected: usize) -> Self {
+        let mut cap: usize = 8;
+        while cap * 3 < expected * 4 {
+            cap *= 2;
+        }
+        Self {
+            slots: vec![Slot { state: EMPTY, key: 0, value: 0 }; cap],
+            size: 0,
+            occupied: 0,
+        }
+    }
+
+    #[inline]
+    fn capacity(&self) -> usize {
+        self.slots.len()
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        self.size
+    }
+
+    /// Bounds-eliminated slot read: caller maintains `index < self.slots.len()` via power-of-two mask.
+    #[inline]
+    unsafe fn slot_at(&self, index: usize) -> &Slot {
+        &*self.slots.as_ptr().add(index)
+    }
+
+    /// Bounds-eliminated slot write: caller maintains `index < self.slots.len()` via power-of-two mask.
+    #[inline]
+    unsafe fn slot_at_mut(&mut self, index: usize) -> &mut Slot {
+        &mut *self.slots.as_mut_ptr().add(index)
+    }
+
+    #[inline]
+    fn locate(&self, key: u64) -> (usize, bool) {
+        let mask = self.slots.len() - 1;
+        let mut index = (mix(key) as usize) & mask;
+        let mut first_deleted: usize = usize::MAX;
+        loop {
+            let slot = unsafe { self.slot_at(index) };
+            if slot.state == EMPTY {
+                if first_deleted != usize::MAX {
+                    return (first_deleted, false);
+                }
+                return (index, false);
+            }
+            if slot.state == OCCUPIED {
+                if slot.key == key {
+                    return (index, true);
+                }
+            } else if first_deleted == usize::MAX {
+                first_deleted = index;
+            }
+            index = (index + 1) & mask;
+        }
+    }
+
+    fn rehash(&mut self, new_cap: usize) {
+        let old = std::mem::replace(
+            &mut self.slots,
+            vec![Slot { state: EMPTY, key: 0, value: 0 }; new_cap],
+        );
+        self.size = 0;
+        self.occupied = 0;
+        let mask = new_cap - 1;
+        for slot in old {
+            if slot.state == OCCUPIED {
+                let mut idx = (mix(slot.key) as usize) & mask;
+                loop {
+                    let dst = unsafe { self.slot_at_mut(idx) };
+                    if dst.state == EMPTY {
+                        *dst = slot;
+                        self.size += 1;
+                        self.occupied += 1;
+                        break;
+                    }
+                    idx = (idx + 1) & mask;
+                }
+            }
+        }
+    }
+
+    fn insert(&mut self, key: u64, value: u32) -> bool {
+        let (mut pos, found) = self.locate(key);
+        if found {
+            unsafe { self.slot_at_mut(pos) }.value = value;
+            return false;
+        }
+        if (self.occupied + 1) * 4 > self.slots.len() * 3 {
+            let next_cap = if (self.size + 1) * 4 <= self.slots.len() * 3 {
+                self.slots.len()
+            } else {
+                self.slots.len() * 2
+            };
+            self.rehash(next_cap);
+            pos = self.locate(key).0;
+        }
+        let was_empty = unsafe { self.slot_at(pos) }.state == EMPTY;
+        let slot = unsafe { self.slot_at_mut(pos) };
+        slot.state = OCCUPIED;
+        slot.key = key;
+        slot.value = value;
+        if was_empty {
+            self.occupied += 1;
+        }
+        self.size += 1;
+        true
+    }
+
+    #[inline]
+    fn find(&self, key: u64) -> Option<u32> {
+        let mask = self.slots.len() - 1;
+        let mut index = (mix(key) as usize) & mask;
+        loop {
+            let slot = unsafe { self.slot_at(index) };
+            if slot.state == EMPTY {
+                return None;
+            }
+            if slot.state == OCCUPIED && slot.key == key {
+                return Some(slot.value);
+            }
+            index = (index + 1) & mask;
+        }
+    }
+
+    fn erase(&mut self, key: u64) -> bool {
+        let (pos, found) = self.locate(key);
+        if !found {
+            return false;
+        }
+        unsafe { self.slot_at_mut(pos) }.state = DELETED;
+        self.size -= 1;
+        true
+    }
+}
+
+fn run_self_tests() {
+    let mut m = LinearMap::with_expected(8);
+    let n: usize = 2000;
+    for i in 0..n {
+        let k = mix((i as u64) + 100);
+        assert!(m.insert(k, i as u32));
+    }
+    assert_eq!(m.len(), n);
+    // Overwrite even keys, erase odd keys
+    for i in 0..n {
+        let k = mix((i as u64) + 100);
+        if i % 2 == 0 {
+            assert!(!m.insert(k, (i as u32) + 7));
+        } else {
+            assert!(m.erase(k));
+            assert!(!m.erase(k));
+        }
+    }
+    assert_eq!(m.len(), n / 2);
+    for i in 0..n {
+        let k = mix((i as u64) + 100);
+        if i % 2 == 0 {
+            assert_eq!(m.find(k), Some((i as u32) + 7));
+        } else {
+            assert_eq!(m.find(k), None);
+        }
+    }
+    // Re-insert odd keys across tombstones
+    for i in 0..n {
+        if i % 2 == 1 {
+            let k = mix((i as u64) + 100);
+            assert!(m.insert(k, (i as u32) + 99));
+        }
+    }
+    assert_eq!(m.len(), n);
+    for i in 0..n {
+        let k = mix((i as u64) + 100);
+        let expected = if i % 2 == 0 { (i as u32) + 7 } else { (i as u32) + 99 };
+        assert_eq!(m.find(k), Some(expected));
+    }
+}
+
+fn main() {
+    run_self_tests();
+
+    let n: usize = 65_536;
+    let q_count: usize = 16_384;
+    let repeats: usize = 200;
+
+    let mut map = LinearMap::with_expected(n);
+    let mut keys = Vec::with_capacity(n);
+    for i in 0..n {
+        let k = mix((i as u64) + 1);
+        let v = (i as u32) ^ 0x5A5A_1234;
+        keys.push(k);
+        assert!(map.insert(k, v));
+    }
+    assert_eq!(map.len(), n);
+
+    // 50% hit / 50% miss query trace, Fisher-Yates shuffled with fixed seed
+    let mut queries = Vec::with_capacity(q_count);
+    let mut rng: u64 = 0x9E37_79B9_7F4A_7C15;
+    for i in 0..q_count {
+        if (i & 1) == 0 {
+            let idx = (xorshift64(&mut rng) as usize) % n;
+            queries.push(keys[idx]);
+        } else {
+            let miss_idx = n + ((xorshift64(&mut rng) as usize) % n);
+            queries.push(mix((miss_idx as u64) + 1));
+        }
+    }
+    let mut j = q_count;
+    while j > 1 {
+        j -= 1;
+        let swap_idx = (xorshift64(&mut rng) as usize) % (j + 1);
+        queries.swap(j, swap_idx);
+    }
+
+    let start = Instant::now();
+    let mut checksum: u64 = 0;
+    for _ in 0..repeats {
+        for &k in &queries {
+            if let Some(v) = map.find(k) {
+                checksum = checksum.wrapping_add((v as u64) + 1);
+            }
+        }
+    }
+    let elapsed_s = start.elapsed().as_secs_f64();
+    let elapsed_ms = elapsed_s * 1000.0;
+    let total_lookups = q_count * repeats;
+    let mops = if elapsed_s > 0.0 { (total_lookups as f64) / (elapsed_s * 1_000_000.0) } else { 0.0 };
+
+    // Dynamic paired churn: erase -> insert replacement -> erase replacement -> restore
+    let churn_pairs: usize = 4096;
+    for i in 0..churn_pairs {
+        let idx = (i * 13) % n;
+        let orig_k = keys[idx];
+        let orig_v = (idx as u32) ^ 0x5A5A_1234;
+        let repl_k = mix(((n * 3 + i) as u64) + 1);
+        assert!(map.erase(orig_k));
+        assert!(map.insert(repl_k, 0xCAFE_0000 | (i as u32)));
+        assert!(map.erase(repl_k));
+        assert!(map.insert(orig_k, orig_v));
+    }
+    assert_eq!(map.len(), n);
+
+    // Re-verify lookup checksum after churn
+    let mut post_check: u64 = 0;
+    for &k in &queries {
+        if let Some(v) = map.find(k) {
+            post_check = post_check.wrapping_add((v as u64) + 1);
+        }
+    }
+    assert_eq!(post_check.wrapping_mul(repeats as u64), checksum);
+
+    println!("hashmap: self_tests=ok cap={} size={}", map.capacity(), map.len());
+    println!(
+        "hashmap: lookups={} checksum={} elapsed_ms={:.3} mops={:.2}",
+        total_lookups, checksum, elapsed_ms, mops
+    );
+    println!("hashmap: churn_ops={} post_size={} ok", churn_pairs * 4, map.len());
+}

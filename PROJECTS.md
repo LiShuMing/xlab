@@ -124,6 +124,7 @@ Windows 原生支持范围以 [WINDOWS.md](WINDOWS.md) 为准。
 | [labs/tinykv/](labs/tinykv/) | C++20 内存 MemTable、Arena 与 SkipList 实验 | [README](labs/tinykv/README.md)、[CMakeLists](labs/tinykv/CMakeLists.txt) |
 | [labs/query-optimizer/](labs/query-optimizer/) | 教学用 Python 规划器：关系代数、Volcano/Cascades 计划枚举与代价对照 | [README](labs/query-optimizer/README.md)、[核心代码](labs/query-optimizer/optimizer/) |
 | [labs/optimizer-research/](labs/optimizer-research/) | 多数据库优化器源码扫描与结构化证据分析（两个独立 Python 包） | [README](labs/optimizer-research/README.md) |
+| [labs/verified-kernels/](labs/verified-kernels/) | 形式化验证的底层热点内核实验台：无 Docker `rust:1-bookworm` OCI Rootfs 隔离基座（`bootstrap.py` / `env.sh` 含 `taskset` 与 `.local/bazelrc` 护栏 + Docker 备选）、统一 `lab.py`（`doctor`/`tracks`/`audit`/`diff`）、`LLM_WORKFLOW.md` 与 `bench-report-v1.1` 导出 | [README](labs/verified-kernels/README.md)、[AGENTS](labs/verified-kernels/AGENTS.md)、[lab.py](labs/verified-kernels/lab.py)、[LLM_WORKFLOW](labs/verified-kernels/LLM_WORKFLOW.md) |
 
 ## C、C++ 及扩展工具
 

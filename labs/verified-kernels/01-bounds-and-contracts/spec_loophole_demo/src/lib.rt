@@ -1,0 +1,13 @@
+//! Intentional anti-pattern sample for `lab.py audit --fail-on-warning`.
+//! Demonstrates a tautological postcondition (Spec Loophole) and an unchecked C FFI boundary.
+
+unsafe extern "C" {
+    fn puts(ptr: *const u8) -> i32;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn unchecked_passthrough(x: u64) -> u64
+    ensures { true }
+{
+    x
+}

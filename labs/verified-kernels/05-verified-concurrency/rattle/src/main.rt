@@ -1,0 +1,430 @@
+//! Phase 2/3 Lock-Free Concurrency in Rattle:
+//! 1. Chase-Lev Work-Stealing Deque (1 owner + 3 thieves, Exactly-Once ownership check)
+//! 2. Perfbook 05_lim_atomic Packed Atomic Exact Limit Counter (4 threads, exact budget conservation)
+
+#![dialect(Rust)]
+
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering, fence};
+use std::sync::Mutex;
+use std::thread;
+use std::time::Instant;
+
+// ---- 1. Chase-Lev Lock-Free Work-Stealing Deque (fixed power-of-two ring) ----
+
+const DEQUE_CAP: usize = 4096;
+const DEQUE_MASK: usize = DEQUE_CAP - 1;
+
+#[repr(align(64))]
+struct AlignedIsize(AtomicIsize);
+
+struct ChaseLevDeque {
+    top: AlignedIsize,
+    bottom: AlignedIsize,
+    buffer: Vec<AtomicU64>,
+}
+
+impl ChaseLevDeque {
+    fn new() -> Self {
+        let mut buffer = Vec::with_capacity(DEQUE_CAP);
+        for _ in 0..DEQUE_CAP {
+            buffer.push(AtomicU64::new(0));
+        }
+        Self {
+            top: AlignedIsize(AtomicIsize::new(0)),
+            bottom: AlignedIsize(AtomicIsize::new(0)),
+            buffer,
+        }
+    }
+
+    /// Owner-only push. Returns false if the bounded ring is currently full.
+    fn push(&self, task: u64) -> bool {
+        let b = self.bottom.0.load(Ordering::Relaxed);
+        let t = self.top.0.load(Ordering::Acquire);
+        if (b - t) as usize >= DEQUE_CAP {
+            return false;
+        }
+        self.buffer[(b as usize) & DEQUE_MASK].store(task, Ordering::Relaxed);
+        fence(Ordering::Release);
+        self.bottom.0.store(b + 1, Ordering::Relaxed);
+        true
+    }
+
+    /// Owner-only LIFO pop. Resolves last-element race with thieves via SeqCst CAS on `top`.
+    fn pop(&self) -> Option<u64> {
+        let b = self.bottom.0.load(Ordering::Relaxed) - 1;
+        self.bottom.0.store(b, Ordering::Relaxed);
+        fence(Ordering::SeqCst);
+        let t = self.top.0.load(Ordering::Relaxed);
+        if t <= b {
+            let task = self.buffer[(b as usize) & DEQUE_MASK].load(Ordering::Relaxed);
+            if t == b {
+                let won = self
+                    .top
+                    .0
+                    .compare_exchange(t, t + 1, Ordering::SeqCst, Ordering::Relaxed)
+                    .is_ok();
+                self.bottom.0.store(b + 1, Ordering::Relaxed);
+                if won {
+                    return Some(task);
+                }
+                return None;
+            }
+            return Some(task);
+        }
+        self.bottom.0.store(b + 1, Ordering::Relaxed);
+        None
+    }
+
+    /// Multi-thief FIFO steal. Returns `Some(task)` only if CAS on `top` wins ownership.
+    fn steal(&self) -> Option<u64> {
+        let t = self.top.0.load(Ordering::Acquire);
+        fence(Ordering::SeqCst);
+        let b = self.bottom.0.load(Ordering::Acquire);
+        if t < b {
+            let task = self.buffer[(t as usize) & DEQUE_MASK].load(Ordering::Relaxed);
+            if self
+                .top
+                .0
+                .compare_exchange(t, t + 1, Ordering::SeqCst, Ordering::Relaxed)
+                .is_ok()
+            {
+                return Some(task);
+            }
+        }
+        None
+    }
+}
+
+// ---- 2. Perfbook 05_lim_atomic: Packed (counter: u32, countermax: u32) Exact Limit Counter ----
+
+const MAX_LOCAL_PACKED: u64 = 0x7FFF_FFFF;
+
+#[inline]
+fn pack_cm(c: u32, cmax: u32) -> u64 {
+    ((cmax as u64) << 32) | (c as u64)
+}
+
+#[inline]
+fn unpack_cm(v: u64) -> (u32, u32) {
+    ((v & 0xFFFF_FFFF) as u32, (v >> 32) as u32)
+}
+
+#[repr(align(64))]
+struct LimitSlot {
+    cm: AtomicU64,
+}
+
+struct GlobalLimitState {
+    global_count: u64,
+    global_reserve: u64,
+    global_max: u64,
+    batch_max: u64,
+}
+
+struct AtomicLimitCounter {
+    slots: Vec<LimitSlot>,
+    state: Mutex<GlobalLimitState>,
+}
+
+impl AtomicLimitCounter {
+    fn new(num_threads: usize, limit: u64, batch_max: u64) -> Self {
+        let mut slots = Vec::with_capacity(num_threads);
+        for _ in 0..num_threads {
+            slots.push(LimitSlot { cm: AtomicU64::new(0) });
+        }
+        Self {
+            slots,
+            state: Mutex::new(GlobalLimitState {
+                global_count: 0,
+                global_reserve: 0,
+                global_max: limit,
+                batch_max: if batch_max > MAX_LOCAL_PACKED { MAX_LOCAL_PACKED } else { batch_max },
+            }),
+        }
+    }
+
+    fn globalize_locked(&self, st: &mut GlobalLimitState, tid: usize) {
+        let old = self.slots[tid].cm.swap(0, Ordering::AcqRel);
+        let (c, cmax) = unpack_cm(old);
+        st.global_count += c as u64;
+        st.global_reserve -= cmax as u64;
+    }
+
+    fn flush_all_locked(&self, st: &mut GlobalLimitState) {
+        for slot in &self.slots {
+            let old = slot.cm.swap(0, Ordering::AcqRel);
+            if old != 0 {
+                let (c, cmax) = unpack_cm(old);
+                st.global_count += c as u64;
+                st.global_reserve -= cmax as u64;
+            }
+        }
+    }
+
+    fn balance_locked(&self, st: &mut GlobalLimitState, tid: usize) {
+        let avail = st.global_max - st.global_count - st.global_reserve;
+        let mut new_max = avail / 2;
+        if new_max > st.batch_max {
+            new_max = st.batch_max;
+        }
+        if new_max > MAX_LOCAL_PACKED {
+            new_max = MAX_LOCAL_PACKED;
+        }
+        st.global_reserve += new_max;
+        let mut move_cnt = new_max / 2;
+        if move_cnt > st.global_count {
+            move_cnt = st.global_count;
+        }
+        st.global_count -= move_cnt;
+        self.slots[tid]
+            .cm
+            .store(pack_cm(move_cnt as u32, new_max as u32), Ordering::Release);
+    }
+
+    fn add(&self, tid: usize, delta: u64) -> bool {
+        if delta <= MAX_LOCAL_PACKED {
+            let mut old = self.slots[tid].cm.load(Ordering::Relaxed);
+            loop {
+                let (c, cmax) = unpack_cm(old);
+                if ((cmax - c) as u64) < delta {
+                    break;
+                }
+                let next = pack_cm(c + (delta as u32), cmax);
+                match self.slots[tid].cm.compare_exchange_weak(
+                    old,
+                    next,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                ) {
+                    Ok(_) => return true,
+                    Err(observed) => old = observed,
+                }
+            }
+        }
+        let mut st = self.state.lock().unwrap();
+        self.globalize_locked(&mut st, tid);
+        if st.global_max - st.global_count - st.global_reserve < delta {
+            self.flush_all_locked(&mut st);
+            if st.global_max - st.global_count - st.global_reserve < delta {
+                return false;
+            }
+        }
+        st.global_count += delta;
+        self.balance_locked(&mut st, tid);
+        true
+    }
+
+    fn sub(&self, tid: usize, delta: u64) -> bool {
+        if delta <= MAX_LOCAL_PACKED {
+            let mut old = self.slots[tid].cm.load(Ordering::Relaxed);
+            loop {
+                let (c, cmax) = unpack_cm(old);
+                if (c as u64) < delta {
+                    break;
+                }
+                let next = pack_cm(c - (delta as u32), cmax);
+                match self.slots[tid].cm.compare_exchange_weak(
+                    old,
+                    next,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                ) {
+                    Ok(_) => return true,
+                    Err(observed) => old = observed,
+                }
+            }
+        }
+        let mut st = self.state.lock().unwrap();
+        self.globalize_locked(&mut st, tid);
+        if st.global_count < delta {
+            self.flush_all_locked(&mut st);
+            if st.global_count < delta {
+                return false;
+            }
+        }
+        st.global_count -= delta;
+        self.balance_locked(&mut st, tid);
+        true
+    }
+
+    fn exact_read(&self) -> u64 {
+        let mut st = self.state.lock().unwrap();
+        self.flush_all_locked(&mut st);
+        st.global_count
+    }
+}
+
+fn run_deque_workload(num_tasks: usize) -> (u64, u64, u64) {
+    let deque = ChaseLevDeque::new();
+    let mut seen = Vec::with_capacity(num_tasks + 1);
+    for _ in 0..=num_tasks {
+        seen.push(AtomicU64::new(0));
+    }
+    let done = AtomicBool::new(false);
+    let total_sum = AtomicU64::new(0);
+    let owner_popped = AtomicU64::new(0);
+    let stolen_total = AtomicU64::new(0);
+
+    thread::scope(|s| {
+        for _ in 0..3 {
+            s.spawn(|| {
+                let mut local_sum: u64 = 0;
+                let mut local_cnt: u64 = 0;
+                loop {
+                    if let Some(id) = deque.steal() {
+                        seen[id as usize].fetch_add(1, Ordering::Relaxed);
+                        local_sum += id;
+                        local_cnt += 1;
+                    } else if done.load(Ordering::Acquire) {
+                        // One final drain check after owner signals completion
+                        if let Some(id) = deque.steal() {
+                            seen[id as usize].fetch_add(1, Ordering::Relaxed);
+                            local_sum += id;
+                            local_cnt += 1;
+                        } else {
+                            break;
+                        }
+                    } else {
+                        thread::yield_now();
+                    }
+                }
+                total_sum.fetch_add(local_sum, Ordering::Relaxed);
+                stolen_total.fetch_add(local_cnt, Ordering::Relaxed);
+            });
+        }
+
+        // Owner thread: interleaved bursts of push + pop
+        let mut local_sum: u64 = 0;
+        let mut local_cnt: u64 = 0;
+        let mut next_id: usize = 1;
+        while next_id <= num_tasks {
+            let burst_end = if next_id + 16 <= num_tasks + 1 { next_id + 16 } else { num_tasks + 1 };
+            while next_id < burst_end {
+                if deque.push(next_id as u64) {
+                    next_id += 1;
+                } else if let Some(id) = deque.pop() {
+                    seen[id as usize].fetch_add(1, Ordering::Relaxed);
+                    local_sum += id;
+                    local_cnt += 1;
+                }
+            }
+            for _ in 0..4 {
+                if let Some(id) = deque.pop() {
+                    seen[id as usize].fetch_add(1, Ordering::Relaxed);
+                    local_sum += id;
+                    local_cnt += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+        while let Some(id) = deque.pop() {
+            seen[id as usize].fetch_add(1, Ordering::Relaxed);
+            local_sum += id;
+            local_cnt += 1;
+        }
+        done.store(true, Ordering::Release);
+        total_sum.fetch_add(local_sum, Ordering::Relaxed);
+        owner_popped.fetch_add(local_cnt, Ordering::Relaxed);
+    });
+
+    // Verify Exactly-Once ownership invariant for every task id 1..=num_tasks
+    let expected_sum = (num_tasks as u64) * ((num_tasks as u64) + 1) / 2;
+    let got_sum = total_sum.load(Ordering::Acquire);
+    assert_eq!(got_sum, expected_sum);
+    let op = owner_popped.load(Ordering::Acquire);
+    let st = stolen_total.load(Ordering::Acquire);
+    assert_eq!(op + st, num_tasks as u64);
+    for id in 1..=num_tasks {
+        assert_eq!(seen[id].load(Ordering::Relaxed), 1);
+    }
+    (got_sum, op, st)
+}
+
+fn run_limit_counter_workload(limit: u64, attempts_per_thread: u64) -> (u64, u64, u64) {
+    let threads: usize = 4;
+    let counter = AtomicLimitCounter::new(threads, limit, 256);
+    let admitted = AtomicU64::new(0);
+    let rejected = AtomicU64::new(0);
+
+    thread::scope(|s| {
+        for tid in 0..threads {
+            let counter_ref = &counter;
+            let admitted_ref = &admitted;
+            let rejected_ref = &rejected;
+            s.spawn(move || {
+                let mut ok: u64 = 0;
+                let mut rej: u64 = 0;
+                for _ in 0..attempts_per_thread {
+                    if counter_ref.add(tid, 1) {
+                        ok += 1;
+                    } else {
+                        rej += 1;
+                    }
+                }
+                admitted_ref.fetch_add(ok, Ordering::Relaxed);
+                rejected_ref.fetch_add(rej, Ordering::Relaxed);
+            });
+        }
+    });
+
+    let got_admitted = admitted.load(Ordering::Acquire);
+    let got_rejected = rejected.load(Ordering::Acquire);
+    assert_eq!(got_admitted, limit);
+    assert_eq!(got_admitted + got_rejected, attempts_per_thread * (threads as u64));
+    assert_eq!(counter.exact_read(), limit);
+    assert!(!counter.add(0, 1));
+
+    // Drain symmetrically back to exact 0 across all 4 threads
+    let drained_ok = AtomicU64::new(0);
+    thread::scope(|s| {
+        for tid in 0..threads {
+            let counter_ref = &counter;
+            let drained_ref = &drained_ok;
+            s.spawn(move || {
+                let mut ok: u64 = 0;
+                for _ in 0..attempts_per_thread {
+                    if counter_ref.sub(tid, 1) {
+                        ok += 1;
+                    }
+                }
+                drained_ref.fetch_add(ok, Ordering::Relaxed);
+            });
+        }
+    });
+    assert_eq!(drained_ok.load(Ordering::Acquire), limit);
+    let final_val = counter.exact_read();
+    assert_eq!(final_val, 0);
+    assert!(!counter.sub(0, 1));
+    (got_admitted, got_rejected, final_val)
+}
+
+fn main() {
+    let num_tasks: usize = 200_000;
+    let limit: u64 = 100_000;
+    let attempts_per_thread: u64 = 100_000;
+
+    let start = Instant::now();
+    let (deque_sum, owner_pop, stolen) = run_deque_workload(num_tasks);
+    let (admitted, rejected, final_val) = run_limit_counter_workload(limit, attempts_per_thread);
+    let elapsed_s = start.elapsed().as_secs_f64();
+    let elapsed_ms = elapsed_s * 1000.0;
+
+    // Total logical concurrent ops: 200k deque tasks + 400k limit add attempts
+    let total_ops: u64 = (num_tasks as u64) + attempts_per_thread * 4;
+    let mops = if elapsed_s > 0.0 { (total_ops as f64) / (elapsed_s * 1_000_000.0) } else { 0.0 };
+    let checksum = deque_sum ^ (admitted.wrapping_mul(1_000_003));
+
+    println!(
+        "concurrency: deque_tasks={} owner_pop={} stolen={} exact_once=ok",
+        num_tasks, owner_pop, stolen
+    );
+    println!(
+        "concurrency: limit_cap={} admitted={} rejected={} drained={} exact_limit=ok",
+        limit, admitted, rejected, final_val
+    );
+    println!(
+        "concurrency: ops={} checksum={} elapsed_ms={:.3} mops={:.2}",
+        total_ops, checksum, elapsed_ms, mops
+    );
+}

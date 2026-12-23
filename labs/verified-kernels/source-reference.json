@@ -1,0 +1,22 @@
+{
+  "upstream_repo": "https://github.com/anthropics/rattle.git",
+  "commit": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+  "license": "Apache-2.0",
+  "role": "unmaintained-research-preview; cloned and bootstrapped inside isolated OCI rootfs (or Docker fallback) under .local/rattle",
+  "oci_rootfs": {
+    "lock_file": "image.lock.json",
+    "registry": "https://public.ecr.aws",
+    "repository": "docker/library/rust",
+    "tag": "1-bookworm",
+    "manifest_digest": "sha256:0a933300da219c824fb1c34a4ffef9a6579eaab7ddbf175c3f8db68ddab345c6"
+  },
+  "container": {
+    "role": "fallback-when-unshare-unavailable",
+    "image_tag": "xlab-verified-kernels:rattle-dev",
+    "base_image": "public.ecr.aws/docker/library/rust:1-bullseye",
+    "base_digest": "sha256:4730e387a220a08a365c77da3096544dde214f9d796c16284d4be45438cad4a9",
+    "bazelisk_version": "v1.25.0",
+    "go_builder_image": "public.ecr.aws/docker/library/golang:1.23-bullseye",
+    "go_builder_digest": "sha256:161b8513c09cbfa4c174fd32e46eddc5eddf487a43958b9cf8b07d628e9e0f85"
+  }
+}

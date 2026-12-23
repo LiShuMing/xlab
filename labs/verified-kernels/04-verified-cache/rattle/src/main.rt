@@ -1,0 +1,665 @@
+//! Phase 2/3 SIEVE (NSDI'24) & S3-FIFO (SOSP'23) cache replacement engines in Rattle,
+//! reusing bounds-eliminated open-addressing LinearMap + contiguous fixed-capacity slot pools.
+
+#![dialect(Rust)]
+
+use std::time::Instant;
+
+const NONE: u32 = u32::MAX;
+const EMPTY: u8 = 0;
+const OCCUPIED: u8 = 1;
+const DELETED: u8 = 2;
+
+#[inline]
+fn mix(mut value: u64) -> u64 {
+    value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    value ^ (value >> 31)
+}
+
+#[inline]
+fn xorshift64(state: &mut u64) -> u64 {
+    let mut x = *state;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    *state = x;
+    x
+}
+
+#[derive(Clone, Copy)]
+struct MapSlot {
+    state: u8,
+    key: u64,
+    value: u32,
+}
+
+struct LinearMap {
+    slots: Vec<MapSlot>,
+    size: usize,
+    occupied: usize,
+}
+
+impl LinearMap {
+    fn with_expected(expected: usize) -> Self {
+        let mut cap: usize = 8;
+        while cap * 3 < expected * 4 {
+            cap *= 2;
+        }
+        Self {
+            slots: vec![MapSlot { state: EMPTY, key: 0, value: 0 }; cap],
+            size: 0,
+            occupied: 0,
+        }
+    }
+
+    #[inline]
+    unsafe fn slot_at(&self, index: usize) -> &MapSlot {
+        &*self.slots.as_ptr().add(index)
+    }
+
+    #[inline]
+    unsafe fn slot_at_mut(&mut self, index: usize) -> &mut MapSlot {
+        &mut *self.slots.as_mut_ptr().add(index)
+    }
+
+    #[inline]
+    fn locate(&self, key: u64) -> (usize, bool) {
+        let mask = self.slots.len() - 1;
+        let mut index = (mix(key) as usize) & mask;
+        let mut first_deleted: usize = usize::MAX;
+        loop {
+            let slot = unsafe { self.slot_at(index) };
+            if slot.state == EMPTY {
+                if first_deleted != usize::MAX {
+                    return (first_deleted, false);
+                }
+                return (index, false);
+            }
+            if slot.state == OCCUPIED {
+                if slot.key == key {
+                    return (index, true);
+                }
+            } else if first_deleted == usize::MAX {
+                first_deleted = index;
+            }
+            index = (index + 1) & mask;
+        }
+    }
+
+    fn rehash(&mut self, new_cap: usize) {
+        let old = std::mem::replace(
+            &mut self.slots,
+            vec![MapSlot { state: EMPTY, key: 0, value: 0 }; new_cap],
+        );
+        self.size = 0;
+        self.occupied = 0;
+        let mask = new_cap - 1;
+        for slot in old {
+            if slot.state == OCCUPIED {
+                let mut idx = (mix(slot.key) as usize) & mask;
+                loop {
+                    let dst = unsafe { self.slot_at_mut(idx) };
+                    if dst.state == EMPTY {
+                        *dst = slot;
+                        self.size += 1;
+                        self.occupied += 1;
+                        break;
+                    }
+                    idx = (idx + 1) & mask;
+                }
+            }
+        }
+    }
+
+    fn insert(&mut self, key: u64, value: u32) -> bool {
+        let (mut pos, found) = self.locate(key);
+        if found {
+            unsafe { self.slot_at_mut(pos) }.value = value;
+            return false;
+        }
+        if (self.occupied + 1) * 4 > self.slots.len() * 3 {
+            let next_cap = if (self.size + 1) * 4 <= self.slots.len() * 3 {
+                self.slots.len()
+            } else {
+                self.slots.len() * 2
+            };
+            self.rehash(next_cap);
+            pos = self.locate(key).0;
+        }
+        let was_empty = unsafe { self.slot_at(pos) }.state == EMPTY;
+        let slot = unsafe { self.slot_at_mut(pos) };
+        slot.state = OCCUPIED;
+        slot.key = key;
+        slot.value = value;
+        if was_empty {
+            self.occupied += 1;
+        }
+        self.size += 1;
+        true
+    }
+
+    #[inline]
+    fn find(&self, key: u64) -> Option<u32> {
+        let mask = self.slots.len() - 1;
+        let mut index = (mix(key) as usize) & mask;
+        loop {
+            let slot = unsafe { self.slot_at(index) };
+            if slot.state == EMPTY {
+                return None;
+            }
+            if slot.state == OCCUPIED && slot.key == key {
+                return Some(slot.value);
+            }
+            index = (index + 1) & mask;
+        }
+    }
+
+    fn erase(&mut self, key: u64) -> bool {
+        let (pos, found) = self.locate(key);
+        if !found {
+            return false;
+        }
+        unsafe { self.slot_at_mut(pos) }.state = DELETED;
+        self.size -= 1;
+        true
+    }
+}
+
+// ---- SIEVE (NSDI 2024): contiguous slot pool + hand cursor + zero-relink hits ----
+
+#[derive(Clone, Copy)]
+struct SieveNode {
+    key: u64,
+    prev: u32,
+    next: u32,
+    visited: bool,
+}
+
+struct SieveCache {
+    cap: usize,
+    nodes: Vec<SieveNode>,
+    index: LinearMap,
+    head: u32,
+    tail: u32,
+    hand: u32,
+    free_head: u32,
+    len: usize,
+    evictions: u64,
+    demotions: u64,
+}
+
+impl SieveCache {
+    fn new(cap: usize) -> Self {
+        let mut nodes = Vec::with_capacity(cap);
+        for i in 0..cap {
+            let next_free = if i + 1 < cap { (i + 1) as u32 } else { NONE };
+            nodes.push(SieveNode { key: 0, prev: NONE, next: next_free, visited: false });
+        }
+        Self {
+            cap,
+            nodes,
+            index: LinearMap::with_expected(cap),
+            head: NONE,
+            tail: NONE,
+            hand: NONE,
+            free_head: if cap > 0 { 0 } else { NONE },
+            len: 0,
+            evictions: 0,
+            demotions: 0,
+        }
+    }
+
+    #[inline]
+    unsafe fn node_mut(&mut self, idx: u32) -> &mut SieveNode {
+        &mut *self.nodes.as_mut_ptr().add(idx as usize)
+    }
+
+    fn evict(&mut self) -> u32 {
+        // SIEVE termination invariant: each pass clears visited=false, so victim found in <= 2*len steps.
+        let mut cursor = if self.hand == NONE { self.tail } else { self.hand };
+        let mut steps: usize = 0;
+        let bound = self.len * 2 + 1;
+        loop {
+            assert!(steps < bound);
+            let prev = {
+                let node = unsafe { self.node_mut(cursor) };
+                if !node.visited {
+                    break;
+                }
+                node.visited = false;
+                node.prev
+            };
+            self.demotions += 1;
+            cursor = if prev == NONE { self.tail } else { prev };
+            steps += 1;
+        }
+        let victim = cursor;
+        let (v_key, v_prev, v_next) = {
+            let n = unsafe { self.node_mut(victim) };
+            (n.key, n.prev, n.next)
+        };
+        self.hand = v_prev;
+        if v_prev != NONE {
+            unsafe { self.node_mut(v_prev) }.next = v_next;
+        } else {
+            self.head = v_next;
+        }
+        if v_next != NONE {
+            unsafe { self.node_mut(v_next) }.prev = v_prev;
+        } else {
+            self.tail = v_prev;
+        }
+        assert!(self.index.erase(v_key));
+        self.len -= 1;
+        self.evictions += 1;
+        victim
+    }
+
+    fn access(&mut self, key: u64) -> bool {
+        if let Some(slot) = self.index.find(key) {
+            unsafe { self.node_mut(slot) }.visited = true;
+            return true;
+        }
+        if self.cap == 0 {
+            return false;
+        }
+        let slot = if self.len == self.cap {
+            self.evict()
+        } else {
+            let s = self.free_head;
+            self.free_head = unsafe { self.node_mut(s) }.next;
+            s
+        };
+        let old_head = self.head;
+        {
+            let n = unsafe { self.node_mut(slot) };
+            n.key = key;
+            n.prev = NONE;
+            n.next = old_head;
+            n.visited = false;
+        }
+        if old_head != NONE {
+            unsafe { self.node_mut(old_head) }.prev = slot;
+        } else {
+            self.tail = slot;
+        }
+        self.head = slot;
+        assert!(self.index.insert(key, slot));
+        self.len += 1;
+        assert!(self.len <= self.cap);
+        false
+    }
+}
+
+// ---- S3-FIFO (SOSP 2023): Small (10%) + Main (90%) + Ghost (90%), flat ring queues ----
+
+#[derive(Clone, Copy)]
+struct FifoSlot {
+    key: u64,
+    freq: u8,
+}
+
+struct RingFifo {
+    ring: Vec<FifoSlot>,
+    cap: usize,
+    head: usize, // oldest entry (pop position)
+    tail: usize, // next insert position
+    len: usize,
+    index: LinearMap,
+}
+
+impl RingFifo {
+    fn new(cap: usize) -> Self {
+        let alloc = if cap == 0 { 1 } else { cap };
+        Self {
+            ring: vec![FifoSlot { key: 0, freq: 0 }; alloc],
+            cap,
+            head: 0,
+            tail: 0,
+            len: 0,
+            index: LinearMap::with_expected(if cap < 8 { 8 } else { cap }),
+        }
+    }
+
+    #[inline]
+    fn hit(&mut self, key: u64) -> bool {
+        if let Some(slot) = self.index.find(key) {
+            let entry = unsafe { &mut *self.ring.as_mut_ptr().add(slot as usize) };
+            if entry.freq < 3 {
+                entry.freq += 1;
+            }
+            return true;
+        }
+        false
+    }
+
+    #[inline]
+    fn contains(&self, key: u64) -> bool {
+        self.index.find(key).is_some()
+    }
+
+    fn push(&mut self, key: u64, freq: u8) {
+        assert!(self.len < self.cap);
+        let pos = self.tail;
+        let entry = unsafe { &mut *self.ring.as_mut_ptr().add(pos) };
+        entry.key = key;
+        entry.freq = freq;
+        assert!(self.index.insert(key, pos as u32));
+        self.tail += 1;
+        if self.tail == self.cap {
+            self.tail = 0;
+        }
+        self.len += 1;
+    }
+
+    fn pop(&mut self) -> FifoSlot {
+        assert!(self.len > 0);
+        let pos = self.head;
+        let entry = unsafe { *self.ring.as_ptr().add(pos) };
+        self.head += 1;
+        if self.head == self.cap {
+            self.head = 0;
+        }
+        self.len -= 1;
+        assert!(self.index.erase(entry.key));
+        entry
+    }
+}
+
+struct GhostFifo {
+    ring: Vec<u64>,
+    alive: Vec<u8>,
+    cap: usize,
+    head: usize,
+    tail: usize,
+    len: usize,
+    index: LinearMap,
+}
+
+impl GhostFifo {
+    fn new(cap: usize) -> Self {
+        let alloc = if cap == 0 { 1 } else { cap };
+        Self {
+            ring: vec![0u64; alloc],
+            alive: vec![0u8; alloc],
+            cap,
+            head: 0,
+            tail: 0,
+            len: 0,
+            index: LinearMap::with_expected(if cap < 8 { 8 } else { cap }),
+        }
+    }
+
+    #[inline]
+    fn take_if_present(&mut self, key: u64) -> bool {
+        if let Some(slot) = self.index.find(key) {
+            let idx = slot as usize;
+            if self.alive[idx] != 0 {
+                self.alive[idx] = 0;
+                assert!(self.index.erase(key));
+                self.len -= 1;
+                return true;
+            }
+        }
+        false
+    }
+
+    fn push(&mut self, key: u64) {
+        if self.cap == 0 || self.index.find(key).is_some() {
+            return;
+        }
+        while self.len >= self.cap {
+            let h = self.head;
+            self.head += 1;
+            if self.head == self.cap {
+                self.head = 0;
+            }
+            if self.alive[h] != 0 {
+                self.alive[h] = 0;
+                let old_k = self.ring[h];
+                let _ = self.index.erase(old_k);
+                self.len -= 1;
+            }
+        }
+        // Advance tail past any still-alive entry if tombstones left gaps
+        let mut pos = self.tail;
+        if self.alive[pos] != 0 {
+            let old_k = self.ring[pos];
+            let _ = self.index.erase(old_k);
+            self.alive[pos] = 0;
+            self.len -= 1;
+        }
+        self.ring[pos] = key;
+        self.alive[pos] = 1;
+        let _ = self.index.insert(key, pos as u32);
+        pos += 1;
+        if pos == self.cap {
+            pos = 0;
+        }
+        self.tail = pos;
+        self.len += 1;
+    }
+}
+
+struct S3FifoCache {
+    cap: usize,
+    small_cap: usize,
+    main_cap: usize,
+    small: RingFifo,
+    main: RingFifo,
+    ghost_q: GhostFifo,
+    promotions: u64,
+    ghost_hits: u64,
+    evictions: u64,
+}
+
+impl S3FifoCache {
+    fn new(cap: usize) -> Self {
+        let small_cap = if cap >= 2 {
+            let ten_pct = cap / 10;
+            if ten_pct > 0 { ten_pct } else { 1 }
+        } else {
+            0
+        };
+        let main_cap = cap - small_cap;
+        Self {
+            cap,
+            small_cap,
+            main_cap,
+            small: RingFifo::new(cap),
+            main: RingFifo::new(cap),
+            ghost_q: GhostFifo::new(main_cap),
+            promotions: 0,
+            ghost_hits: 0,
+            evictions: 0,
+        }
+    }
+
+    fn evict_main(&mut self) {
+        let mut steps: usize = 0;
+        let bound = self.main.len * 4 + 1;
+        while self.main.len > 0 {
+            assert!(steps < bound);
+            let node = self.main.pop();
+            if node.freq > 0 {
+                self.main.push(node.key, node.freq - 1);
+            } else {
+                self.evictions += 1;
+                return;
+            }
+            steps += 1;
+        }
+    }
+
+    fn evict_small(&mut self) {
+        while self.small.len > 0 {
+            let node = self.small.pop();
+            if node.freq > 0 {
+                self.promotions += 1;
+                let mut evicted = false;
+                if self.main.len >= self.main_cap && self.main.len > 0 {
+                    self.evict_main();
+                    evicted = true;
+                }
+                self.main.push(node.key, 0);
+                if evicted {
+                    return;
+                }
+            } else {
+                self.evictions += 1;
+                self.ghost_q.push(node.key);
+                return;
+            }
+        }
+        if self.main.len > 0 {
+            self.evict_main();
+        }
+    }
+
+    fn ensure_room_for_small(&mut self) {
+        while self.small.len + self.main.len >= self.cap {
+            if self.small.len >= self.small_cap && self.small.len > 0 {
+                self.evict_small();
+            } else {
+                self.evict_main();
+            }
+        }
+    }
+
+    fn ensure_room_for_main(&mut self) {
+        while self.small.len + self.main.len >= self.cap {
+            if self.main.len > 0 && (self.main.len >= self.main_cap || self.small.len == 0) {
+                self.evict_main();
+            } else {
+                self.evict_small();
+            }
+        }
+    }
+
+    fn access(&mut self, key: u64) -> bool {
+        if self.small.hit(key) || self.main.hit(key) {
+            return true;
+        }
+        if self.cap == 0 {
+            return false;
+        }
+        if self.ghost_q.take_if_present(key) {
+            self.ghost_hits += 1;
+            self.ensure_room_for_main();
+            self.main.push(key, 0);
+        } else if self.small_cap > 0 {
+            self.ensure_room_for_small();
+            self.small.push(key, 0);
+        } else {
+            self.ensure_room_for_main();
+            self.main.push(key, 0);
+        }
+        assert!(self.small.len + self.main.len <= self.cap);
+        false
+    }
+}
+
+fn build_trace() -> Vec<u64> {
+    let mut trace = Vec::with_capacity(200_000);
+    let mut rng: u64 = 0xD1B5_4A32_D192_ED03;
+
+    // Phase A (80k): skewed hotspot (80% in [0..1024), 20% in [0..32768))
+    for _ in 0..80_000 {
+        let r = xorshift64(&mut rng);
+        let key = if (r % 10) < 8 { r % 1024 } else { (r >> 8) % 32_768 };
+        trace.push(key);
+    }
+    // Phase B (40k): one-hit-wonder scan interleaved with 10% hot lookups
+    for i in 0..40_000u64 {
+        let r = xorshift64(&mut rng);
+        let key = if (i % 10) == 0 { r % 1024 } else { 100_000 + i };
+        trace.push(key);
+    }
+    // Phase C (80k): shifted working set [512..3584) + background noise
+    for _ in 0..80_000 {
+        let r = xorshift64(&mut rng);
+        let key = if (r % 10) < 8 { 512 + (r % 3072) } else { (r >> 8) % 16_384 };
+        trace.push(key);
+    }
+    trace
+}
+
+fn run_self_tests() {
+    // SIEVE basic hit/eviction + visited demotion check
+    let mut s = SieveCache::new(3);
+    assert!(!s.access(1));
+    assert!(!s.access(2));
+    assert!(!s.access(3));
+    assert!(s.access(1)); // marks 1 visited
+    assert!(!s.access(4)); // 1 survives (demoted), 2 evicted
+    assert!(s.access(1));
+    assert!(!s.access(2)); // 2 was evicted
+
+    // S3-FIFO promotion + ghost hit check (cap=10 -> fills 10 entries, 11th triggers EvictSmall)
+    let mut f = S3FifoCache::new(10);
+    assert!(!f.access(42));
+    assert!(f.access(42)); // freq=1 in small
+    for k in 100..109u64 {
+        assert!(!f.access(k));
+    }
+    assert!(!f.access(200)); // cache full -> evicts small -> promotes 42 to main!
+    assert_eq!(f.promotions, 1);
+    assert!(f.access(42));
+}
+
+fn main() {
+    run_self_tests();
+
+    let trace = build_trace();
+    let cap: usize = 4096;
+    let repeats: usize = 5;
+
+    let start = Instant::now();
+    let mut sieve_hits_total: u64 = 0;
+    let mut s3_hits_total: u64 = 0;
+    let mut s3_promotes_total: u64 = 0;
+    let mut s3_ghost_hits_total: u64 = 0;
+    let mut checksum: u64 = 0;
+
+    for _ in 0..repeats {
+        let mut sieve = SieveCache::new(cap);
+        let mut sh: u64 = 0;
+        for (i, &k) in trace.iter().enumerate() {
+            if sieve.access(k) {
+                sh += 1;
+                checksum = checksum.wrapping_add(((i as u64) + 1) ^ k);
+            }
+        }
+        sieve_hits_total += sh;
+
+        let mut s3 = S3FifoCache::new(cap);
+        let mut fh: u64 = 0;
+        for (i, &k) in trace.iter().enumerate() {
+            if s3.access(k) {
+                fh += 1;
+                checksum = checksum.wrapping_add((((i as u64) + 1).wrapping_mul(3)) ^ k);
+            }
+        }
+        s3_hits_total += fh;
+        s3_promotes_total += s3.promotions;
+        s3_ghost_hits_total += s3.ghost_hits;
+    }
+
+    let elapsed_s = start.elapsed().as_secs_f64();
+    let elapsed_ms = elapsed_s * 1000.0;
+    let total_ops = trace.len() * 2 * repeats;
+    let mops = if elapsed_s > 0.0 { (total_ops as f64) / (elapsed_s * 1_000_000.0) } else { 0.0 };
+
+    println!(
+        "cache: self_tests=ok sieve_hits={} s3_hits={} s3_promotes={} s3_ghost_hits={}",
+        sieve_hits_total / (repeats as u64),
+        s3_hits_total / (repeats as u64),
+        s3_promotes_total / (repeats as u64),
+        s3_ghost_hits_total / (repeats as u64),
+    );
+    println!(
+        "cache: ops={} checksum={} elapsed_ms={:.3} mops={:.2}",
+        total_ops, checksum, elapsed_ms, mops
+    );
+}

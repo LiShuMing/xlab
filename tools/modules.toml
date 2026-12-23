@@ -429,6 +429,16 @@ ruff_paths = ["labs/tinykv"]
 ruff_format = true
 allowed_deps = ["libs", "lab-viewer"]
 
+[labs.verified-kernels]
+tier = 3
+langs = ["python", "shell"]
+network_policy = "opt-in"
+doctor = "make -C labs/verified-kernels doctor"
+offline_test = "python3 -m unittest discover -s labs/verified-kernels/tests -p 'test_*.py' -v"
+ruff_paths = ["labs/verified-kernels"]
+ruff_format = true
+allowed_deps = ["libs", "lab-viewer"]
+
 [labs.vla-lab]
 tier = 3
 langs = ["python", "shell"]

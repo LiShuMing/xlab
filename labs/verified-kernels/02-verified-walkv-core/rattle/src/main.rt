@@ -1,0 +1,342 @@
+//! Phase 2 TinyKV WAL frame codec (Castagnoli CRC32C), MVCC snapshot lookup,
+//! and compaction benchmark in Rattle (matching `tinykv/wal/wal.hpp` & `WalKv.lean`).
+
+#![dialect(Rust)]
+
+use std::time::Instant;
+
+const REC_PUT: u8 = 1;
+const REC_DEL: u8 = 2;
+const FRAME_HEADER_LEN: usize = 8;
+const PAYLOAD_HEADER_LEN: usize = 17;
+
+#[derive(Debug, PartialEq, Eq)]
+enum WalError {
+    CorruptCrc,
+    Truncated,
+    InvalidRecordType,
+    InvalidLength,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct WalRecord {
+    rec_type: u8,
+    seq: u64,
+    key: u64,
+    val_lo: u64,
+    val_hi: u64,
+}
+
+fn build_crc32c_table() -> [u32; 256] {
+    let mut table = [0u32; 256];
+    let mut i: usize = 0;
+    while i < 256 {
+        let mut crc = i as u32;
+        let mut bit: u32 = 0;
+        while bit < 8 {
+            if (crc & 1) != 0 {
+                crc = (crc >> 1) ^ 0x82F6_3B78;
+            } else {
+                crc >>= 1;
+            }
+            bit += 1;
+        }
+        table[i] = crc;
+        i += 1;
+    }
+    table
+}
+
+fn crc32c(table: &[u32; 256], data: &[u8]) -> u32 {
+    let mut crc: u32 = 0xFFFF_FFFF;
+    let mut i: usize = 0;
+    while i < data.len() {
+        let idx = ((crc ^ (data[i] as u32)) & 0xFF) as usize;
+        crc = (crc >> 8) ^ table[idx];
+        i += 1;
+    }
+    !crc
+}
+
+fn put_u32_le(dst: &mut Vec<u8>, v: u32) {
+    dst.push((v & 0xFF) as u8);
+    dst.push(((v >> 8) & 0xFF) as u8);
+    dst.push(((v >> 16) & 0xFF) as u8);
+    dst.push(((v >> 24) & 0xFF) as u8);
+}
+
+fn put_u64_le(dst: &mut Vec<u8>, v: u64) {
+    put_u32_le(dst, (v & 0xFFFF_FFFF) as u32);
+    put_u32_le(dst, (v >> 32) as u32);
+}
+
+fn get_u32_le(src: &[u8], off: usize) -> u32 {
+    (src[off] as u32)
+        | ((src[off + 1] as u32) << 8)
+        | ((src[off + 2] as u32) << 16)
+        | ((src[off + 3] as u32) << 24)
+}
+
+fn get_u64_le(src: &[u8], off: usize) -> u64 {
+    (get_u32_le(src, off) as u64) | ((get_u32_le(src, off + 4) as u64) << 32)
+}
+
+/// Encode one WAL frame:
+/// `[crc32c: u32][payload_len: u32][type: u8][seq: u64][klen: u32][vlen: u32][key:8][val:0|16]`
+fn append_frame(table: &[u32; 256], dst: &mut Vec<u8>, rec: &WalRecord) {
+    let klen: u32 = 8;
+    let vlen: u32 = if rec.rec_type == REC_PUT { 16 } else { 0 };
+    let payload_len: u32 = (PAYLOAD_HEADER_LEN as u32) + klen + vlen;
+
+    let crc_pos = dst.len();
+    put_u32_le(dst, 0);
+    put_u32_le(dst, payload_len);
+
+    let payload_start = dst.len();
+    dst.push(rec.rec_type);
+    put_u64_le(dst, rec.seq);
+    put_u32_le(dst, klen);
+    put_u32_le(dst, vlen);
+    put_u64_le(dst, rec.key);
+    if rec.rec_type == REC_PUT {
+        put_u64_le(dst, rec.val_lo);
+        put_u64_le(dst, rec.val_hi);
+    }
+
+    let crc = crc32c(table, &dst[payload_start..]);
+    dst[crc_pos] = (crc & 0xFF) as u8;
+    dst[crc_pos + 1] = ((crc >> 8) & 0xFF) as u8;
+    dst[crc_pos + 2] = ((crc >> 16) & 0xFF) as u8;
+    dst[crc_pos + 3] = ((crc >> 24) & 0xFF) as u8;
+}
+
+fn replay_frames(
+    table: &[u32; 256],
+    buf: &[u8],
+    allow_truncated_tail: bool,
+    out: &mut Vec<WalRecord>,
+) -> Result<usize, WalError> {
+    out.clear();
+    let mut off: usize = 0;
+    while off < buf.len() {
+        if buf.len() - off < FRAME_HEADER_LEN {
+            if allow_truncated_tail {
+                return Ok(off);
+            }
+            return Err(WalError::Truncated);
+        }
+        let expected_crc = get_u32_le(buf, off);
+        let payload_len = get_u32_le(buf, off + 4) as usize;
+        if payload_len < PAYLOAD_HEADER_LEN {
+            return Err(WalError::InvalidLength);
+        }
+        let payload_start = off + FRAME_HEADER_LEN;
+        if buf.len() - payload_start < payload_len {
+            if allow_truncated_tail {
+                return Ok(off);
+            }
+            return Err(WalError::Truncated);
+        }
+        let payload_end = payload_start + payload_len;
+        let actual_crc = crc32c(table, &buf[payload_start..payload_end]);
+        if actual_crc != expected_crc {
+            return Err(WalError::CorruptCrc);
+        }
+
+        let rec_type = buf[payload_start];
+        if rec_type != REC_PUT && rec_type != REC_DEL {
+            return Err(WalError::InvalidRecordType);
+        }
+        let seq = get_u64_le(buf, payload_start + 1);
+        let klen = get_u32_le(buf, payload_start + 9) as usize;
+        let vlen = get_u32_le(buf, payload_start + 13) as usize;
+        if PAYLOAD_HEADER_LEN + klen + vlen != payload_len || klen != 8 {
+            return Err(WalError::InvalidLength);
+        }
+        if (rec_type == REC_PUT && vlen != 16) || (rec_type == REC_DEL && vlen != 0) {
+            return Err(WalError::InvalidLength);
+        }
+
+        let key = get_u64_le(buf, payload_start + PAYLOAD_HEADER_LEN);
+        let (val_lo, val_hi) = if rec_type == REC_PUT {
+            (
+                get_u64_le(buf, payload_start + PAYLOAD_HEADER_LEN + 8),
+                get_u64_le(buf, payload_start + PAYLOAD_HEADER_LEN + 16),
+            )
+        } else {
+            (0, 0)
+        };
+        out.push(WalRecord { rec_type, seq, key, val_lo, val_hi });
+        off = payload_end;
+    }
+    Ok(off)
+}
+
+/// MVCC snapshot lookup on an oldest-first WAL log (matching `WalKv.lookupAt`).
+fn lookup_at(log: &[WalRecord], snap: usize, key: u64) -> Option<(u64, u64)> {
+    let limit = if snap < log.len() { snap } else { log.len() };
+    let mut i = limit;
+    while i > 0 {
+        i -= 1;
+        let rec = &log[i];
+        if rec.key == key {
+            if rec.rec_type == REC_PUT {
+                return Some((rec.val_lo, rec.val_hi));
+            }
+            return None;
+        }
+    }
+    None
+}
+
+/// Bottommost compaction over bounded key domain `[0, key_domain)`:
+/// keeps only the latest live `Put` for each key, dropping shadowed entries and tombstones.
+fn compact_log(log: &[WalRecord], key_domain: usize, out: &mut Vec<WalRecord>) {
+    out.clear();
+    let mut seen = vec![0u8; key_domain];
+    let mut i = log.len();
+    while i > 0 {
+        i -= 1;
+        let rec = &log[i];
+        let k = rec.key as usize;
+        if k < key_domain && seen[k] == 0 {
+            seen[k] = 1;
+            if rec.rec_type == REC_PUT {
+                out.push(rec.clone());
+            }
+        }
+    }
+    out.reverse();
+}
+
+fn run_self_tests(table: &[u32; 256]) -> u32 {
+    // 1. RFC 3720 CRC32C check vector
+    let check_crc = crc32c(table, b"123456789");
+    assert_eq!(check_crc, 0xE306_9283);
+
+    // 2. Encode, replay, MVCC snapshot lookup, and compaction preservation
+    let sample = vec![
+        WalRecord { rec_type: REC_PUT, seq: 1, key: 1, val_lo: 101, val_hi: 201 },
+        WalRecord { rec_type: REC_PUT, seq: 2, key: 2, val_lo: 102, val_hi: 202 },
+        WalRecord { rec_type: REC_PUT, seq: 3, key: 1, val_lo: 301, val_hi: 401 },
+        WalRecord { rec_type: REC_DEL, seq: 4, key: 2, val_lo: 0, val_hi: 0 },
+    ];
+    let mut encoded = Vec::new();
+    for rec in &sample {
+        append_frame(table, &mut encoded, rec);
+    }
+
+    let mut decoded = Vec::new();
+    let valid_bytes = replay_frames(table, &encoded, false, &mut decoded).expect("valid WAL");
+    assert_eq!(valid_bytes, encoded.len());
+    assert_eq!(decoded, sample);
+
+    // MVCC snapshot checks
+    assert_eq!(lookup_at(&decoded, 2, 1), Some((101, 201)));
+    assert_eq!(lookup_at(&decoded, 2, 2), Some((102, 202)));
+    assert_eq!(lookup_at(&decoded, 4, 1), Some((301, 401)));
+    assert_eq!(lookup_at(&decoded, 4, 2), None);
+
+    // Compaction preserves lookup for every key
+    let mut compacted = Vec::new();
+    compact_log(&decoded, 8, &mut compacted);
+    assert_eq!(compacted.len(), 1);
+    for k in 0..8u64 {
+        assert_eq!(lookup_at(&compacted, compacted.len(), k), lookup_at(&decoded, decoded.len(), k));
+    }
+
+    // 3. Corruption rejection
+    let mut corrupt = encoded.clone();
+    corrupt[10] ^= 0x01;
+    let mut scratch = Vec::new();
+    assert_eq!(replay_frames(table, &corrupt, false, &mut scratch), Err(WalError::CorruptCrc));
+
+    // 4. Torn tail recovery
+    let mut torn = encoded.clone();
+    torn.push(0xAA);
+    torn.push(0xBB);
+    torn.push(0xCC);
+    torn.push(0xDD);
+    torn.push(0xEE);
+    assert_eq!(replay_frames(table, &torn, false, &mut scratch), Err(WalError::Truncated));
+    let recovered = replay_frames(table, &torn, true, &mut scratch).expect("torn tail heal");
+    assert_eq!(recovered, encoded.len());
+    assert_eq!(scratch.len(), 4);
+
+    check_crc
+}
+
+fn main() {
+    let table = build_crc32c_table();
+    let check_crc = run_self_tests(&table);
+
+    let keys: usize = 1024;
+    let versions: usize = 4;
+    let repeats: usize = 50;
+
+    let mut input_log = Vec::with_capacity(keys * versions);
+    let mut seq: u64 = 1;
+    let mut round: usize = 0;
+    while round < versions {
+        let mut k: usize = 0;
+        while k < keys {
+            let is_del = round == 3 && (k % 5 == 0);
+            let ku = k as u64;
+            let ru = round as u64;
+            let rec = if is_del {
+                WalRecord { rec_type: REC_DEL, seq, key: ku, val_lo: 0, val_hi: 0 }
+            } else {
+                WalRecord {
+                    rec_type: REC_PUT,
+                    seq,
+                    key: ku,
+                    val_lo: ku.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(ru),
+                    val_hi: seq.wrapping_mul(0xBF58_476D_1CE4_E5B9),
+                }
+            };
+            input_log.push(rec);
+            seq += 1;
+            k += 1;
+        }
+        round += 1;
+    }
+
+    let mut encoded = Vec::with_capacity(input_log.len() * 52);
+    let mut replayed = Vec::with_capacity(input_log.len());
+    let mut compacted = Vec::with_capacity(keys);
+
+    let start = Instant::now();
+    let mut checksum: u64 = 0;
+    let mut rep: usize = 0;
+    while rep < repeats {
+        encoded.clear();
+        for rec in &input_log {
+            append_frame(&table, &mut encoded, rec);
+        }
+        let valid = replay_frames(&table, &encoded, false, &mut replayed).expect("replay ok");
+        assert_eq!(valid, encoded.len());
+        compact_log(&replayed, keys, &mut compacted);
+        assert_eq!(compacted.len(), 819);
+        for rec in &compacted {
+            checksum = checksum
+                .wrapping_add(rec.key.wrapping_mul(31))
+                .wrapping_add(rec.val_lo ^ rec.val_hi);
+        }
+        rep += 1;
+    }
+    let elapsed_s = start.elapsed().as_secs_f64();
+    let elapsed_ms = elapsed_s * 1000.0;
+    let total_frames = (input_log.len() * repeats) as f64;
+    let frames_per_sec = if elapsed_s > 0.0 { total_frames / elapsed_s } else { 0.0 };
+
+    println!("walkv: self_tests=ok crc_rfc3720=0x{:08x}", check_crc);
+    println!(
+        "walkv: frames={} live={} repeats={} checksum={} elapsed_ms={:.3} frames_per_sec={:.1}",
+        input_log.len(),
+        compacted.len(),
+        repeats,
+        checksum,
+        elapsed_ms,
+        frames_per_sec
+    );
+}

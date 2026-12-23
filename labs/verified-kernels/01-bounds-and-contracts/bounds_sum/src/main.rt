@@ -1,0 +1,39 @@
+//! Phase 1 native Rattle example: contract-annotated slice indexing and checksum.
+
+#![never_panics]
+
+use std::io;
+
+const OUTPUT: u32 = 1;
+
+#[total]
+fn checked_at(data: &[u64], index: usize) -> u64
+    requires { index < length data.now }
+    ensures { result ≡ data.now [ index ] }
+{
+    unsafe { *data.as_ptr().add(index) }
+}
+
+#[total]
+fn sum_slice(data: &[u64]) -> u64 {
+    let mut i: usize = 0;
+    let mut acc: u64 = 0;
+    while i < data.len() {
+        acc = acc.wrapping_add(checked_at(data, i));
+        i += 1;
+    }
+    acc
+}
+
+#[never_panics]
+fn main() -> u8 {
+    let samples: [u64; 6] = [10, 20, 30, 40, 50, 60];
+    let total = sum_slice(&samples);
+    if total == 210 {
+        let _ = io::write(OUTPUT, b"bounds_sum: checksum=210 len=6 ok\n");
+        0
+    } else {
+        let _ = io::write(OUTPUT, b"bounds_sum: checksum mismatch\n");
+        1
+    }
+}

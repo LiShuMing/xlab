@@ -37,6 +37,7 @@
 | `lab-viewer/` | 零依赖 TypeScript 实验报告聚合与离线 HTML/Markdown 可视化对比面板 | [lab-viewer/README.md](lab-viewer/README.md) |
 | `libs/` | 跨实验共享基础设施库：离线报告前端交互脚本（`report_ui/`）与纯标准库基准脚手架及 `bench-report-v1` 封装（`bench_report/`） | [libs/README.md](libs/README.md) |
 | `lowlevel/` | 贴硬件的优化：SIMD（Single Instruction Multiple Data，单指令多数据）的标量/SSE（Streaming SIMD Extensions）/AVX2（Advanced Vector Extensions 2）写法对照，NASM（Netwide Assembler）系统调用与 libc 链接教程，LLVM（Low Level Virtual Machine）IR（Intermediate Representation，中间表示）与自写优化 pass 插件 | [lowlevel/README.md](lowlevel/README.md) |
+| `verified-kernels/` | 形式化验证的底层热点内核实验台：无 Docker `rust:1-bookworm` OCI Rootfs 隔离基座（`unshare`/`taskset`/`.local/bazelrc` + Docker 备选）、统一 `lab.py`（`tracks`/`audit`/`diff`）与 `LLM_WORKFLOW.md` | [verified-kernels/README.md](verified-kernels/README.md) |
 
 ## 放什么
 
@@ -85,4 +86,5 @@ make -C labs/llama-cpp check-env   # llama.cpp 实验环境体检与构建/基�
 make -C labs/datus-lab test && make -C labs/datus-lab doctor   # Datus-Agent 本地验证实验台离线单测与体检
 make -C labs/blender-labs doctor && make -C labs/blender-labs test   # Blender 5.x 实验台体检与单测
 make -C labs/vla-lab check-env && make -C labs/vla-lab openvla-anatomy && make -C labs/vla-lab blackbox-demo   # LeRobot×OpenVLA 体检、两代 VLA 对照与 MuJoCo 力控黑匣子原型
+make -C labs/verified-kernels doctor && make -C labs/verified-kernels test   # 形式化验证底层内核实验台体检与离线单测（无 Docker OCI Rootfs 基座）
 ```

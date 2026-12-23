@@ -1,0 +1,33 @@
+{
+  "registry": "https://public.ecr.aws",
+  "repository": "docker/library/rust",
+  "tag": "1-bookworm",
+  "manifest_digest": "sha256:0a933300da219c824fb1c34a4ffef9a6579eaab7ddbf175c3f8db68ddab345c6",
+  "layers": [
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:7a0f09ed50fc45b7720dfd8e71b473402e44de0efabdc9f035e153a488a19033",
+      "size": 48533776
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:947a1ddac05962828b377dd99187238e77dba9c240bdc36c788f0b9d61ad614d",
+      "size": 23873314
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:ed3691e25b330046d75e04544f29e59b59c6b0fd531b884644deae890d083a56",
+      "size": 64432519
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:d55abb2a91a4b88cbfd3695edc4d0eb74534aa13938e03eff8cc3386bbdeac96",
+      "size": 212049202
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:5c1b0dcd7bec1065c015c6b58846bb126a52bb3f413047c236b935c0b86ae23d",
+      "size": 224089901
+    }
+  ]
+}
